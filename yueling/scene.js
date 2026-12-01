@@ -70,10 +70,11 @@ const P = { sand: C(0xb9a77c), rock: C(0xa39a84), road: C(0x4a4a4e), pave: C(0x8
 LF.paintTerrain = function (E) {
   const T = E.T, S = E.S, a = tCol.array, g0 = kf(GR, T), tf = kf(TF, T), cs = kf(CS, T), gg = mix(P.greenW, P.green, sst(.4, 1.1, T) * (1 - sst(8.4, 9.4, T)));
   const litA = sst(7.45, 8.2, T) * (1 - .6 * sst(9.6, 11.5, T)) + (T < 1.4 ? (1 - sst(0, 1.4, T)) * .4 : 0), age = T < 2 ? 1 : sst(8.3, 9.6, T);
-  const gkA = sst(8.72, 8.86, T) * (1 - sst(9.6, 10.6, T)), bell = pulse(T, 1.1, 1.95, .2), candy = pulse(T, 7.97, 8.1, .02), wetm = 1 - .22 * E.wet, frost = E.frost, sroad = E.Sroad;
+  const gkA = sst(8.44, 8.58, T) * (1 - sst(9.6, 10.6, T)), bell = pulse(T, 1.1, 1.95, .2), candy = pulse(T, 7.97, 8.1, .02), wetm = 1 - .22 * E.wet, frost = E.frost, sroad = E.Sroad;
   const whc = {};
+  { const ac = mix([g0[0] * .9, g0[1] * .93, g0[2] * .9], snowC, cl(S * 1.05, 0, 1) * .92); LF.apron.material.color.setRGB(ac[0], ac[1], ac[2]); }
   for (let c = 0; c < N * N; c++) {
-    const s = topS[c]; if (s < 0) continue; const k = kind[c], r0 = rnd[c], v = .93 + .14 * r0, pt = patch[c]; let r, g, b, sn = 1, soft = false;
+    const s = topS[c]; if (s < 0) continue; const k = kind[c], r0 = rnd[c], v = .965 + .07 * r0, pt = patch[c]; let r, g, b, sn = 1, soft = false;
     switch (k) {
       case 0: r = g0[0] * (v + (pt - .5) * .16); g = g0[1] * v; b = g0[2] * (v - (pt - .5) * .2); soft = true;
         if (bell > 0 && (flag[c] & F.FLOOD) && r0 < .5 && edge[c] < 10) { const t = bell * .78; r = lerp(r, P.bell[0], t); g = lerp(g, P.bell[1], t); b = lerp(b, P.bell[2], t); } break;
@@ -112,7 +113,8 @@ LF.paintWater = function (E, time) {
   const a = wCol.array, T = E.T, mud = (1 - sst(.9, 1.9, T)) * .7 + sst(11.6, 12, T) * .5, ice = E.ice, sky = E.hor;
   const base = mix(mix(RIVC, MUD, mud), sky, .22), bog = mix(BOGC, sky, .18);
   for (let c = 0; c < N * N; c++) {
-    const s = watS[c]; if (s < 0) continue; const k = kind[c], i = c % N, j = c / N | 0, sh = 1 + .06 * Math.sin(time * 1.3 + i * .9 + j * .7) * (1 - ice * (k === K.BOG ? 1 : 0));
+    const s = watS[c]; if (s < 0) continue; const k = kind[c], i = c % N, j = c / N | 0, sh = 1 + (k === K.WATER ? .1 * Math.sin(LF.ru[c] * 520 - time * 1.7 + edge[c] * .7) * (1 - sst(.55, .9, ice))   // bands of light ride the river downstream, slowly: 不激不驰
+      : .06 * Math.sin(time * 1.3 + i * .9 + j * .7) * (1 - ice * (k === K.BOG ? 1 : 0)));
     let r, g, b, ia = 0;
     if (k === K.BOG) { r = bog[0] * sh; g = bog[1] * sh; b = bog[2] * sh; const q = ((i + .5 - 28) / 14) ** 2 + ((j + .5 - 44) / 10) ** 2; ia = sst(.05, .2, ice - (1 - q / .55) * .75); }
     else { r = base[0] * sh; g = base[1] * sh; b = base[2] * sh; if (edge[c] > -1.3 || k === K.CREEK) ia = sst(.55, .9, ice) * .7; }
@@ -155,6 +157,15 @@ LF.paintRoofs = function (E) {
   bCol.needsUpdate = true;
 };
 
+// ---------- the land beyond the map: an apron runs out from the edge cells and sinks into the haze, so the world has no cut edge
+{ const P = [], pos = [], idx = [], yb = LF.WY - 1.5, cx = N / 2, hE = (i, j) => Math.max(h[I(Math.min(i, N - 1), Math.min(j, N - 1))], LF.WY - .2);
+  for (let i = 0; i < N; i++) P.push([i, 0]); for (let j = 0; j < N; j++) P.push([N, j]); for (let i = N; i > 0; i--) P.push([i, N]); for (let j = N; j > 0; j--) P.push([0, j]);
+  const M = P.length, RS = [[1, 0], [1.45, .7], [16, 1]];
+  for (const r of RS) for (const p of P) { const y = hE(p[0], p[1]); pos.push(cx + (p[0] - cx) * r[0], lerp(y, yb, r[1]), cx + (p[1] - cx) * r[0]); }
+  for (let r = 0; r < 2; r++) for (let k = 0; k < M; k++) { const a = r * M + k, b = r * M + (k + 1) % M, c = a + M, d = b + M; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((v, k) => k % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
+  LF.apron = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })); LF.apron.frustumCulled = false; scene.add(LF.apron); }
+
 // ---------- trees: trunks and twigs once, leaves as cubes that come, turn and go
 const PHEN = [
   { lo: [1.3, 1.85], co: [6.85, 7.5], dr: [7.5, 8.1], keep: 0, sp: 0x9bc94f, su: 0x3f8a34, fa: [0xd9432b, 0xe8792b, 0xe2a52e] },    // maple
@@ -163,7 +174,7 @@ const PHEN = [
   { lo: [1.55, 2], co: [7, 7.5], dr: [7.5, 8], keep: 0, sp: 0xa8cf5a, su: 0x4b9440, fa: [0xe6bf3a, 0xdcb236, 0xe9c84a] },           // tulip tree
   { lo: [1, 1.25], co: [7, 7.5], dr: [7.5, 7.95], keep: 0, sp: 0xb23f7e, su: 0x4f9440, fa: [0xd8b84a, 0xcfae40, 0xe0c050], fl: 1 }, // redbud
   { lo: [1.8, 2.3], co: [7.2, 7.7], dr: [7.7, 8.25], keep: 0, sp: 0xa9c964, su: 0x5a9a45, fa: [0xb9954a, 0xa98545, 0xc2a055] },     // sycamore
-  { lo: [1.6, 2.1], co: [7.9, 8.5], dr: [8.74, 8.84], keep: 0, sp: 0xa6d05a, su: 0x5aa040, fa: [0xf0c92a, 0xf0c92a, 0xeec020] },    // ginkgo
+  { lo: [1.6, 2.1], co: [7.7, 8.3], dr: [8.45, 8.56], keep: 0, sp: 0xa6d05a, su: 0x5aa040, fa: [0xf0c92a, 0xf0c92a, 0xeec020] },    // ginkgo
   { ever: 1, su: 0x2f5f3a }, { flower: 1 }];
 for (const p of PHEN) { if (p.sp) p.sp = C(p.sp); if (p.su) p.su = C(p.su); if (p.fa) p.fa = p.fa.map(C); }
 const BROWN = C(0x7a5a3a), TULIP = C(0xf2a33c), BARK = [0x5b4a3a, 0x5f5142, 0x4a3d30, 0x66594a, 0x3f342c, 0xa59d8c, 0x6a5a48, 0x4a3a2c].map(C);
@@ -180,11 +191,28 @@ function leafState(type, v, u, T, S) {
   out4[0] = ap * (1 - gone); out4[1] = c[0]; out4[2] = c[1]; out4[3] = c[2];
 }
 const tr = [], lf = [];   // tr: x,y,z,sx,sy,sz,type ; lf: x,y,z,s,tab,height in the crown (-1..1)
+// the larger trees carry their leaves as several round clumps on bare, bending limbs, a form taken from the trees of the film 《牛来》
+function clumpTree(t, ti, rx, ry, cy) {
+  const nb = 4 + (hash2(ti, 9) * 3 | 0), tb = t.type * 48 + t.v * 16, top = t.y + t.th, big = Math.max(.8, t.r / 2.2);
+  for (let b = 0; b < nb; b++) {
+    const an = b * 2.4 + hash2(ti, b + 1) * 1.2, rad = b ? rx * (.62 + .3 * hash2(ti + b, 3)) : 0, br = b ? rx * (.36 + .14 * hash2(b, ti + 2)) : rx * .5;
+    const bx = t.x + Math.cos(an) * rad, bz = t.z + Math.sin(an) * rad, by = b ? cy + (hash2(ti, b + 5) - .55) * ry * 1.1 : cy + ry * .55, e = Math.ceil(br / .85);
+    for (let iy = -e - 1; iy <= e + 1; iy++) for (let iz = -e; iz <= e; iz++) for (let ix = -e; ix <= e; ix++) {
+      const hsh = hash2(ti * 31 + ix * 7 + iy * 3 + b * 57, iz * 13 + ti), dx = ix * .85 + (hsh - .5) * .3, dy = iy * .85, dz = iz * .85 + (hash2(ti + iz + b, ix + iy * 5) - .5) * .3, q = (dx * dx + dy * dy * .62 + dz * dz) / (br * br);
+      if (q > 1.08 || (q < .3 && hsh > .15)) continue;
+      lf.push([bx + dx, by + dy, bz + dz, .74 * (.85 + .3 * hsh), tb + ((hsh * 977 | 0) & 15), (by + dy - cy) / ry]); }
+    if (b) { const y0 = top - .3 + b * .35, y1 = by - br * .55, dx = bx - t.x, dz = bz - t.z;   // a limb: out, across, then into the clump
+      tr.push([t.x + dx / 2, y0, t.z, Math.abs(dx) + .22, .22, .22, t.type]); tr.push([bx, y0, t.z + dz / 2, .22, .22, Math.abs(dz) + .22, t.type]); tr.push([bx, (y0 + y1) / 2, bz, .2, Math.abs(y1 - y0) + .3, .2, t.type]); }
+    if (t.type === 3 && b < 3) lf.push([bx, by + br + .3, bz, .7, 8 * 48 + b * 5]);
+  }
+  for (let q = 0; q < 4; q++) { const an = q * 1.571 + ti; tr.push([t.x + Math.cos(an) * .34 * big, t.y + .2, t.z + Math.sin(an) * .34 * big, .3 * big, .4, .3 * big, t.type]); }
+}
 const R70 = trees.map(t => t.r).sort((a, b) => a - b)[Math.floor(trees.length * .7)];
 trees.forEach((t, ti) => {
   const big = Math.max(.8, t.r / 2.2); tr.push([t.x, t.y + t.th / 2, t.z, .52 * big, t.th, .52 * big, t.type]); if (t.type !== 7) { tr.push([t.x, t.y + t.th + t.r * .55, t.z, .3 * big, t.r * 1.1, .3 * big, t.type]); tr.push([t.x + .3, t.y + t.th + t.r * 1.2, t.z + .2, .16, t.r * .7, .16, t.type]); tr.push([t.x - .35, t.y + t.th + t.r * 1.05, t.z - .25, .16, t.r * .6, .16, t.type]); }
   const rx = t.r, ry = t.r * .82, cy = t.y + t.th + ry * .5, sp = 1.08, n0 = lf.length;
   if (t.type === 7) { for (let L = 0; L < 7; L++) { const rr = 1.55 - L * .23, y = t.y + 1 + L * .66, n = L < 6 ? (L < 3 ? 6 : 4) : 1; for (let a = 0; a < n; a++) { const an = a * 2 * Math.PI / n + L * .6; lf.push([t.x + Math.cos(an) * rr * .62 * (L < 6 ? 1 : 0), y, t.z + Math.sin(an) * rr * .62 * (L < 6 ? 1 : 0), Math.max(.5, rr * .62), 7 * 48, L / 3 - 1]); } } }
+  else if (t.r >= R70 && t.type !== 4) clumpTree(t, ti, rx, ry, cy);
   else {
     const e = Math.ceil(rx / sp);
     for (let iy = -e; iy <= e; iy++) for (let iz = -e; iz <= e; iz++) for (let ix = -e; ix <= e; ix++) {
@@ -219,11 +247,11 @@ LF.paintTrees = function (E) {
   const m = leaves.instanceMatrix.array, cl_ = leaves.instanceColor.array;
   for (let k = 0; k < lf.length; k++) { const l = lf[k], o = l[4] * 4, s = tab[o] * l[3], q = k * 16, sh = (.9 + .2 * ((k * 0.618) % 1)) * (1 + .13 * (l[5] || 0));
     m[q] = s; m[q + 5] = s; m[q + 10] = s; m[q + 12] = l[0]; m[q + 13] = l[1]; m[q + 14] = l[2]; m[q + 15] = 1;
-    cl_[k * 3] = tab[o + 1] * sh; cl_[k * 3 + 1] = tab[o + 2] * sh; cl_[k * 3 + 2] = tab[o + 3] * sh; }
+    const fk = k % 7 === 3 ? 1.17 : 1; cl_[k * 3] = tab[o + 1] * sh * fk; cl_[k * 3 + 1] = tab[o + 2] * sh * fk; cl_[k * 3 + 2] = tab[o + 3] * sh; }
   leaves.instanceMatrix.needsUpdate = true; leaves.instanceColor.needsUpdate = true;
 };
 // how fast leaves are coming down right now (for the falling-leaf particles), and their colour
-LF.leafFall = T => pulse(T, 7.45, 8.5, .25) + pulse(T, 8.72, 8.9, .04) * .6;
+LF.leafFall = T => pulse(T, 7.45, 8.5, .25) + pulse(T, 8.44, 8.62, .04) * .6;
 
 // ---------- corn rows and reeds
 const crops = [];
