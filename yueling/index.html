@@ -63,6 +63,8 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
 .who small{display:block;color:#6a5f52}
 #load{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:#101318;font:28px "Ma Shan Zheng","Noto Serif SC",serif;z-index:9;transition:opacity .8s}
 #load.gone{opacity:0;pointer-events:none}
+.top,#bar,.row>*{transition:opacity .4s}body.fp .top,body.fp #bar,body.fp .row>:not(#act){opacity:0;pointer-events:none}body.fp .bottom{background:none}body.fp #act{position:fixed;left:max(12px,3vw);top:max(12px,env(safe-area-inset-top));z-index:3}
+#hud{position:fixed;left:0;right:0;top:calc(max(12px,env(safe-area-inset-top)) + 54px);padding:0 18px;text-align:center;font:400 clamp(19px,4.5vw,27px)/1.4 "Noto Serif SC",serif;letter-spacing:.04em;text-shadow:0 2px 10px rgba(0,0,0,.8),0 0 3px rgba(0,0,0,.6);text-wrap:balance;pointer-events:none;opacity:0;transition:opacity .5s}body.fp #hud{opacity:1}
 #help{font-size:13px;opacity:.8;margin-left:4px;white-space:nowrap}
 @media(max-width:600px){#cap{font-size:16px}.seal{width:46px;height:46px;font:30px/46px "Ma Shan Zheng","Noto Serif SC",serif}#bar span{font-size:13px}#help{display:none}.btn{padding:0 12px}}
 @media(prefers-reduced-motion:reduce){#cap,#load{transition:none}}
@@ -71,6 +73,7 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
 <body>
 <div style="display:none"><img src="cover.jpg" alt=""></div>
 <canvas id="world" aria-label="拉法叶一年十二个月的方块世界"></canvas>
+<div id="hud" aria-live="polite"></div>
 <div id="load">拉法叶月令　载入中……</div>
 <div class="top">
   <button id="mbtn" aria-label="看这个月的全文和配图"><span class="seal" id="seal">草</span><span><span id="mname">三月宜草</span><span id="clock">卯时</span></span></button>
@@ -85,7 +88,7 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
     <button class="btn" id="snd" aria-pressed="false">声音</button>
     <button class="btn" id="rec" aria-pressed="false">朗诵</button>
     <button class="btn" id="act" aria-pressed="false">惊鸟</button>
-    <button class="btn" id="sty" aria-pressed="true">画风</button>
+    <button class="btn" id="sty" aria-pressed="false">画风</button>
     <span id="help">拖动转视角，滚轮或双指缩放</span>
     <button id="chip" hidden><img alt=""><span></span></button>
   </div>
@@ -100,6 +103,7 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
 <script src="scene.js"></script>
 <script src="sky.js"></script>
 <script src="life.js"></script>
+<script src="acts.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

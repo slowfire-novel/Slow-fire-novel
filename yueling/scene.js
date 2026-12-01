@@ -141,7 +141,7 @@ LF.paintWindows = function (E) {
       case 'clock': lit = E.night > .15; break;
       case 'jw': lit = dark && eve && ck < 21; break;
       case 'yz': lit = dark && eve && ck < (m === 8 ? 27 : 23.5); break;
-      case 'depot': lit = dark && eve && ck < 23.6; break;
+      case 'depot': lit = dark && eve && ck < 23.6 && !(LF.act && LF.act.m === 9 && !LF.act.open); break;   // while you light the candles the play is still on and the house is dark
       case 'eat': lit = dark && eve && ck < 22.5; break;
       case 'rec': lit = dark && eve && ck < 23; break;
       default: { const bed = 21.7 + w.r * 3.4 + shift, wake = 5.6 + w.r2 * 2.2; lit = dark && ((w.r * 7.31) % 1) < occ && (eve ? ck < bed : ck >= wake); if (m === 2 && w.tag === '' && w.r2 < .5 && w.x < 100) lit = false; }
@@ -273,7 +273,7 @@ LF.leafFall = T => pulse(T, 7.45, 8.5, .25) + pulse(T, 8.44, 8.62, .04) * .6;
 const crops = [];
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = I(i, j), k = kind[c];
   if (k === K.CORN) crops.push([i + .5, h[c], j + .5, 0, rnd[c], hash2(fld[c], 3), (i % 13) / 13]);
-  else if (k === K.REED) for (let q = 0; q < 2; q++) crops.push([i + .25 + .5 * hash2(i + q, j), h[c], j + .25 + .5 * hash2(i, j + q + 9), 1, hash2(i * 3 + q, j * 7), 0, 0]); }
+  else if (k === K.REED && !(i >= 9 && i <= 22 && j >= 39 && j <= 48)) for (let q = 0; q < 2; q++) crops.push([i + .25 + .5 * hash2(i + q, j), h[c], j + .25 + .5 * hash2(i, j + q + 9), 1, hash2(i * 3 + q, j * 7), 0, 0]); }
 const cropM = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), crops.length); cropM.castShadow = true; cropM.receiveShadow = true; cropM.frustumCulled = false;
 cropM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cropM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(crops.length * 3), 3); scene.add(cropM);
 const CH = [[0, 0], [1.95, 0], [2.5, .22], [3.5, .7], [4.13, 1], [5, 2.3], [5.5, 2.7], [7.2, 2.6], [11.9, 2.6]];
@@ -281,7 +281,7 @@ const CC = H([[2, 0x6fae3a], [3.5, 0x3f8a2c], [5.2, 0x2f7426], [6.3, 0x6f8a38], 
 LF.paintCrops = function (E) {
   const T = E.T, m = cropM.instanceMatrix.array, a = cropM.instanceColor.array, rc = kf(RD, T), sn = E.S;
   for (let k = 0; k < crops.length; k++) { const p = crops[k], q = k * 16; let sx, sy, sz, r, g, b;
-    if (p[3] === 1) { sx = sz = .24; sy = 1.5 + p[4] * .7; r = rc[0]; g = rc[1]; b = rc[2]; }
+    if (p[3] === 1) { sx = sz = LF.fp ? .1 : .24; sy = (1.5 + p[4] * .7) * (1 - .45 * sn); r = lerp(rc[0], .93, sn * .5); g = lerp(rc[1], .94, sn * .5); b = lerp(rc[2], .97, sn * .5); }
     else {
       const Tp = T - (p[5] - .5) * .2, cut = 7.3 + p[5] * .45 + p[6] * .12; sx = .96; sz = .5;
       if (T < 1.9 || T > 9.6) { sx = sy = sz = 0; r = g = b = 0; }

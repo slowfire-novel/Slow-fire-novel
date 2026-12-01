@@ -37,9 +37,7 @@ for (const t of LF.trees) if (t.type === 0 && t.x > 52 && t.x < 104 && t.z > 26 
 const fair = [146.5, gy(146, 108), 108.5], hill = [8, 44];
 
 function soccer(time, amt) {   // two keepers on their lines, six after the ball, the rest holding their ground; all of them face the ball
-  const y = gy(43, 70), kick = LF.act && LF.act.m === 1 ? time - LF.act.t0 : -1;
-  let bx = 43 + Math.sin(time * .5) * 4.6, bz = 70 + Math.sin(time * .83 + 1) * 1.6, bh = Math.abs(Math.sin(time * 3)) * .3;
-  if (kick >= 0 && kick < 2.2) { const u = kick / 2.2; bx = lerp(43, 48.9, u); bz = 70 + .6 * Math.sin(u * 3); bh = Math.sin(u * Math.PI) * 2.2; }
+  const y = gy(43, 70), bx = 43 + Math.sin(time * .5) * 4.6, bz = 70 + Math.sin(time * .83 + 1) * 1.6, bh = Math.abs(Math.sin(time * 3)) * .3;
   for (let k = 0; k < 22; k++) { const team = k % 2; let px, pz;
     if (k < 2) { px = team ? 48.6 : 37.4; pz = 70 + Math.sin(time * .9 + k) * 1.1; }
     else if (k < 8) { const a = k * 1.05 + time * .4; px = bx + Math.cos(a) * (1 + .25 * k); pz = bz + Math.sin(a) * (.8 + .15 * k); }
@@ -47,13 +45,22 @@ function soccer(time, amt) {   // two keepers on their lines, six after the ball
     px = cl(px, 37.2, 48.8); pz = cl(pz, 67.2, 72.8); person(px, pz, team ? SHIRT[0] : SHIRT[1], .9 * amt, y, Math.atan2(bz - pz, bx - px)); }
   M.box(bx, y + .02, bz, .34 * amt, .02, .34 * amt, SHADOW); M.box(bx, y + .2 + bh, bz, .32 * amt, .32 * amt, .32 * amt, [1, 1, 1]);
 }
+// February's sled run: a ramp of packed snow from the top of the west bluff down onto the bog's ice
+const CH = LF.chute = { x0: 8.5, y0: 31.15, x1: 26.5, z: 44, hw: 3.1 };
+LF.chuteY = x => { const b = BOGY + .08; return x < CH.x0 ? CH.y0 : x < CH.x1 ? lerp(CH.y0, b, (x - CH.x0) / (CH.x1 - CH.x0)) : b; };
+function chute(a) { const b = BOGY + .08, dx = CH.x1 - CH.x0, dy = CH.y0 - b, L = Math.hypot(dx, dy), rz = -Math.atan2(dy, dx), cx = (CH.x0 + CH.x1) / 2, cy = (CH.y0 + b) / 2;
+  M.box(cx, cy - .15, CH.z, L + .5, .3 * a, CH.hw * 2, [.9, .93, .98], 0, 0, rz); for (const s of [-1, 1]) M.box(cx, cy + .12, CH.z + s * (CH.hw + .12), L + .5, .5 * a, .34, [.97, .98, 1], 0, 0, rz);
+  for (let x = 9.5; x < CH.x1; x++) { const top = LF.chuteY(x) - .3, g0 = Math.min(gy(x, CH.z), gy(x, CH.z + 2.5), gy(x, CH.z - 2.5)); if (top - g0 > .2) M.box(x, (top + g0) / 2, CH.z, 1, (top - g0) * a, CH.hw * 2 + .5, [.82, .86, .93]); } }
 function crowd(cx, cz, n, rad, seed, time, y) { for (let k = 0; k < n; k++) { const a = hash2(k, seed) * TAU, r = Math.sqrt(hash2(k, seed + 1)) * rad; person(cx + Math.cos(a) * r + Math.sin(time * .5 + k) * .12, cz + Math.sin(a) * r * .6, SHIRT[k % 8], .85, y); } }
 function embers(amt) { for (let k = 0; k < LF.chim.length; k += 2) { const c = LF.chim[k]; G.pt(c[0] + .9, c[1] - 2.6, c[2] + 1.2, .9, .9, .25, .08, amt * (.6 + .4 * Math.sin(E.T * 900 + k))); } }
 
+LF.kit = { person: person, path: path, SHIRT: SHIRT, COAT: COAT, SKIN: SKIN, PANTS: PANTS, SHADOW: SHADOW, chute: chute, WY: () => WY, bogY: () => BOGY };
 LF.life = function (time, target) {
   const m = E.m, p = E.p, T = E.T, night = E.night, dayl = E.dayl, lit = .3 + .7 * dayl;
   LF.bolt.visible = false; LF.flash = 0; LF.auroraU.uA.value = 0;
   WY = LF.riverY(E); BOGY = LF.bogY(E); NOW = time;
+  // --- the month's own thing to do (acts.js), set off from the button and seen through the eyes of the one doing it. It draws first, so nothing of it is lost if the frame runs out of boxes
+  if (LF.act && LF.act.m === E.m && LF.runAct) LF.runAct(); else { LF.dark = 0; LF.mushGrow = 1; LF.fp = null; LF.fpRoll = 0; }
 
   // --- fog on the river on August and September mornings; dew that glints on the grass at sunrise in July and August; frost that glints in November and December
   if ((m === 5 || m === 6) && p < .3) { const fa = (1 - sst(.14, .28, p)) * (1 - E.rain); if (fa > .01) for (let k = 0; k < 40; k++) { const q = path(RIV, .04 + .92 * fr(k / 40 + time * .0015), (hash2(k, 66) - .5) * 9); Sm.pt(q[0], WY + 1.2 + 2.2 * hash2(k, 67), q[1], 11 + 6 * hash2(k, 68), .86, .88, .9, .2 * fa); } }
@@ -81,7 +88,7 @@ LF.life = function (time, target) {
   { const ck = E.clock % 24, busy = (ck < 5 ? .06 : ck < 7 ? lerp(.06, .5, (ck - 5) / 2) : ck < 9 ? lerp(.5, 1, (ck - 7) / 2) : ck < 21 ? 1 : lerp(1, .06, (ck - 21) / 3)) * (1 - .6 * Math.max(E.rain, E.bz, E.storm)) * (1 - .3 * E.S);
     for (let k = 0; k < 96; k++) { const hk = hash2(k, 211), on = sst(0, .12, busy - hk * .94); if (on <= 0) continue;
       const R = NPCR[k % NPCR.length], len = Math.hypot(R[2] - R[0], R[3] - R[1]), jog = k % 9 === 4, v = (jog ? 2.6 : 1.05 + .5 * hash2(k, 5)) / len, f = fr(time * v * .5 + hash2(k, 7)) * 2, u = f < 1 ? f : 2 - f, dir = f < 1 ? 1 : -1;
-      const tx = (R[2] - R[0]) / len, tz = (R[3] - R[1]) / len, off = (R[4] || 1.15) * dir, x = lerp(R[0], R[2], u) - tz * off, z = lerp(R[1], R[3], u) + tx * off, y = gy(x, z) + Math.abs(Math.sin(time * (jog ? 11 : 7) + k)) * .05;
+      const tx = (R[2] - R[0]) / len, tz = (R[3] - R[1]) / len, off = (R[4] || 1.15) * dir, x = lerp(R[0], R[2], u) - tz * off, z = lerp(R[1], R[3], u) + tx * off, y = gy(x, z) + Math.abs(Math.sin(time * (jog ? 11 : 7) + k)) * .05; if (LF.fp && Math.hypot(x - LF.fp[0], z - LF.fp[2]) < 2.4) continue;   // nobody walks through you
       const coat = E.S > .3 || m >= 9 ? COAT[k % COAT.length] : SHIRT[(k * 5) % 8]; person(x, z, coat, 1.15 * on, y, Math.atan2(tz * dir, tx * dir));
       if (k % 5 === 1) person(x - tz * .42 * dir + tx * .1, z + tx * .42 * dir, coat === SHIRT[(k * 5) % 8] ? SHIRT[(k * 3 + 2) % 8] : COAT[(k + 2) % COAT.length], 1.1 * on, y, Math.atan2(tz * dir, tx * dir));
       if (k % 8 === 3) M.box(x + tx * .75 * dir, y + .2, z + tz * .75 * dir, .5 * on, .3 * on, .24 * on, DOG[k % 3]);
@@ -101,7 +108,7 @@ LF.life = function (time, target) {
     const a = pulse(p, .2, .8, .05); reeds.forEach((r, k) => { const up = Math.max(0, Math.sin(time * .35 + k * 2.1) - .7) * 9, x = r[0] + up * Math.cos(k), z = r[1] + up * Math.sin(k), y = gy(r[0], r[1]) + 2 + up * .5;
       M.box(x, y, z, .34 * a, .2 * a, .2 * a, [.06, .06, .07], k); M.box(x, y + .04, z + .11, .16 * a, .1 * a, .05 * a, [.9, .16, .1], k); });
   } else if (m === 1) {     // 四月
-    const sc = pulse(p, .36, .56, .03); if (sc > 0) soccer(time, sc);
+    const sc = pulse(p, .36, .56, .03); if (sc > 0 && !LF.act) soccer(time, sc);
     const dv = pulse(p, .53, .65, .03); if (dv > 0) { const x0 = 12 + (p - .53) * 60, z0 = 68; for (let k = 0; k < 16; k++) { const a = time * 3.2 + k * .9, r = .5 + k * .32; Sm.pt(x0 + Math.cos(a) * r, gy(x0, z0) + k * 2.6, z0 + Math.sin(a) * r, 2.6 + k * .45, .74, .66, .5, .36 * dv); } }
     const ev = pulse(p, .64, .84, .03); if (ev > 0) LF.chim.forEach((c, k) => { if (k % 2 === 0) person(c[0] + 1.3 + Math.sin(time * .35 + k) * .7, c[2] + 3.3, SHIRT[k % 8], .85 * ev); });
   } else if (m === 2) {     // 五月
@@ -130,14 +137,14 @@ LF.life = function (time, target) {
     const cars = 1 - sst(.14, .2, p); if (cars > 0) for (let k = 0; k < 8; k++) { const x = 47.6, z = 90.6 + k * 1.7, y = gy(x, z); M.box(x, y + .32, z, .62 * cars, .45, 1.3 * cars, SHIRT[(k * 5) % 8]); M.box(x, y + .66, z, .56 * cars, .28, .7 * cars, [.2, .24, .3]); }
     const hu = pulse(p, .1, .5, .04); if (hu > 0) for (let k = 0; k < 9; k++) person(20 + hash2(k, 21) * 24 + Math.sin(time * .2 + k) * .8, 88 + hash2(k, 22) * 22, SHIRT[k % 8], .85 * hu);
     const st = pulse(p, .48, .68, .03); if (st > 0) { const y = gy(78, 80); for (let k = 0; k < 26; k++) { const x = 74.6 + hash2(k, 23) * 8.6, z = 75.6 + hash2(k, 24) * 8.6; if (Math.hypot(x - 78.5, z - 79.5) < 1.2) continue; M.box(x, y + .06, z, 1.1 * st, .06, .6 * st, SHIRT[(k + 2) % 8], hash2(k, 25) * 3); M.box(x, y + .17, z, .8 * st, .16, .28 * st, [.8, .58, .42], hash2(k, 25) * 3); } }
-    if (night > .2) for (const j of LF.jacks) { const up = LF.mushUp(T, j[3]); if (up > 0) G.pt(j[0], j[1], j[2], 1.5, .25, 1, .45, night * up * (.7 + .3 * Math.sin(time * .8 + j[0]))); }
+    if (night > .2) for (const j of LF.jacks) { const up = LF.mushUp(T, j[3]); if (up > 0) G.pt(j[0], j[1], j[2], LF.fp ? cl(Math.hypot(j[0] - LF.fp[0], j[2] - LF.fp[2]) * .1, .2, 1.5) : 1.5, .25, 1, .45, night * up * (.7 + .3 * Math.sin(time * .8 + j[0]))); }
   } else if (m === 6) {     // 九月
     const gf = 1 - sst(.2, .26, p); if (gf > 0 && LF.greens.length) { const f = p / .24 * (LF.greens.length - 1), k = Math.min(LF.greens.length - 2, Math.floor(f)), a = LF.greens[k], b = LF.greens[k + 1], t = sst(.15, .85, f - k); person(lerp(a[0], b[0], t), lerp(a[1], b[1], t), SHIRT[6], .9 * gf); }
     const tn = pulse(p, .28, .62, .03); if (tn > 0) { const y = spots.tennis[1], bz = 44 + Math.sin(time * 2.2) * 2.3, bx = 65.5 + Math.sin(time * 1.37) * .9; person(bx + (bz > 44 ? 0 : .3), 46.4, SHIRT[1], .85 * tn, y); person(bx - (bz < 44 ? 0 : .3), 41.6, SHIRT[0], .85 * tn, y); M.box(bx, y + .5 + Math.abs(Math.cos(time * 2.2)) * .7, bz, .14, .14, .14, [.85, 1, .3]); }
     const bf = pulse(p, .24, .74, .05); if (bf > 0) for (let k = 0; k < 110; k++) { const x = 16 + hash2(k, 26) * 150, z = fr(hash2(k, 27) + time * .006) * N; if (Math.abs(x - target.x) > 70 || Math.abs(z - target.z) > 70) continue; const y = gy(x, z) + 1.5 + hash2(k, 28) * 7 + Math.sin(time * .9 + k) * .6, fl = Math.abs(Math.sin(time * 9 + k * 1.7)); M.box(x + Math.sin(time * .6 + k) * 1.2, y, z, (.14 + .34 * fl) * bf, .05, .3 * bf, [.96, .47, .08], hash2(k, 29) * 3); }
   } else if (m === 7) {     // 十月
     const mk = pulse(p, .2, .64, .04); if (mk > 0 && spots.fort) { const f = spots.fort; for (let k = 0; k < 6; k++) { const x = 30.5 + (k % 3) * 2.6, z = 125.5 + Math.floor(k / 3) * 4.6, y = gy(x, z); M.box(x, y + .5 * mk, z, 1.5 * mk, 1 * mk, 1.5 * mk, [.9, .87, .78]); M.box(x, y + 1.15 * mk, z, .9 * mk, .4 * mk, 1.7 * mk, [.84, .8, .7]); }
-      for (let k = 0; k < 3; k++) { const x = 39.5 + k * 1.6, z = 130.2 - k * .9, y = gy(x, z); G.pt(x, y + .3, z, 1.6, 1, .5, .12, mk * (.7 + .3 * Math.sin(time * 7 + k))); for (let q = 0; q < 4; q++) { const a = fr(time * .16 + k * .3 + q / 4), g = .35 + .5 * dayl; Sm.pt(x + a * 2.5, y + .5 + a * 7, z + a, .8 + a * 2.4, g, g, g, (1 - a) * .4 * mk); } }
+      if (!LF.act) for (let k = 0; k < 3; k++) { const x = 39.5 + k * 1.6, z = 130.2 - k * .9, y = gy(x, z); G.pt(x, y + .3, z, 1.6, 1, .5, .12, mk * (.7 + .3 * Math.sin(time * 7 + k))); for (let q = 0; q < 4; q++) { const a = fr(time * .16 + k * .3 + q / 4), g = .35 + .5 * dayl; Sm.pt(x + a * 2.5, y + .5 + a * 7, z + a, .8 + a * 2.4, g, g, g, (1 - a) * .4 * mk); } }
       crowd(f[0] - 1, f[2] + 1, 16, 5.5, 31, time, f[1]); }
     const wv = pulse(p, .4, .58, .03); if (wv > 0) for (let k = 0; k < 14; k++) person(18 + hash2(k, 33) * 26 + Math.sin(time * .25 + k) * 1, 86 + hash2(k, 34) * 24, SHIRT[k % 8], .85 * wv);
     const sc = pulse(p, .49, .7, .03); if (sc > 0) soccer(time, sc);
@@ -160,27 +167,14 @@ LF.life = function (time, target) {
     if (p > .8) embers(sst(.8, .84, p));
   } else {                  // 二月
     const pw = 1 - sst(.15, .17, p); if (pw > 0 && p < .17) { const x = 46 + fr(p / .165) * 112, y = roadY(x); M.box(x, y + .5, 88.9, 1.9, .8, .9, [.93, .55, .1]); M.box(x + 1.15, y + .3, 88.9, .2, .55, 1.5, [.75, .77, .8], .25); G.pt(x, y + 1.1, 88.9, 2, 1, .65, .05, Math.sin(time * 9) > 0 ? 1 : .15); G.pt(x + 1.2, y + .5, 88.5, 2.2, 1, .95, .8, .5 + .5 * night); Sm.pt(x + 1.6, y + .4, 87.9, 1.6, 1, 1, 1, .5); }
-    const sl = pulse(p, .355, .53, .02); if (sl > 0) for (let k = 0; k < 8; k++) { const t = fr(time * .12 + k * .29), zz = hill[1] - 5 + k * 1.4, dn = t < .32, u = dn ? sst(0, 1, t / .32) : 1 - (t - .32) / .68, x = lerp(hill[0] + 1, 16.5, u), y = gy(x, zz); if (dn) M.box(x, y + .1, zz, .8 * sl, .14, .42 * sl, SHIRT[k % 8]); person(x, zz, SHIRT[(k + 3) % 8], .7 * sl, y + (dn ? .15 : 0)); }
+    if (E.S > .25 || LF.act) chute(1);   // the run stands as long as the snow does
+    const sl = pulse(p, .355, .53, .02); if (sl > 0 && !LF.act) for (let k = 0; k < 8; k++) { const t = fr(time * .12 + k * .29), dn = t < .3, zz = CH.z + (dn ? -2.3 + (k % 4) * 1.5 : (k % 2 ? 3.9 : -3.9)), u = dn ? t / .3 : 1 - (t - .3) / .7, x = dn ? lerp(8, 32, u * u * .5 + u * .5) : lerp(8, 26, u), y = dn ? LF.chuteY(x) : Math.max(gy(x, zz), LF.chuteY(x) - .2);
+      if (dn) M.box(x, y + .1, zz, .8 * sl, .14, .42 * sl, SHIRT[k % 8]); person(x, zz, SHIRT[(k + 3) % 8], .7 * sl, y + (dn ? .15 : 0), dn ? undefined : Math.PI); }
     const sap = sst(.84, .88, p); if (sap > 0) for (const t of maples) M.box(t.x + .34, t.y + 1, t.z, .24 * sap, .28 * sap, .24 * sap, [.7, .72, .75]);
   }
   // fireflies of June and July evenings: 一明一灭
   const ff = (m === 3 ? sst(.72, .8, p) : m === 4 ? sst(.875, .91, p) : 0) * night;
-  if (ff > 0) for (const f of fireflies) { if (Math.abs(f[0] - target.x) > 78 || Math.abs(f[2] - target.z) > 78) continue; const b = Math.max(0, Math.sin(time * (1.3 + f[3] * 1.4) + f[3] * 90)); G.pt(f[0] + Math.sin(time * .4 + f[3] * 30) * 1.2, f[1] + .5 + f[3] * 2.2 + Math.sin(time * .6 + f[3] * 9) * .4, f[2] + Math.cos(time * .33 + f[3] * 50) * 1.2, 1.25, .8, 1, .32, b * b * b * ff); }
-  // --- the month's own thing to do, set off from the button
-  if (LF.act && LF.act.m === m) { const t = time - LF.act.t0, D = LF.act.dur, e = sst(0, .6, t) * (1 - sst(D - 1, D, t)); LF.camAt = null; LF.dark = 0; LF.mushGrow = 1;
-    if (m === 0) for (let k = 0; k < 16; k++) { const a = k * .4 + t * (1.1 + .05 * k), r = 3 + 5 * sst(0, 3, t) + k * .3, up = Math.sin(Math.min(1, t / D) * Math.PI), x = 28 + Math.cos(a) * r, z = 37 + Math.sin(a) * r * .7, y = BOGY + .6 + up * (5 + (k % 4)); M.box(x, y, z, .5, .14, .2, [.06, .06, .07]); M.box(x, y + .02, z, .16, .16, .22, [.85, .15, .1]); }   // red-winged blackbirds flush from the reeds, wheel, and settle
-    else if (m === 2) for (let k = 0; k < 40; k++) { const u = Math.min(1, Math.max(0, t - hash2(k, 91) * 1.5) / 3.2), x = 74.5 + hash2(k, 92) * 8, z = 76 + hash2(k, 93) * 8; if (u > 0 && u < 1) M.box(x + Math.sin(k) * u, gy(x, z) + 1.1 + Math.sin(u * Math.PI) * (5 + 3 * hash2(k, 94)), z, .34, .06, .34, [.08, .08, .1]); }   // the caps go up
-    else if (m === 3) for (let k = 0; k < 70; k++) { const a = k * 2.4 + t * (.6 + .3 * hash2(k, 95)), r = lerp(26, 1.5 + 3 * hash2(k, 96), sst(0, 5, t)) * (1 + 1.5 * sst(D - 2.5, D, t)); G.pt(target.x + Math.cos(a) * r, gy(target.x, target.z) + 1 + 3 * hash2(k, 97) + Math.sin(t * 2 + k), target.z + Math.sin(a) * r, 1.5, .85, 1, .35, .5 + .5 * Math.sin(t * 5 + k * 1.7)); }   // fireflies gather, then scatter
-    else if (m === 4) { const u0 = .2 + .5 * t / D, q = path(CRK, CRKREV ? 1 - u0 : u0, 0); LF.camAt = [q[0], q[1]]; M.box(q[0], WY + .14, q[1], .8, .22, .8, [.1, .1, .12]); person(q[0], q[1], SHIRT[2], .8, WY + .2); for (let k = 0; k < 5; k++) G.pt(q[0] + Math.sin(t * 7 + k) * .6, WY + .2, q[1] + Math.cos(t * 5 + k * 2) * .6, .7, .9, .95, 1, .4); }   // a tube down the creek
-    else if (m === 5) { LF.mushGrow = sst(.5, 6, t); for (let k = 0; k < 30; k++) G.pt(30.5 + (hash2(k, 98) - .5) * 9, gy(30, 100) + .3 + (1 - fr(t * .4 + k * .13)) * 2.5, 100.5 + (hash2(k, 99) - .5) * 8, .7, .8, .95, 1, .35 * (1 - sst(4, 7, t))); }   // a soaking shower, and the caps push up
-    else if (m === 6) { const g0 = LF.greens[0] || [60, 24], g1 = LF.greens[1] || [66, 26], u = Math.min(1, t / 2.6), x = lerp(g0[0], g1[0], u), z = lerp(g0[1], g1[1], u), bh = u < 1 ? Math.sin(u * Math.PI) * 7 : Math.abs(Math.sin((t - 2.6) * 5)) * Math.max(0, 1 - (t - 2.6)) * .8; person(g0[0] - .6, g0[1], SHIRT[6], 1, undefined, Math.atan2(g1[1] - g0[1], g1[0] - g0[0])); M.box(x, gy(x, z) + .15 + bh, z, .2, .2, .2, [1, 1, 1]); G.pt(x, gy(x, z) + .15 + bh, z, .9, 1, 1, 1, .5); }   // one swing
-    else if (m === 7) { const fx = 36, fz = 128, y = gy(fx, fz); for (let k = 0; k < 14; k++) { G.pt(fx + Math.sin(t * 9 + k) * .4, y + .3 + fr(t * 1.5 + k * .21) * 1.6, fz + Math.cos(t * 7 + k * 2) * .4, 1.8, 1, .55 + .3 * hash2(k, 90), .15, e * .8); Sm.pt(fx + Math.sin(k) * .5, y + 1.5 + fr(t * .35 + k / 14) * 9, fz, 3 + k * .3, .55, .53, .5, e * .3); }
-      M.box(fx, y + .12, fz, .9, .24, .3, [.3, .2, .12]); M.box(fx, y + .12, fz, .3, .24, .9, [.3, .2, .12]); for (let k = 0; k < 7; k++) { const a = k * .9 + .3, r = lerp(7, 2.2, sst(1, 6, t)); person(fx + Math.cos(a) * r, fz + Math.sin(a) * r, SHIRT[k % 8], 1, undefined, a + Math.PI); } }   // a fire at the fort; people come round
-    else if (m === 8) LF.dark = e;                                                                                                // lights out; the stars come up
-    else if (m === 9) LF.chim.forEach((c, k) => { if (c[0] > 110 && t > k * .25) G.pt(c[0] + 1.2, c[1] - 1.9, c[2] + 1.6, 1.3, 1, .75, .35, e * (.7 + .3 * Math.sin(t * 6 + k))); });   // candles on the sills east of the river, one after another
-    else if (m === 10) LF.chim.forEach((c, k) => { for (let q = 0; q < 3; q++) { const u = fr(t * .5 + k * .37 + q / 3); G.pt(c[0] + Math.sin(k + q + t) * .3, c[1] + .2 + u * 3.5, c[2] + Math.cos(k * 2 + q) * .3, 1.1, 1, .5 + .3 * (1 - u), .15, e * (1 - u)); } });   // the embers stirred: sparks up every chimney
-    else if (m === 11) { const u = Math.min(1, t / (D - 2)), x = lerp(4, 19, u * u * .6 + u * .4), z = 44 + Math.sin(u * 5) * 1.5, y = gy(x, z); LF.camAt = [x, z]; M.box(x, y + .12, z, .9, .12, .44, [.75, .2, .15]); person(x, z, COAT[3], .8, y + .16, 0); for (let k = 0; k < 6; k++) Sm.pt(x - .6 - k * .4, y + .3, z + Math.sin(k) * .3, 1.4, .95, .96, 1, .3 * (1 - k / 6)); }   // a sled down the west slope
-  } else { LF.dark = 0; LF.mushGrow = 1; LF.camAt = null; }
+  if (ff > 0) for (const f of fireflies) { if (Math.abs(f[0] - target.x) > 78 || Math.abs(f[2] - target.z) > 78) continue; const b = Math.max(0, Math.sin(time * (1.3 + f[3] * 1.4) + f[3] * 90)); G.pt(f[0] + Math.sin(time * .4 + f[3] * 30) * 1.2, f[1] + .5 + f[3] * 2.2 + Math.sin(time * .6 + f[3] * 9) * .4, f[2] + Math.cos(time * .33 + f[3] * 50) * 1.2, LF.fp ? cl(Math.hypot(f[0] - LF.fp[0], f[2] - LF.fp[2]) * .05, .1, 1.25) : 1.25, .8, 1, .32, b * b * b * ff); }
   drawPeople(time);
 };
 
@@ -211,7 +205,8 @@ function drawPeople(time) {
     if (on <= 0) { if (P.sprite) P.sprite.visible = false; continue; }
     const q = anchor(P.k, time); P.pos.set(q[0], q[1] + 3.4, q[2]);
     M.box(q[0], q[1] + 1.45, q[2], .11, 2.9, .11, [.71, .2, .16]); G.pt(q[0], q[1] + .1, q[2], 2.2, 1, .85, .6, .5 * on);
-    if (P.sprite) { const dist = camera.position.distanceTo(P.pos), s = cl(dist * .085, 3.2, 16) * (.6 + .4 * on); P.sprite.visible = true; P.sprite.position.copy(P.pos); P.sprite.scale.set(s, s, 1); P.sprite.material.opacity = Math.min(1, on * 1.5); P.r = s / 2; }
+    if (P.sprite) { const dist = camera.position.distanceTo(P.pos), s = cl(dist * .085, 3.2, 16) * (.6 + .4 * on); P.sprite.visible = !LF.fp; { const me = camera.matrixWorld.elements; P.pos.set(q[0] + me[0] * s * .55, q[1] + 3 + s * .45, q[2] + me[2] * s * .55); } P.sprite.position.copy(P.pos);   // the portrait sits up and to one side of its subject, not on top of it
+      P.sprite.scale.set(s, s, 1); P.sprite.material.opacity = Math.min(1, on * 1.5); P.r = s / 2; }
   }
 }
 // medallions are cut from the portraits once they have loaded
