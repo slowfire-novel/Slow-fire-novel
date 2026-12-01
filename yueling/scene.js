@@ -65,7 +65,7 @@ const LIT = [0xb5622c, 0xc2983a, 0x8a5a34, 0xc9a53a, 0xb9a04a, 0x9a7a4a, 0xe8c22
 const snowC = [.93, .95, .98], patch = new Float32Array(N * N), snowTh = new Float32Array(N * N), litter = LF.litter, litterType = LF.litterType;
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = I(i, j), k = kind[c]; patch[c] = fbm(i * .08 + 2, j * .08 + 6);
   let th = .1 + .8 * fbm(i * .06 + 9, j * .06 + 4); if (k === K.WHEAT || k === K.CORN) th += (j % 2 ? .13 : -.13); if (k === K.WOODS) th += .08; snowTh[c] = cl(th, .04, .96); }
-const P = { sand: C(0xb9a77c), rock: C(0xa39a84), road: C(0x4a4a4e), pave: C(0x8f8c85), track: C(0xb5533c), court: C(0x3f6f9f), trail: C(0xa89c84), wfloor: C(0x5b4a32), reedsoil: C(0x7d7350), bell: C(0x5f74e6), green: C(0x6fbf4f), greenW: C(0xa5a56a) };
+const P = { sand: C(0xb9a77c), rock: C(0xa39a84), road: C(0x4a4a4e), pave: C(0x8f8c85), track: C(0xb5533c), court: C(0x3f6f9f), trail: C(0xa89c84), wfloor: C(0x5b4a32), reedsoil: C(0x7d7350), bell: C(0x8a7ce2), green: C(0x6fbf4f), greenW: C(0xa5a56a) };
 
 LF.paintTerrain = function (E) {
   const T = E.T, S = E.S, a = tCol.array, g0 = kf(GR, T), tf = kf(TF, T), cs = kf(CS, T), gg = mix(P.greenW, P.green, sst(.4, 1.1, T) * (1 - sst(8.4, 9.4, T)));
@@ -161,7 +161,7 @@ const PHEN = [
   { lo: [1.6, 2.1], co: [7.1, 7.6], dr: [7.6, 8.15], keep: 0, sp: 0xa6c956, su: 0x4a8f38, fa: [0xe0b02e, 0xd9a02a, 0xc9912c] },     // hickory, walnut
   { lo: [1.85, 2.3], co: [7.35, 8], dr: [7.95, 8.5], keep: .14, sp: 0x9fbf62, su: 0x356f2e, fa: [0x9c4a2c, 0x8a3f2a, 0xa9622f] },   // oak
   { lo: [1.55, 2], co: [7, 7.5], dr: [7.5, 8], keep: 0, sp: 0xa8cf5a, su: 0x4b9440, fa: [0xe6bf3a, 0xdcb236, 0xe9c84a] },           // tulip tree
-  { lo: [1, 1.25], co: [7, 7.5], dr: [7.5, 7.95], keep: 0, sp: 0xcc55a3, su: 0x4f9440, fa: [0xd8b84a, 0xcfae40, 0xe0c050], fl: 1 }, // redbud
+  { lo: [1, 1.25], co: [7, 7.5], dr: [7.5, 7.95], keep: 0, sp: 0xb23f7e, su: 0x4f9440, fa: [0xd8b84a, 0xcfae40, 0xe0c050], fl: 1 }, // redbud
   { lo: [1.8, 2.3], co: [7.2, 7.7], dr: [7.7, 8.25], keep: 0, sp: 0xa9c964, su: 0x5a9a45, fa: [0xb9954a, 0xa98545, 0xc2a055] },     // sycamore
   { lo: [1.6, 2.1], co: [7.9, 8.5], dr: [8.74, 8.84], keep: 0, sp: 0xa6d05a, su: 0x5aa040, fa: [0xf0c92a, 0xf0c92a, 0xeec020] },    // ginkgo
   { ever: 1, su: 0x2f5f3a }, { flower: 1 }];
@@ -171,7 +171,7 @@ const out4 = [0, 0, 0, 0];
 function leafState(type, v, u, T, S) {
   const p = PHEN[type];
   if (p.ever) { const t = S * .55; out4[0] = 1; out4[1] = lerp(p.su[0], .93, t); out4[2] = lerp(p.su[1], .95, t); out4[3] = lerp(p.su[2], .98, t); return; }
-  if (p.flower) { out4[0] = pulse(T, 2.12 + u * .12, 2.95, .12) * .5; out4[1] = TULIP[0]; out4[2] = TULIP[1]; out4[3] = TULIP[2]; return; }
+  if (p.flower) { out4[0] = pulse(T, 2.12 + u * .12, 2.95, .12) * .95; out4[1] = TULIP[0]; out4[2] = TULIP[1]; out4[3] = TULIP[2]; return; }
   const ap = sst(lerp(p.lo[0], p.lo[1], u), lerp(p.lo[0], p.lo[1], u) + .12, T), kept = u < p.keep;
   const gone = kept ? sst(11.2 + u, 11.5 + u, T) : sst(lerp(p.dr[0], p.dr[1], u), lerp(p.dr[0], p.dr[1], u) + .1, T);
   let c = mix(p.sp, p.su, p.fl ? sst(1.85, 2.3, T) : sst(p.lo[1], p.lo[1] + 1.2, T));
@@ -179,23 +179,30 @@ function leafState(type, v, u, T, S) {
   if (kept) c = mix(c, BROWN, sst(8.4, 9, T));
   out4[0] = ap * (1 - gone); out4[1] = c[0]; out4[2] = c[1]; out4[3] = c[2];
 }
-const tr = [], lf = [];   // tr: x,y,z,sx,sy,sz,type ; lf: x,y,z,s,tab
+const tr = [], lf = [];   // tr: x,y,z,sx,sy,sz,type ; lf: x,y,z,s,tab,height in the crown (-1..1)
+const R70 = trees.map(t => t.r).sort((a, b) => a - b)[Math.floor(trees.length * .7)];
 trees.forEach((t, ti) => {
   const big = Math.max(.8, t.r / 2.2); tr.push([t.x, t.y + t.th / 2, t.z, .52 * big, t.th, .52 * big, t.type]); if (t.type !== 7) { tr.push([t.x, t.y + t.th + t.r * .55, t.z, .3 * big, t.r * 1.1, .3 * big, t.type]); tr.push([t.x + .3, t.y + t.th + t.r * 1.2, t.z + .2, .16, t.r * .7, .16, t.type]); tr.push([t.x - .35, t.y + t.th + t.r * 1.05, t.z - .25, .16, t.r * .6, .16, t.type]); }
-  const rx = t.r, ry = t.r * .82, cy = t.y + t.th + ry * .5, sp = 1.5, n0 = lf.length;
-  if (t.type === 7) { for (let L = 0; L < 4; L++) { const rr = 1.5 - L * .42, y = t.y + 1.2 + L * 1.1; for (let a = 0; a < (L < 3 ? 4 : 1); a++) { const an = a * Math.PI / 2 + L; lf.push([t.x + Math.cos(an) * rr * .5 * (L < 3 ? 1 : 0), y, t.z + Math.sin(an) * rr * .5 * (L < 3 ? 1 : 0), rr * 1.05, 7 * 48]); } } }
+  const rx = t.r, ry = t.r * .82, cy = t.y + t.th + ry * .5, sp = 1.08, n0 = lf.length;
+  if (t.type === 7) { for (let L = 0; L < 7; L++) { const rr = 1.55 - L * .23, y = t.y + 1 + L * .66, n = L < 6 ? (L < 3 ? 6 : 4) : 1; for (let a = 0; a < n; a++) { const an = a * 2 * Math.PI / n + L * .6; lf.push([t.x + Math.cos(an) * rr * .62 * (L < 6 ? 1 : 0), y, t.z + Math.sin(an) * rr * .62 * (L < 6 ? 1 : 0), Math.max(.5, rr * .62), 7 * 48, L / 3 - 1]); } } }
   else {
     const e = Math.ceil(rx / sp);
     for (let iy = -e; iy <= e; iy++) for (let iz = -e; iz <= e; iz++) for (let ix = -e; ix <= e; ix++) {
       const hsh = hash2(ti * 31 + ix * 7 + iy * 3, iz * 13 + ti), dx = ix * sp + (hsh - .5) * .5, dy = iy * sp * .9 + (hash2(ti + ix, iy * 9 + iz) - .5) * .4, dz = iz * sp + (hash2(ti * 3 + iz, ix + iy * 5) - .5) * .5;
-      const q = (dx / rx) ** 2 + (dy / ry) ** 2 + (dz / rx) ** 2; if (q > 1.05 || (q < .3 && hsh > .3)) continue;
-      lf.push([t.x + dx, cy + dy, t.z + dz, 1.38 * (.85 + .3 * hsh), t.type * 48 + t.v * 16 + ((hsh * 977 | 0) & 15)]);
+      const q = (dx / rx) ** 2 + (dy / ry) ** 2 + (dz / rx) ** 2; if (q > 1.05 || (q < .46 && hsh > .12)) continue;
+      lf.push([t.x + dx, cy + dy, t.z + dz, (t.type === 4 ? .66 : .9) * (.82 + .3 * hsh), t.type * 48 + t.v * 16 + ((hsh * 977 | 0) & 15), dy / ry]);
     }
     if (lf.length === n0) lf.push([t.x, cy, t.z, 1.4, t.type * 48 + t.v * 16 + 5]);
     for (let q = 0; q < 3; q++) { const s = lf[n0 + ((q * 3 + 1) % (lf.length - n0))], dx = s[0] - t.x, dz = s[2] - t.z, by = t.y + t.th - .1 + q * .45, ax = Math.abs(dx) > Math.abs(dz);
       if (ax) tr.push([t.x + dx / 2, by, t.z, Math.abs(dx) + .2, .2, .2, t.type]); else tr.push([t.x, by, t.z + dz / 2, .2, .2, Math.abs(dz) + .2, t.type]);
       tr.push([ax ? t.x + dx : t.x, (by + s[1]) / 2 + .25, ax ? t.z : t.z + dz, .18, Math.max(.7, s[1] - by + .5), .18, t.type]); }
-    if (t.type === 3) for (let q = 0; q < 3; q++) lf.push([t.x + (q - 1) * .9, cy + ry + .5, t.z + ((q * 7) % 3 - 1) * .8, 1, 8 * 48 + q * 5]);
+    // the larger trees, and a few others, get more detail: sprays of small leaves at the crown's edge, and root flares
+    if (t.r >= R70 || hash2(ti, 77) < .12) { const n1 = lf.length;
+      for (let k = n0; k < n1; k++) { const s = lf[k], ox = s[0] - t.x, oy = s[1] - cy, oz = s[2] - t.z, d = Math.hypot(ox, oy, oz) || 1; if (d < rx * .6 || hash2(k * 5 + ti, k) < .45) continue;
+        for (let u = 0; u < 1; u++) { const h2 = hash2(k + u * 17, ti + 3), h3 = hash2(k * 3 + u, ti * 7);
+          lf.push([s[0] + ox / d * (.62 + .25 * h2) + (h3 - .5) * .8, s[1] + oy / d * (.6 + .2 * h3) + (h2 - .5) * .7, s[2] + oz / d * (.62 + .25 * h3) + (h2 - .5) * .8, .42 + .22 * h2, s[4], oy / ry + .15]); } }
+      for (let q = 0; q < 4; q++) { const an = q * 1.571 + ti; tr.push([t.x + Math.cos(an) * .34 * big, t.y + .2, t.z + Math.sin(an) * .34 * big, .3 * big, .4, .3 * big, t.type]); } }
+    if (t.type === 3) for (let q = 0; q < 3; q++) lf.push([t.x + (q - 1) * .9, cy + ry + .45, t.z + ((q * 7) % 3 - 1) * .8, .7, 8 * 48 + q * 5]);
   }
 });
 const box = new THREE.BoxGeometry(1, 1, 1), M4 = new THREE.Matrix4();
@@ -210,7 +217,7 @@ LF.leafCount = lf.length;
 LF.paintTrees = function (E) {
   for (let ty = 0; ty < 9; ty++) for (let v = 0; v < 3; v++) for (let bn = 0; bn < 16; bn++) { leafState(ty, v, (bn + .5) / 16, E.T, E.S); const o = (ty * 48 + v * 16 + bn) * 4; tab[o] = out4[0]; tab[o + 1] = out4[1]; tab[o + 2] = out4[2]; tab[o + 3] = out4[3]; }
   const m = leaves.instanceMatrix.array, cl_ = leaves.instanceColor.array;
-  for (let k = 0; k < lf.length; k++) { const l = lf[k], o = l[4] * 4, s = tab[o] * l[3], q = k * 16, sh = .9 + .2 * ((k * 0.618) % 1);
+  for (let k = 0; k < lf.length; k++) { const l = lf[k], o = l[4] * 4, s = tab[o] * l[3], q = k * 16, sh = (.9 + .2 * ((k * 0.618) % 1)) * (1 + .13 * (l[5] || 0));
     m[q] = s; m[q + 5] = s; m[q + 10] = s; m[q + 12] = l[0]; m[q + 13] = l[1]; m[q + 14] = l[2]; m[q + 15] = 1;
     cl_[k * 3] = tab[o + 1] * sh; cl_[k * 3 + 1] = tab[o + 2] * sh; cl_[k * 3 + 2] = tab[o + 3] * sh; }
   leaves.instanceMatrix.needsUpdate = true; leaves.instanceColor.needsUpdate = true;

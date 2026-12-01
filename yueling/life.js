@@ -5,6 +5,8 @@ const LF = window.LF, THREE = window.THREE;
 const { M, G, Sm, E, C, mix, sst, lerp, pulse, cl, hash2, spots, gy, RIV, CRK, roadY, WY, BOGY, hwAt, N, K, kind, I, camera } = LF;
 const fr = x => x - Math.floor(x), TAU = Math.PI * 2, SKIN = [.86, .7, .58];
 const SHIRT = [0xd9534f, 0x4a7fc1, 0xe8b23a, 0x5aa469, 0x8e6bbf, 0xe07b39, 0xf2f2f0, 0x39424e].map(C);
+const NPCR = [[68.5, 30, 68.5, 110, 1.5], [70, 42, 100, 42], [70, 52, 96, 52], [130.5, 62, 130.5, 116, 1.5], [144, 64, 144, 114], [118, 74, 156, 74], [118, 102, 156, 102], [70, 88.5, 87, 88.5, 1.6], [110, 88.5, 152, 88.5, 1.6], [74.5, 75.5, 82.5, 83.5, .3], [75, 84, 83, 76, .3], [133, 90, 142, 90, .4], [133, 99.3, 142, 99.3, .4], [47, 88.5, 66, 88.5, 1.6]];
+const COAT = [[.16, .18, .24], [.3, .2, .16], [.2, .28, .24], [.42, .14, .14], [.24, .24, .3], [.5, .46, .4]], DOG = [[.55, .4, .25], [.2, .18, .16], [.85, .82, .75]];
 function person(x, z, c, s, y) { s = s || 1; y = y === undefined ? gy(x, z) : y; M.box(x, y + .4 * s, z, .3 * s, .8 * s, .26 * s, c); M.box(x, y + .93 * s, z, .23 * s, .23 * s, .23 * s, SKIN); }
 function path(P, u, off) { const f = cl(u, 0, 1) * (P.length - 1), k = Math.min(P.length - 2, Math.floor(f)), t = f - k, a = P[k], b = P[k + 1], tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1;
   return [lerp(a[0], b[0], t) - tz / l * (off || 0), lerp(a[1], b[1], t) + tx / l * (off || 0), Math.atan2(-tz, tx)]; }
@@ -30,6 +32,16 @@ LF.life = function (time, target) {
   const m = E.m, p = E.p, T = E.T, night = E.night, dayl = E.dayl, lit = .3 + .7 * dayl;
   LF.bolt.visible = false; LF.flash = 0; LF.auroraU.uA.value = 0;
 
+  // --- every month: townspeople. They keep to the right-hand edge of the streets, the lawn and the square; more of them by day and in fair weather,
+  // few in the small hours; some jog, some walk in pairs, some have a dog, and in rain they carry umbrellas
+  { const ck = E.clock % 24, busy = (ck < 5 ? .06 : ck < 7 ? lerp(.06, .5, (ck - 5) / 2) : ck < 9 ? lerp(.5, 1, (ck - 7) / 2) : ck < 21 ? 1 : lerp(1, .06, (ck - 21) / 3)) * (1 - .6 * Math.max(E.rain, E.bz, E.storm)) * (1 - .3 * E.S);
+    for (let k = 0; k < 96; k++) { const hk = hash2(k, 211), on = sst(0, .12, busy - hk * .94); if (on <= 0) continue;
+      const R = NPCR[k % NPCR.length], len = Math.hypot(R[2] - R[0], R[3] - R[1]), jog = k % 9 === 4, v = (jog ? 2.6 : 1.05 + .5 * hash2(k, 5)) / len, f = fr(time * v * .5 + hash2(k, 7)) * 2, u = f < 1 ? f : 2 - f, dir = f < 1 ? 1 : -1;
+      const tx = (R[2] - R[0]) / len, tz = (R[3] - R[1]) / len, off = (R[4] || 1.15) * dir, x = lerp(R[0], R[2], u) - tz * off, z = lerp(R[1], R[3], u) + tx * off, y = gy(x, z) + Math.abs(Math.sin(time * (jog ? 11 : 7) + k)) * .05;
+      const coat = E.S > .3 || m >= 9 ? COAT[k % COAT.length] : SHIRT[(k * 5) % 8]; person(x, z, coat, 1.15 * on, y);
+      if (k % 5 === 1) person(x - tz * .42 * dir + tx * .1, z + tx * .42 * dir, coat === SHIRT[(k * 5) % 8] ? SHIRT[(k * 3 + 2) % 8] : COAT[(k + 2) % COAT.length], 1.1 * on, y);
+      if (k % 8 === 3) M.box(x + tx * .75 * dir, y + .2, z + tz * .75 * dir, .5 * on, .3 * on, .24 * on, DOG[k % 3]);
+      if (E.rain > .15) M.box(x, y + 1.5 * on, z, .9 * on, .07, .9 * on, COAT[(k * 3) % COAT.length]); } }
   // --- every month: traffic, lamps, the signal whose green is short
   const ncar = E.clock > 24 || E.clock < 6 ? 2 : 6;
   for (let k = 0; k < ncar; k++) { const dir = k % 2 ? 1 : -1, x = 46 + fr(time * .011 * dir + k / 6 + .13 * k) * 112, z = 88.5 + (dir > 0 ? 1 : 0), y = roadY(x);

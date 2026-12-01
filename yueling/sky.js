@@ -24,7 +24,7 @@ LF.env = function (T) {
   const sinE = Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(Hh), el = Math.asin(sinE);
   let A = Math.acos(cl((Math.sin(dec) - sinE * Math.sin(LAT)) / (Math.cos(el) * Math.cos(LAT)), -1, 1)); if (Math.sin(Hh) > 0) A = 2 * Math.PI - A;
   E.sunDir.set(Math.sin(A) * Math.cos(el), Math.sin(el), -Math.cos(A) * Math.cos(el));
-  const e = el / RAD, dayl = sst(-11, 5, e), night = 1 - sst(-10, -1, e);
+  const e = el / RAD, dayl = sst(-13, 3, e), night = 1 - sst(-10, -1, e);
   // weather, month by month, from the fu
   let oc = p < .1 ? lerp(OC[(m + 11) % 12], OC[m], .5 + p * 5) : p > .9 ? lerp(OC[m], OC[(m + 1) % 12], (p - .9) * 5) : OC[m];
   let rain = 0, snow = 0, storm = 0, haze = 0, fog = 0, wind = .3, wet = 0, bz = 0;
@@ -41,7 +41,7 @@ LF.env = function (T) {
     Sroad: Math.max(.22 * S, m === 11 ? pulse(p, .12, .44, .04) : 0), frost: sst(7.9, 8.2, T) * (1 - sst(9.6, 10, T)) * (1 - sst(.1, .22, p)) });
   // sky colours
   const tw = sst(-12, -3, e) * (1 - sst(2, 14, e)), dl = .1 + .9 * sst(-6, 8, e);
-  let top = mix(SKY.nt, SKY.dt, sst(-8, 8, e)), hor = mix(SKY.nh, SKY.dh, sst(-8, 6, e));
+  let top = mix(SKY.nt, SKY.dt, sst(-11, 7, e)), hor = mix(SKY.nh, SKY.dh, sst(-11, 4, e));
   hor = mix(hor, SKY.tw, tw * .75 * (1 - oc * .7)); top = mix(top, SKY.twt, tw * .35);
   const gt = mix(SKY.gt, SKY.st, storm), g1 = [gt[0] * dl, gt[1] * dl, gt[2] * dl], g2 = mix(SKY.gh, SKY.st, storm * .8), g3 = [g2[0] * dl, g2[1] * dl, g2[2] * dl];
   top = mix(top, g1, oc * .88); hor = mix(hor, g3, oc * .8);
@@ -127,7 +127,7 @@ function fall(n, kindId) {
 const rainP = fall(2600, 0), snowP = fall(3200, 1), leafP = fall(700, 2);
 
 // ---------- drawing layers for the small things that move: boxes, lights, smoke
-const MAXM = 700, mobs = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), MAXM); mobs.castShadow = true; mobs.frustumCulled = false;
+const MAXM = 1100, mobs = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), MAXM); mobs.castShadow = true; mobs.frustumCulled = false;
 mobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mobs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXM * 3), 3); mobs.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(mobs);
 const Eu = new THREE.Euler(), Qn = new THREE.Quaternion(), Pv = new V3(), Sv = new V3();
 const M = LF.M = { n: 0, box(x, y, z, sx, sy, sz, c, ry, rx, rz) {
