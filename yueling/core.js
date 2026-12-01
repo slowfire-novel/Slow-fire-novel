@@ -71,6 +71,10 @@ const hwAt = u => 4.6 + .9 * Math.sin(u * 11);
 const floodW = u => u < .22 ? 7 : u < .30 ? lerp(7, 2.5, (u - .22) / .08) : u < .60 ? 2.5 : u < .74 ? lerp(2.5, 13, (u - .60) / .14) : 13;
 const bluffW = u => u < .22 ? 13 : u < .30 ? lerp(13, 6, (u - .22) / .08) : u < .62 ? 6 : u < .76 ? lerp(6, 9, (u - .62) / .14) : 9;
 const WY = LF.WY = 2.72, BOGY = LF.BOGY = 21.72;
+// the water's year: high with the thaw, up again after the June storm, lowest in the dry early autumn, low under ice
+const RIVL = [2.95, 2.85, 2.7, 2.6, 2.6, 2.35, 2.2, 2.2, 2.3, 2.4, 2.4, 2.5, 2.95], BOGL = [21.95, 21.9, 21.8, 21.75, 21.65, 21.55, 21.45, 21.45, 21.5, 21.55, 21.55, 21.55, 21.95];
+const lvl = (L, E) => { const m = E.m, p = E.p, t = sst(.8, 1, p); let v = lerp(L[m], L[m + 1], t); if (m === 3) v += .3 * sst(.5, .62, p) * (1 - t) * (L === RIVL ? 1 : .5); if (m === 4) v = lerp(L === RIVL ? 2.9 : 21.9, v, sst(0, .12, p)) - (L === RIVL ? .15 : .1) * sst(.2, .8, p) * (1 - t); if (m === 5) v += .1 * sst(.1, .2, p) * (1 - t); return v; };
+LF.riverY = E => lvl(RIVL, E); LF.bogY = E => lvl(BOGL, E);
 
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   const c = I(i, j), x = i + .5, z = j + .5, nr = nearest(RIV, x, z), d = nr[0], k = nr[1], u = k / (RIV.length - 1);
