@@ -57,153 +57,531 @@ function embers(amt) { for (let k = 0; k < LF.chim.length; k += 2) { const c = L
 
 LF.kit = { person: person, path: path, SHIRT: SHIRT, COAT: COAT, SKIN: SKIN, PANTS: PANTS, SHADOW: SHADOW, chute: chute, WY: () => WY, bogY: () => BOGY };
 // --- lightning: a branching bolt drawn as a glowing chain, return-stroke flicker, sheet lightning in the cloud, the cloud base and the ground lit, thunder delayed by distance (designed by Gemini Neon, round 1)
-var LT = { next: 0, mLast: -1, init: 0, bolts: [], tq: [] }; LF.LT = LT;
+// Preallocated lightning & delayed-thunder pools (zero per-frame allocations)
+var LT = { next: 0, mLast: -1, init: 0, bolts: [], tq: [] }; LF.LT = LT;   // (round 2, Gemini: continuous filament, corona sheath, July cloud vein, first-person clearance)
 for (var _i = 0; _i < 2; _i++) LT.bolts.push({ on: 0, t: 0, dur: 0, cg: 1, str: 1, x0: 0, z0: 0, gx: 0, gy0: 0, gz: 0, np: 0, pt: new Float32Array(4), pa: new Float32Array(4), pts: new Float32Array(36), nf: 0, fl: new Uint8Array(4), fp: new Float32Array(72) });
 for (var _j = 0; _j < 8; _j++) LT.tq.push({ on: 0, t: 0, d: 0, s: 0, cg: 1 });
-function ltSpawn(b, time, cg, fx, spx, zc, spz, str, lx, lz) {
-  var rnd = Math.random, gx = cl(fx + (rnd() - 0.5) * spx, 4, 172), gz = cl(zc + (rnd() - 0.5) * spz, 4, 172), gy0 = gy(gx, gz);
-  if (cg && rnd() < 0.65) { // Bias CG strikes toward bluff/campus ridges over low valley floor
-    var gx2 = cl(fx + (rnd() - 0.5) * spx, 4, 172), gz2 = cl(zc + (rnd() - 0.5) * spz, 4, 172), gy2 = gy(gx2, gz2);
-    if (gy2 > gy0) { gx = gx2; gz = gz2; gy0 = gy2; }
-  }
-  b.on = 1; b.t = 0; b.cg = cg; b.str = str; b.gx = gx; b.gy0 = gy0; b.gz = gz;
-  if (cg) {
-    var x0 = b.x0 = cl(gx + (rnd() - 0.5) * 14, 4, 172), z0 = b.z0 = cl(gz + (rnd() - 0.5) * 14, 4, 172), ox = 0, oz = 0;
-    for (var i = 0; i < 12; i++) { // 12-point jagged main trunk matching LF.bolt buffer
-      var u = i / 11, env = Math.sin(Math.PI * u);
-      if (i > 0 && i < 11) { ox = ox * 0.55 + (rnd() - 0.5) * 5.2; oz = oz * 0.55 + (rnd() - 0.5) * 5.2; }
-      b.pts[i * 3] = lerp(x0, gx, u) + ox * env;
-      b.pts[i * 3 + 1] = lerp(68, gy0, u) + (i > 0 && i < 11 ? (rnd() - 0.5) * 1.4 : 0);
-      b.pts[i * 3 + 2] = lerp(z0, gz, u) + oz * env;
-    }
-    b.nf = 2 + (rnd() * 3 | 0); // 2-4 downward forks sprouting from upper-mid channel
-    for (var f = 0; f < b.nf; f++) {
-      var k = 2 + (rnd() * 6 | 0), len = b.fl[f] = 4 + (rnd() * 3 | 0), ang = rnd() * 6.283;
-      var px = b.pts[k * 3], py = b.pts[k * 3 + 1], pz = b.pts[k * 3 + 2], dx = Math.cos(ang) * 2.8, dz = Math.sin(ang) * 2.8;
-      for (var s = 0; s < len; s++) {
-        var o = (f * 6 + s) * 3;
-        b.fp[o] = px; b.fp[o + 1] = py; b.fp[o + 2] = pz;
-        px += dx + (rnd() - 0.5) * 2.6; pz += dz + (rnd() - 0.5) * 2.6; py = Math.max(gy0 + 2, py - 4.2 - rnd() * 3.2);
-      }
-    }
-    b.np = 2 + (rnd() * 3 | 0); b.pt[0] = 0; b.pa[0] = 1; // 2-4 return-stroke flicker pulses
-    for (var p = 1; p < b.np; p++) { b.pt[p] = b.pt[p - 1] + 0.055 + rnd() * 0.045; b.pa[p] = 0.45 + rnd() * 0.48; }
-    b.dur = b.pt[b.np - 1] + 0.22;
-  } else {
-    b.x0 = gx; b.z0 = gz; b.nf = 0; // Sheet lightning: 4 overlapping cloud-base glow patches
-    for (var c = 0; c < 4; c++) { b.pts[c * 3] = gx + (rnd() - 0.5) * 34; b.pts[c * 3 + 1] = 65 + rnd() * 5; b.pts[c * 3 + 2] = gz + (rnd() - 0.5) * 34; }
-    b.np = 2 + (rnd() * 2 | 0); b.pt[0] = 0; b.pa[0] = 0.85;
-    for (var q = 1; q < b.np; q++) { b.pt[q] = b.pt[q - 1] + 0.08 + rnd() * 0.05; b.pa[q] = 0.5 + rnd() * 0.45; }
-    b.dur = b.pt[b.np - 1] + 0.25;
-  }
-  var d = Math.hypot(gx - lx, gz - lz), slot = LT.tq[0]; // Queue delayed thunder at 15 units/s
-  for (var qi = 0; qi < 8; qi++) { if (!LT.tq[qi].on) { slot = LT.tq[qi]; break; } if (LT.tq[qi].t < slot.t) slot = LT.tq[qi]; }
-  slot.on = 1; slot.t = time + Math.max(0.06, d / 15); slot.d = d; slot.s = str; slot.cg = cg;
+function ltFade(x, y, z, cx, cy, cz, hasCam) { return hasCam ? sst(6, 18, Math.hypot(x - cx, y - cy, z - cz)) : 1; }
+function ltSpawn(b, time, cg, fx, spx, zc, spz, str, lx, lz, fp, cx, cz) {
+var rnd = Math.random, gx = cl(fx + (rnd() - 0.5) * spx, 4, 172), gz = cl(zc + (rnd() - 0.5) * spz, 4, 172), gy0 = gy(gx, gz);
+if (cg && rnd() < 0.65) { // Bias CG strikes toward bluff/campus ridges over low valley floor
+var gx2 = cl(fx + (rnd() - 0.5) * spx, 4, 172), gz2 = cl(zc + (rnd() - 0.5) * spz, 4, 172), gy2 = gy(gx2, gz2);
+if (gy2 > gy0) { gx = gx2; gz = gz2; gy0 = gy2; }
 }
-function lightning(time, dt, target) {
-  if (!LT.init && LF.bolt) { LF.bolt.frustumCulled = false; LF.bolt.material.transparent = true; LF.bolt.material.color.setRGB(0.95, 0.98, 1); LT.init = 1; }
-  if (E.m !== LT.mLast || dt > 1) { // Clear queues on month jump or long tab pause
-    LT.mLast = E.m; LT.next = time + 1.2;
-    for (var r = 0; r < 8; r++) { LT.tq[r].on = 0; if (r < 2) LT.bolts[r].on = 0; }
-  }
-  dt = cl(dt || 0.016, 0, 0.1); if (LF.ltFreeze) dt = 0;   // (tests can hold a flash still)
-  // Listener: eye in first person, slightly camera-biased target in overview
-  var lx = target.x, lz = target.z;
-  if (camera && camera.position) {
-    var w = camera.position.y - gy(camera.position.x, camera.position.z) < 8 ? 1 : 0.25;
-    lx = lerp(target.x, camera.position.x, w); lz = lerp(target.z, camera.position.z, w);
-  }
-  for (var ti = 0; ti < 8; ti++) { var q0 = LT.tq[ti]; if (q0.on && time >= q0.t) { q0.on = 0; if (LF.thunder) LF.thunder(q0.d, q0.s, q0.cg); } }
-  // Schedule: June W->E squall front, July distant evening shower, August faint dawn rain
-  var act = 0, cgP = 0.2, fx = 88, spx = 60, zc = 86, spz = 136, str = 0.6, gap = 10, rnd = Math.random;
-  if (E.m === 3 && E.storm > 0.04) {
-    var prog = cl((E.p - 0.36) / 0.23, 0, 1), pk = E.storm;
-    act = 1; fx = lerp(14, 164, prog); spx = 56; cgP = lerp(0.2, 0.68, pk); str = lerp(0.65, 1.05, pk);
-    gap = pk > 0.55 && rnd() < 0.25 ? 0.45 + rnd() * 0.7 : lerp(7.5, 2.2, pk) * (0.55 + rnd() * 0.9);
-  } else if (E.m === 4 && E.rain > 0.05) {
-    act = 1; fx = rnd() < 0.6 ? 18 : 158; spx = 30; zc = rnd() < 0.5 ? 36 : 146; spz = 44; cgP = 0.15; str = 0.55; gap = 11 + rnd() * 7;
-  } else if (E.m === 5 && E.rain > 0.05) {
-    act = 1; fx = 16; spx = 28; zc = 115; spz = 90; cgP = 0.1; str = 0.42; gap = 15 + rnd() * 9;
-  }
-  if (act && time >= LT.next) {
-    var sb = !LT.bolts[0].on ? LT.bolts[0] : (!LT.bolts[1].on ? LT.bolts[1] : (LT.bolts[0].t > LT.bolts[1].t ? LT.bolts[0] : LT.bolts[1]));
-    ltSpawn(sb, time, rnd() < cgP ? 1 : 0, fx, spx, zc, spz, str * (0.85 + rnd() * 0.3), lx, lz);
-    LT.next = time + gap;
-  } else if (!act) LT.next = time + 1;
-  LF.flash = 0; var bestCore = 0.08, dayCore = lerp(1.15, 0.92, E.night);
-  for (var bi = 0; bi < 2; bi++) {
-    var b = LT.bolts[bi]; if (!b.on) continue;
-    var I = 0, tau = b.cg ? 0.036 : 0.068;
-    // 14 ms flat-top guarantees full return-stroke brightness even at 30 fps
-    for (var pi = 0; pi < b.np; pi++) { var e = b.t - b.pt[pi]; if (e >= 0) I = Math.max(I, b.pa[pi] * (e < 0.014 ? 1 : Math.exp(-(e - 0.014) / tau))); }
-    var ag = Math.exp(-Math.max(0, b.t - b.pt[b.np - 1]) / 0.065) * 0.28 * (b.t > 0.02 ? 1 : 0);
-    var d = Math.hypot(b.gx - lx, b.gz - lz), att = 1 / (1 + d * d / 5625), nf = lerp(1, 0.72, E.night);
-    LF.flash = Math.max(LF.flash, cl(I * b.str * (0.14 + 0.86 * att) * (b.cg ? 1 : 0.65) * lerp(nf, 1, att), 0, 1.15));
-    if (b.cg) {
-      if (LF.bolt && I > bestCore) { // Brightest active CG bolt owns the 1 px core line
-        var arr = LF.bolt.geometry.attributes.position.array;
-        for (var vi = 0; vi < 36; vi++) arr[vi] = b.pts[vi];
-        LF.bolt.geometry.attributes.position.needsUpdate = true; LF.bolt.visible = true; LF.bolt.material.opacity = cl(I * 1.15, 0, 1); bestCore = I;
-      }
-      var rC = lerp(0.55, 0.88, I), gC = lerp(0.52, 0.94, I), aM = cl((I * 0.85 + ag * 0.45) * dayCore, 0, 1);
-      for (var si = 0; si < 11; si++) { // Additive glow chain so bolt reads on mobile screens
-        var o0 = si * 3, o1 = o0 + 3, x1 = b.pts[o0], y1 = b.pts[o0 + 1], z1 = b.pts[o0 + 2];
-        for (var kk = 0; kk < 3; kk++) G.pt(lerp(x1, b.pts[o1], kk / 3), lerp(y1, b.pts[o1 + 1], kk / 3), lerp(z1, b.pts[o1 + 2], kk / 3), lerp(1.5, 2.3, I), rC, gC, 1, aM);
-        if ((si & 1) === 0 && I > 0.05) G.pt(x1, y1, z1, 9.5, 0.45, 0.58, 1, I * 0.18); // Rain-scatter halo
-      }
-      // Forks shine on stroke 0, faintly on stroke 1, then drop out on subsequent strokes
-      var fI = Math.exp(-b.t / 0.055) + (b.np > 1 && b.t >= b.pt[1] ? 0.24 * Math.exp(-(b.t - b.pt[1]) / 0.03) : 0);
-      if (fI > 0.04) for (var fi = 0; fi < b.nf; fi++) for (var sj = 0; sj < b.fl[fi] - 1; sj++) {
-        var fo = (fi * 6 + sj) * 3, tap = 1 - sj / b.fl[fi];
-        for (var m = 0; m < 2; m++) G.pt(lerp(b.fp[fo], b.fp[fo + 3], m * 0.5), lerp(b.fp[fo + 1], b.fp[fo + 4], m * 0.5), lerp(b.fp[fo + 2], b.fp[fo + 5], m * 0.5), lerp(0.7, 1.45, tap), 0.65, 0.78, 1, cl(fI * 0.62 * tap * dayCore, 0, 1));
-      }
-      G.pt(b.x0, 67, b.z0, 42, 0.62, 0.76, 1, cl(I * 0.44 + ag * 0.2, 0, 0.65)); // Cloud-base bloom
-      G.pt(b.x0 + 14, 66.5, b.z0 - 10, 34, 0.58, 0.72, 1, I * 0.3);
-      G.pt(b.gx, b.gy0 + 0.8, b.gz, 6.5, 1, 0.98, 0.94, cl(I * 0.95, 0, 1)); // Impact spark & bounce pool
-      G.pt(b.gx, b.gy0 + 2.5, b.gz, 22, 0.62, 0.78, 1, I * 0.3);
-      if (b.t > 0.04) Sm.pt(b.gx, b.gy0 + 1.4 + b.t * 4, b.gz, 3.2 + b.t * 6, 0.8, 0.82, 0.88, Math.max(0, 0.16 * (1 - b.t / b.dur)));
-    } else {
-      for (var ci = 0; ci < 4; ci++) G.pt(b.pts[ci * 3], b.pts[ci * 3 + 1], b.pts[ci * 3 + 2], 38 + (ci & 1) * 10, 0.62, 0.76, 1, cl((I * 0.46 + ag * 0.2) * b.str, 0, 0.72));
-      G.pt(b.x0, 67.5, b.z0, 22, 0.85, 0.92, 1, cl(I * 0.42 * b.str, 0, 0.65));
-    }
-    b.t += dt; if (b.t >= b.dur) b.on = 0;
-  }
-  if (bestCore <= 0.08 && LF.bolt) LF.bolt.visible = false;
+if (fp) { // Keep first-person strikes at least 28 units from the eye so sprites never clip the lens
+var dxC = gx - cx, dzC = gz - cz, dC = Math.hypot(dxC, dzC);
+if (dC < 28) {
+var ang0 = dC > 0.5 ? Math.atan2(dzC, dxC) : rnd() * 6.283, rad = 30 + rnd() * 14;
+gx = cl(cx + Math.cos(ang0) * rad, 4, 172); gz = cl(cz + Math.sin(ang0) * rad, 4, 172); gy0 = gy(gx, gz);
+}
+}
+b.on = 1; b.t = 0; b.cg = cg; b.str = str; b.gx = gx; b.gy0 = gy0; b.gz = gz;
+if (cg) {
+var x0 = b.x0 = cl(gx + (rnd() - 0.5) * 16, 4, 172), z0 = b.z0 = cl(gz + (rnd() - 0.5) * 16, 4, 172), ox = 0, oz = 0;
+for (var i = 0; i < 12; i++) { // 12-point jagged trunk matching LF.bolt buffer
+var u = i / 11, env = Math.sin(Math.PI * u);
+if (i > 0 && i < 11) { ox = ox * 0.45 + (rnd() - 0.5) * 6.2; oz = oz * 0.45 + (rnd() - 0.5) * 6.2; }
+b.pts[i * 3] = lerp(x0, gx, u) + ox * env;
+b.pts[i * 3 + 1] = lerp(68, gy0, u) + (i > 0 && i < 11 ? (rnd() - 0.5) * 1.3 : 0);
+b.pts[i * 3 + 2] = lerp(z0, gz, u) + oz * env;
+}
+b.nf = 2 + (rnd() * 3 | 0); // 2-4 downward forks sprouting high in open sky (vertices 1..6)
+for (var f = 0; f < b.nf; f++) {
+var k = 1 + (rnd() * 6 | 0), len = b.fl[f] = 4 + (rnd() * 3 | 0), ang = rnd() * 6.283;
+var px = b.pts[k * 3], py = b.pts[k * 3 + 1], pz = b.pts[k * 3 + 2], dx = Math.cos(ang) * 3.4, dz = Math.sin(ang) * 3.4;
+for (var s = 0; s < len; s++) {
+var o = (f * 6 + s) * 3;
+b.fp[o] = px; b.fp[o + 1] = py; b.fp[o + 2] = pz;
+px += dx + (rnd() - 0.5) * 2.4; pz += dz + (rnd() - 0.5) * 2.4; py = Math.max(gy0 + 3, py - 3.8 - rnd() * 3.0);
+}
+}
+b.np = 2 + (rnd() * 3 | 0); b.pt[0] = 0; b.pa[0] = 1; // 2-4 return strokes
+for (var p = 1; p < b.np; p++) { b.pt[p] = b.pt[p - 1] + 0.055 + rnd() * 0.045; b.pa[p] = 0.48 + rnd() * 0.46; }
+b.dur = b.pt[b.np - 1] + 0.24;
+} else {
+b.x0 = gx; b.z0 = gz; b.nf = 0; // IC sheet flash: 8-point internal cloud vein + 4 outer belly lobes
+var vang = rnd() * 6.283, vsp = 26 + rnd() * 18, vx = Math.cos(vang), vz = Math.sin(vang), yc = 61 + rnd() * 5;
+for (var v = 0; v < 8; v++) {
+var vu = v / 7 - 0.5;
+b.pts[v * 3] = cl(gx + vx * vu * vsp + (rnd() - 0.5) * 6, 4, 172);
+b.pts[v * 3 + 1] = cl(yc + (rnd() - 0.5) * 5, 56, 68);
+b.pts[v * 3 + 2] = cl(gz + vz * vu * vsp + (rnd() - 0.5) * 6, 4, 172);
+}
+for (var c = 8; c < 12; c++) {
+b.pts[c * 3] = cl(gx + (rnd() - 0.5) * 48, 4, 172);
+b.pts[c * 3 + 1] = 57 + rnd() * 10;
+b.pts[c * 3 + 2] = cl(gz + (rnd() - 0.5) * 48, 4, 172);
+}
+b.np = 2 + (rnd() * 2 | 0); b.pt[0] = 0; b.pa[0] = 0.92;
+for (var q = 1; q < b.np; q++) { b.pt[q] = b.pt[q - 1] + 0.08 + rnd() * 0.05; b.pa[q] = 0.55 + rnd() * 0.42; }
+b.dur = b.pt[b.np - 1] + 0.28;
+}
+var d = Math.hypot(gx - lx, gz - lz), slot = LT.tq[0]; // Queue delayed thunder at 15 units/s
+for (var qi = 0; qi < 8; qi++) { if (!LT.tq[qi].on) { slot = LT.tq[qi]; break; } if (LT.tq[qi].t < slot.t) slot = LT.tq[qi]; }
+slot.on = 1; slot.t = time + Math.max(0.06, d / 15); slot.d = d; slot.s = E.m === 4 ? str * 0.65 : str; slot.cg = cg;
+}
+function lightning(time, dt, tgtArg) {
+var tgt = tgtArg;   // (integration) always passed
+if (!LT.init && LF.bolt) { LF.bolt.frustumCulled = false; LF.bolt.material.transparent = true; LF.bolt.material.color.setRGB(1, 1, 1); LT.init = 1; }
+if (E.m !== LT.mLast || dt > 1) { // Clear queues on month jump or tab pause
+LT.mLast = E.m; LT.next = time + 1.2;
+for (var r = 0; r < 8; r++) { LT.tq[r].on = 0; if (r < 2) LT.bolts[r].on = 0; }
+}
+dt = cl(dt || 0.016, 0, 0.1);
+var hasCam = typeof camera !== 'undefined' && camera.position;
+var cx = hasCam ? camera.position.x : tgt.x, cy = hasCam ? camera.position.y : gy(tgt.x, tgt.z) + 40, cz = hasCam ? camera.position.z : tgt.z;
+var fp = hasCam && cy - gy(cx, cz) < 8, lx = lerp(tgt.x, cx, fp ? 1 : 0.25), lz = lerp(tgt.z, cz, fp ? 1 : 0.25);
+for (var ti = 0; ti < 8; ti++) { var q0 = LT.tq[ti]; if (q0.on && time >= q0.t) { q0.on = 0; if (LF.thunder) LF.thunder(q0.d, q0.s, q0.cg); } }
+// Schedule: June W->E squall front, July twilight sheet flashes, August faint dawn rain
+var act = 0, cgP = 0.2, fx = 88, spx = 60, zc = 86, spz = 136, str = 0.6, gap = 10, rnd = Math.random;
+if (E.m === 3 && E.storm > 0.04) {
+var prog = cl((E.p - 0.36) / 0.23, 0, 1), pk = E.storm;
+act = 1; fx = lerp(14, 164, prog); spx = 56; cgP = lerp(0.2, 0.68, pk); str = lerp(0.68, 1.05, pk);
+gap = pk > 0.55 && rnd() < 0.25 ? 0.45 + rnd() * 0.7 : lerp(7.5, 2.2, pk) * (0.55 + rnd() * 0.9);
+} else if (E.m === 4 && E.rain > 0.05) {
+act = 1; fx = rnd() < 0.55 ? 24 : 152; spx = 36; zc = rnd() < 0.5 ? 48 : 128; spz = 56; cgP = 0.12; str = 0.95; gap = 8 + rnd() * 6;
+} else if (E.m === 5 && E.rain > 0.05) {
+act = 1; fx = 16; spx = 28; zc = 115; spz = 90; cgP = 0.1; str = 0.55; gap = 14 + rnd() * 8;
+}
+if (act && time >= LT.next) {
+var sb = !LT.bolts[0].on ? LT.bolts[0] : (!LT.bolts[1].on ? LT.bolts[1] : (LT.bolts[0].t > LT.bolts[1].t ? LT.bolts[0] : LT.bolts[1]));
+ltSpawn(sb, time, rnd() < cgP ? 1 : 0, fx, spx, zc, spz, str * (0.88 + rnd() * 0.24), lx, lz, fp, cx, cz);
+LT.next = time + gap;
+} else if (!act) LT.next = time + 1;
+LF.flash = 0; var bestCore = 0.08, dayCore = lerp(1.18, 0.92, E.night);
+for (var bi = 0; bi < 2; bi++) {
+var b = LT.bolts[bi]; if (!b.on) continue;
+var I = 0, tau = b.cg ? 0.038 : 0.072;
+for (var pi = 0; pi < b.np; pi++) { var e = b.t - b.pt[pi]; if (e >= 0) I = Math.max(I, b.pa[pi] * (e < 0.016 ? 1 : Math.exp(-(e - 0.016) / tau))); }
+var ag = Math.exp(-Math.max(0, b.t - b.pt[b.np - 1]) / 0.068) * 0.28 * (b.t > 0.02 ? 1 : 0);
+var d = Math.hypot(b.gx - lx, b.gz - lz), att = 1 / (1 + d * d / 6400), nf = lerp(1, 0.72, E.night);
+LF.flash = Math.max(LF.flash, cl(I * b.str * (0.22 + 0.78 * att) * (b.cg ? 1 : 0.85) * lerp(nf, 1, att), 0, 1.15));
+if (b.cg) {
+if (LF.bolt && I > bestCore) { // Brightest active CG bolt owns the 1 px razor core
+var arr = LF.bolt.geometry.attributes.position.array;
+for (var vi = 0; vi < 36; vi++) arr[vi] = b.pts[vi];
+LF.bolt.geometry.attributes.position.needsUpdate = true; LF.bolt.visible = true; LF.bolt.material.opacity = cl(I * 1.2, 0, 1); bestCore = I;
+}
+var rC = lerp(0.58, 0.92, I), gC = lerp(0.56, 0.96, I), aC = cl((I * 0.30 + ag * 0.14) * dayCore, 0, 0.44);
+var szC = lerp(2.4, 3.6, I), szH = lerp(6.2, 8.6, I), aH = cl(I * 0.08 * dayCore, 0, 0.14);
+for (var si = 0; si < 11; si++) { // Distance-adaptive overlap eliminates beading at any zoom
+var o0 = si * 3, o1 = o0 + 3, x1 = b.pts[o0], y1 = b.pts[o0 + 1], z1 = b.pts[o0 + 2], x2 = b.pts[o1], y2 = b.pts[o1 + 1], z2 = b.pts[o1 + 2];
+var segL = Math.hypot(x2 - x1, y2 - y1, z2 - z1), fd = ltFade((x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5, cx, cy, cz, hasCam);
+if (fd < 0.02) continue;
+var nC = cl(Math.ceil(segL / 0.55), 4, 18), nH = cl(Math.ceil(segL / 1.8), 2, 7);
+for (var k = 0; k < nC; k++) G.pt(lerp(x1, x2, k / nC), lerp(y1, y2, k / nC), lerp(z1, z2, k / nC), szC, rC, gC, 1, aC * fd);
+if (I > 0.05) for (var h = 0; h < nH; h++) G.pt(lerp(x1, x2, h / nH), lerp(y1, y2, h / nH), lerp(z1, z2, h / nH), szH, 0.42, 0.62, 1, aH * fd);
+}
+var fI = Math.exp(-b.t / 0.085) + (b.np > 1 && b.t >= b.pt[1] ? 0.38 * Math.exp(-(b.t - b.pt[1]) / 0.045) : 0);
+if (fI > 0.04) for (var fi = 0; fi < b.nf; fi++) for (var sj = 0; sj < b.fl[fi] - 1; sj++) {
+var fo = (fi * 6 + sj) * 3, tap = 1 - sj / b.fl[fi], fx1 = b.fp[fo], fy1 = b.fp[fo + 1], fz1 = b.fp[fo + 2], fx2 = b.fp[fo + 3], fy2 = b.fp[fo + 4], fz2 = b.fp[fo + 5];
+var segF = Math.hypot(fx2 - fx1, fy2 - fy1, fz2 - fz1), fdf = ltFade((fx1 + fx2) * 0.5, (fy1 + fy2) * 0.5, (fz1 + fz2) * 0.5, cx, cy, cz, hasCam);
+var nF = cl(Math.ceil(segF / 0.50), 3, 14), aF = cl(fI * 0.28 * tap * dayCore, 0, 0.40) * fdf, szF = lerp(1.3, 2.3, tap);
+if (aF > 0.01) for (var m = 0; m < nF; m++) G.pt(lerp(fx1, fx2, m / nF), lerp(fy1, fy2, m / nF), lerp(fz1, fz2, m / nF), szF, 0.66, 0.80, 1, aF);
+}
+var fdTop = ltFade(b.x0, 67, b.z0, cx, cy, cz, hasCam), fdBot = ltFade(b.gx, b.gy0 + 1, b.gz, cx, cy, cz, hasCam);
+G.pt(b.x0, 67, b.z0, 44, 0.65, 0.78, 1, cl(I * 0.48 + ag * 0.22, 0, 0.68) * fdTop); // Cloud-base bloom
+G.pt(b.x0 + 15, 65.5, b.z0 - 11, 36, 0.60, 0.74, 1, I * 0.34 * fdTop);
+G.pt(b.gx, b.gy0 + 0.8, b.gz, 6.5, 1, 0.98, 0.94, cl(I * 0.95, 0, 1) * fdBot); // Impact spark & ground bounce
+G.pt(b.gx, b.gy0 + 2.5, b.gz, 22, 0.62, 0.78, 1, I * 0.30 * fdBot);
+if (b.t > 0.04 && fdBot > 0.5) Sm.pt(b.gx, b.gy0 + 1.4 + b.t * 4, b.gz, 3.2 + b.t * 6, 0.8, 0.82, 0.88, Math.max(0, 0.14 * (1 - b.t / b.dur)) * fdBot);
+} else { // Sheet lightning: glowing internal vein + 8 wide cloud-belly lobes for dusk readability
+var rS = E.m === 4 ? 0.86 : 0.72, gS = E.m === 4 ? 0.84 : 0.82, aV = cl(I * 0.34 * b.str, 0, 0.52);
+for (var vs = 0; vs < 7; vs++) {
+var vo = vs * 3, vx1 = b.pts[vo], vy1 = b.pts[vo + 1], vz1 = b.pts[vo + 2], vx2 = b.pts[vo + 3], vy2 = b.pts[vo + 4], vz2 = b.pts[vo + 5];
+var segV = Math.hypot(vx2 - vx1, vy2 - vy1, vz2 - vz1), nV = cl(Math.ceil(segV / 1.4), 3, 8), fdv = ltFade(vx1, vy1, vz1, cx, cy, cz, hasCam);
+for (var vk = 0; vk < nV; vk++) G.pt(lerp(vx1, vx2, vk / nV), lerp(vy1, vy2, vk / nV), lerp(vz1, vz2, vk / nV), lerp(5.5, 8.0, I), 0.94, 0.95, 1, aV * fdv);
+}
+var aL = cl((I * 0.54 + ag * 0.25) * b.str, 0, 0.76), aC2 = cl((I * 0.48 + ag * 0.20) * b.str, 0, 0.68);
+for (var c0 = 8; c0 < 12; c0++) {
+var lx0 = b.pts[c0 * 3], ly0 = b.pts[c0 * 3 + 1], lz0 = b.pts[c0 * 3 + 2];
+G.pt(lx0, ly0, lz0, 44 + (c0 & 1) * 14, rS, gS, 1, aL * ltFade(lx0, ly0, lz0, cx, cy, cz, hasCam));
+}
+for (var c1 = 0; c1 < 8; c1 += 2) {
+var lx1 = b.pts[c1 * 3], ly1 = b.pts[c1 * 3 + 1], lz1 = b.pts[c1 * 3 + 2];
+G.pt(lx1, ly1, lz1, 34 + (c1 & 2) * 6, lerp(rS, 1, 0.4), lerp(gS, 1, 0.4), 1, aC2 * ltFade(lx1, ly1, lz1, cx, cy, cz, hasCam));
+}
+}
+b.t += dt; if (b.t >= b.dur) b.on = 0;
+}
+if (bestCore <= 0.08 && LF.bolt) LF.bolt.visible = false;
 }
 
 const sfx = (n, v) => { if (LF.sfx) LF.sfx(n, v); };
 // ---------- the SK hynix advanced-packaging plant rising through the year (designed by Gemini Neon, round 1)
 // Ground is broken in March and the plant stands finished at the end of February; July works at half pace, December to February slowly.
+// SK hynix West Lafayette plant: rerouted access road, polyline truck path, dual-sided night glow
 const PL_R = [1, 1, 1, 1, .55, 1, 1, 1, 1, .4, .3, .35]; // Mar..Feb work rates (Jul & winter slow)
 const PL_C = [0];
 for (let i = 0; i < 12; i++) PL_C.push(PL_C[i] + PL_R[i] / 9.6);
 
-// Static palette + reusable per-frame blended colors (zero per-frame allocations)
-const PC = {
-  slab: [.75, .75, .73], steel: [.32, .35, .39], roof: [.58, .60, .63],
-  low: [.78, .80, .82], hi: [.93, .94, .95], trim: [.36, .39, .43],
-  crn: [.92, .74, .12], dkg: [.24, .26, .29], asph: [.25, .26, .28],
-  wht: [.95, .96, .97], mud: [.20, .16, .12], fnc: [.68, .70, .72],
-  hiv0: [.96, .44, .08], hiv1: [.74, .95, .14], org: [.90, .34, .14],
-  mix: [.86, .84, .78], trk: [.88, .90, .92], trk2: [.22, .36, .58],
-  snow: [.92, .94, .96], bark: [.40, .31, .24], duct: [.70, .73, .76],
-  car0: [.26, .34, .46], car1: [.68, .22, .22], car2: [.78, .80, .82], car3: [.32, .38, .34]
-};
-const C_ERT = [.56, .44, .30], C_GLS = [.30, .42, .54], C_LF = [.34, .56, .26];
-// Worker patrol paths: [x0, z0, x1, z1, hiVisIdx, phase]
-const PL_W = [
-  [8, 13.2, 20, 13.2, 0, .1], [21, 13.0, 31, 13.0, 1, 1.3], [33, 4.5, 38, 11.2, 0, 2.6],
-  [7, 2.0, 19, 2.0, 1, 3.8], [4.2, 4.5, 4.2, 11.0, 0, 4.9], [33.5, 7.8, 39.5, 9.8, 1, 5.7]
+// Truck polyline: [x0, z0, x1, z1, len, inboundTheta, outboundTheta], total = 109.0 units
+const PL_PATH = [
+[96.5, 42.0, 96.5, 1.5, 40.5, -1.5708, 1.5708], // campus road (96.5,42) north along x 96-97
+[96.5, 1.5, 43.5, 1.5, 53.0, 3.1416, 0.0000], // west along z 1-2 to x 43-44
+[43.5, 1.5, 43.5, 10.0, 8.5, 1.5708, -1.5708], // south along x 43-44 to east gate
+[43.5, 10.0, 36.5, 10.0, 7.0, 3.1416, 0.0000] // west through gate (z 8.6-11.6) to yard
 ];
-const PL_TR = [[34.2, 2.8], [38.0, 2.8], [41.1, 5.5], [38.2, 12.1]]; // car-park tree spots
-const PL_CAR = [[35.0, 4.8, 0], [36.8, 4.8, 1], [38.6, 4.8, 2], [35.0, 8.2, 3]];
-// (integration) the access road laid at load in core.js: east along z 8-10 from the gate, south along x 69-71 to the campus road
-const PL_RX = 70, PL_RZ = 9;
+const PL_LEN = 109.0, PL_PT = [0, 0, 0];
+
+// Static palette + reusable scratch colors (zero per-frame allocations)
+const PC = {
+slab: [.75, .75, .73], steel: [.32, .35, .39], roof: [.58, .60, .63],
+low: [.78, .80, .82], hi: [.93, .94, .95], trim: [.36, .39, .43],
+crn: [.92, .74, .12], dkg: [.24, .26, .29], asph: [.25, .26, .28],
+wht: [.95, .96, .97], mud: [.20, .16, .12], fnc: [.68, .70, .72],
+hiv0: [.96, .44, .08], hiv1: [.74, .95, .14], org: [.90, .34, .14],
+mix: [.86, .84, .78], trk: [.88, .90, .92], trk2: [.22, .36, .58],
+snow: [.92, .94, .96], bark: [.40, .31, .24], duct: [.70, .73, .76],
+aprn: [.68, .70, .71], car0: [.26, .34, .46], car1: [.68, .22, .22],
+car2: [.78, .80, .82], car3: [.32, .38, .34]
+};
+const PL_CC = [PC.car0, PC.car1, PC.car2, PC.car3];
+const C_ERT = [.56, .44, .30], C_GLS = [.30, .42, .54], C_LF = [.34, .56, .26];
+const PL_W = [
+[8, 13.2, 20, 13.2, 0, .1], [21, 13.0, 31, 13.0, 1, 1.3], [33, 4.5, 38, 11.2, 0, 2.6],
+[7, 2.0, 19, 2.0, 1, 3.8], [4.2, 4.5, 4.2, 11.0, 0, 4.9], [33.5, 7.8, 39.5, 9.8, 1, 5.7]
+];
+const PL_TR = [[34.2, 2.6], [38.0, 2.6], [41.1, 5.5], [38.2, 12.1]];
+
+// Load-time static access road matching the rerouted north-perimeter corridor
+// (integration: not called — the road is laid as real ground in core.js before the meshes are built)
+function plantInit() {
+for (let z = 2; z < 10; z += 2) { // x 43-44 north from gate to z 1-2
+const y = gy(43.5, z + 1);
+B.box(42.6, y, z, 44.4, y + .08, z + 2, PC.asph);
+kind[I(43, z)] = kind[I(44, z)] = kind[I(43, z + 1)] = kind[I(44, z + 1)] = 5;
+}
+for (let x = 43; x < 97; x += 2) { // z 1-2 east to x 96-97
+const y = gy(x + 1, 1.5);
+B.box(x, y, .6, x + 2, y + .08, 2.4, PC.asph);
+kind[I(x, 1)] = kind[I(x, 2)] = kind[I(x + 1, 1)] = kind[I(x + 1, 2)] = 5;
+}
+for (let z = 2; z < 42; z += 2) { // x 96-97 south to campus road at z 42
+const y = gy(96.5, z + 1);
+B.box(95.6, y, z, 97.4, y + .08, z + 2, PC.asph);
+kind[I(96, z)] = kind[I(97, z)] = kind[I(96, z + 1)] = kind[I(97, z + 1)] = 5;
+}
+B.box(41.2, 24, 9.1, 44.4, 24.07, 10.9, PC.slab); // gate apron joining x 43-44
+}
 
 // Monotonic progress 0..1 across T=0..12, advancing during daytime shift (07:00-17:00)
 function prog(T) {
-  const t = cl(T, 0, 12), m = Math.min(11, t | 0);
-  return cl(PL_C[m] + (PL_C[m + 1] - PL_C[m]) * sst(.12, .56, t - m), 0, 1);
+const t = cl(T, 0, 12), m = Math.min(11, t | 0);
+return cl(PL_C[m] + (PL_C[m + 1] - PL_C[m]) * sst(.12, .56, t - m), 0, 1);
+}
+
+// Evaluate truck position & heading along PL_PATH with US right-hand lane offset
+function pRoute(s, out, pt) {
+let rem = cl(s, 0, PL_LEN);
+for (let i = 0; i < PL_PATH.length; i++) {
+const seg = PL_PATH[i], len = seg[4];
+if (rem <= len || i === PL_PATH.length - 1) {
+const f = cl(rem / len, 0, 1), th = out ? seg[6] : seg[5];
+pt[0] = lerp(seg[0], seg[2], f) - Math.sin(th) * .42;
+pt[1] = lerp(seg[1], seg[3], f) + Math.cos(th) * .42;
+pt[2] = th;
+return;
+}
+rem -= len;
+}
+}
+
+function pBox(x, y, z, sx, sy, sz, c, ry, rx, rz) {
+M.box(x, y, z, sx, sy, sz, c, ry || 0, rx || 0, rz || 0);
+}
+
+// Slewing tower crane + night red aviation obstruction beacons
+function pCrane(cx, cz, H, L, baseA, spd, ph, P, work, time, near) {
+const ang = work > .05 ? baseA + Math.sin(time * spd + ph) * .95
+: baseA + .3 * Math.sin(time * .15 + ph) + E.wind * .4;
+const dx = Math.cos(ang), dz = Math.sin(ang), Lc = 3.2, yT = 24 + H;
+pBox(cx, 24.3, cz, 1.4, .6, 1.4, PC.slab);
+pBox(cx, 24 + H * .5, cz, .52, H, .52, PC.crn);
+pBox(cx, yT + .8, cz, .38, 1.3, .38, PC.crn);
+pBox(cx - dz * .52, yT - .3, cz + dx * .52, .6, .7, .52, PC.wht, -ang);
+pBox(cx + dx * (L * .5 - .4), yT + .15, cz + dz * (L * .5 - .4), L, .38, .38, PC.crn, -ang);
+pBox(cx - dx * (Lc * .5), yT + .15, cz - dz * (Lc * .5), Lc, .32, .38, PC.crn, -ang);
+pBox(cx - dx * (Lc - .3), yT + .32, cz - dz * (Lc - .3), .65, .62, .8, PC.slab, -ang);
+if (work > .05 && near) {
+const r = 2.6 + (L - 3.4) * (.5 + .45 * Math.sin(time * spd * 1.7 + ph));
+const tx = cx + dx * r, tz = cz + dz * r, dr = 1.6 + 3 * (.5 + .5 * Math.sin(time * spd * 2.3 + ph));
+pBox(tx, yT - .12, tz, .4, .22, .4, PC.dkg, -ang);
+pBox(tx, yT - .12 - dr * .5, tz, .06, dr, .06, PC.dkg);
+const lc = P < .58 ? PC.steel : P < .76 ? PC.hi : PC.duct;
+pBox(tx, yT - .34 - dr, tz, P < .58 ? 2.4 : 1.5, P < .58 ? .24 : .65, .45, lc, -ang);
+}
+if (E.night > .15) {
+const b = (.55 + .45 * Math.sin(time * 4.5 + ph)) * E.night;
+G.pt(cx, yT + 1.55, cz, 1.2, 1, .12, .08, .9 * b);
+G.pt(cx + dx * (L - .5), yT + .38, cz + dz * (L - .5), .9, 1, .12, .08, .75 * b);
+}
+}
+
+function plant(time, target) {
+const dxT = target.x - 22, dzT = target.z - 8, d2 = dxT * dxT + dzT * dzT;
+if (d2 > 27225) return; // cull beyond 165 units from camera target
+const near = d2 < 4225, mid = d2 < 13225;
+const P = prog(E.T), m = E.m, sn = E.S, wet = cl(E.rain * 1.4, 0, 1) * (1 - sn);
+const shift = sst(6.6, 7.3, E.clock) * (1 - sst(16.7, 17.4, E.clock));
+const work = P < .99 ? shift * PL_R[m] * (1 - .45 * E.rain) : 0;
+
+// Lighting state: dusk/night year-round once enclosed + warm winter indoor fit-out by day
+const dusk = Math.max(E.night, (1 - E.dayl) * .85);
+const warm = m >= 9 && P < .97 ? 1 : 0;
+const lit = P >= .74 ? Math.max(dusk * .95, warm ? .62 : 0) : 0;
+C_ERT[0] = lerp(lerp(.56, .28, wet), .90, sn);
+C_ERT[1] = lerp(lerp(.44, .21, wet), .92, sn);
+C_ERT[2] = lerp(lerp(.30, .15, wet), .95, sn);
+C_GLS[0] = lerp(.30, warm ? .92 : .72, lit);
+C_GLS[1] = lerp(.42, warm ? .76 : .88, lit);
+C_GLS[2] = lerp(.54, warm ? .46 : .98, lit);
+C_LF[0] = m < 3 ? .38 : m < 6 ? .28 : m < 9 ? .76 : .40; // winter bare dark twigs
+C_LF[1] = m < 3 ? .62 : m < 6 ? .52 : m < 9 ? .44 : .34;
+C_LF[2] = m < 3 ? .26 : m < 6 ? .22 : m < 9 ? .18 : .29;
+
+// Far silhouette LOD (115-165 units)
+if (!mid) {
+if (P > .02 && P < .90) pBox(21.5, 24.02, 7.5, 38, .06, 12.6, C_ERT);
+if (P > .32) pBox(18, 25.8, 7.5, 24 * cl((P - .28) / .35, .15, 1), 3.6, 10, P > .65 ? PC.hi : PC.steel);
+if (P > .68) pBox(14, 28.5, 6.5, 14, 1.8, 6, PC.low);
+if (P >= .28 && P < .85) pBox(13.5, 29.5, 13.4, .6, 11, .6, PC.crn);
+if (P >= .36 && P < .74) pBox(25.5, 29, 1.7, .6, 10, .6, PC.crn);
+if (E.night > .2 && P >= .28 && P < .85) G.pt(13.5, 35.8, 13.4, 1.4, 1, .12, .08, E.night);
+if (lit > .3) { G.pt(18, 26.1, 2.3, 3.2, .72, .88, 1, .7 * lit); G.pt(32.7, 25.8, 9, 2.8, 1, .86, .58, .75 * lit); }
+return;
+}
+
+// 1. Cleared earth pad (or finished perimeter apron), spoil heaps, trailer, fence + posts
+if (P > .01 && P < .90) {
+const clP = sst(.01, .09, P);
+pBox(21.5, 24.02, 7.5, 38 * clP, .06, 12.6 * clP, C_ERT);
+if (wet > .25 && near) {
+pBox(35.5, 24.06, 8.2, 3.2, .02, 1.8, PC.mud);
+pBox(28.0, 24.06, 13.3, 4.0, .02, 1.1, PC.mud);
+}
+} else if (P >= .90) {
+pBox(18.0, 24.03, 7.5, 30.8, .06, 11.4, sn > .25 ? PC.snow : PC.aprn);
+}
+if (P > .04 && P < .38) {
+const sh = sst(.04, .12, P) * (1 - sst(.26, .38, P));
+pBox(4.0, 24 + .55 * sh, 4.8, 2.8, 1.1 * sh, 3.4, C_ERT);
+pBox(4.2, 24 + .45 * sh, 9.8, 2.4, .9 * sh, 2.8, C_ERT);
+}
+if (P > .05 && P < .95) {
+pBox(36.2, 24.65, 3.1, 4.2, 1.2, 1.5, PC.wht);
+pBox(36.2, 25.3, 3.1, 4.3, .12, 1.6, PC.trim);
+}
+if (P > .01 && P < .88) {
+pBox(22, 24.45, 1.2, 39.2, .7, .08, PC.fnc); pBox(22, 24.45, 14.0, 39.2, .7, .08, PC.fnc);
+pBox(2.4, 24.45, 7.6, .08, .7, 12.8, PC.fnc); pBox(41.6, 24.45, 4.9, .08, .7, 7.4, PC.fnc);
+pBox(41.6, 24.45, 12.8, .08, .7, 2.4, PC.fnc);
+if (near) { // vertical fence & gate posts for close-up readability
+for (let k = 0; k < 5; k++) {
+pBox(2.4 + k * 9.8, 24.5, 1.2, .12, .85, .12, PC.dkg);
+pBox(2.4 + k * 9.8, 24.5, 14.0, .12, .85, .12, PC.dkg);
+}
+pBox(41.6, 24.52, 8.6, .16, .92, .16, PC.dkg); pBox(41.6, 24.52, 11.6, .16, .92, .16, PC.dkg);
+}
+if (E.night > .15) {
+G.pt(5, 26.2, 2, 1.8, 1, .92, .75, .7 * E.night); G.pt(39, 26.2, 2, 1.8, 1, .92, .75, .7 * E.night);
+G.pt(5, 26.2, 13.2, 1.8, 1, .92, .75, .7 * E.night); G.pt(40, 26.2, 12.2, 1.8, 1, .92, .75, .7 * E.night);
+}
+}
+
+// 2. Piling rigs (Apr) & yellow excavator (Mar-May + winter yard grading)
+if (P > .09 && P < .24) {
+for (let k = 0; k < 2; k++) {
+const rx = 10 + k * 11 + (P - .09) * 38, rz = k ? 9.6 : 5.4;
+const hm = work > .05 ? Math.abs(Math.sin(time * 7 + k * 2)) : 0;
+pBox(rx, 24.25, rz, 1.8, .4, 1.2, PC.dkg); pBox(rx, 24.8, rz, 1.4, .7, 1.0, PC.crn);
+pBox(rx + .75, 27.1, rz, .24, 5.8, .24, PC.trim);
+pBox(rx + .75, 25.5 + hm * 2.2, rz, .42, .8, .42, PC.org);
+pBox(rx + .75, 24.5, rz, .22, 1.0, .22, PC.slab);
+}
+}
+if ((P > .03 && P < .34) || (P > .85 && P < .93)) {
+const ex = P > .8 ? 36.2 : 31.2 - (P - .03) * 14, ez = P > .8 ? 6.5 : 5.8;
+const ea = work > .05 ? Math.sin(time * .8) * .8 : .4, cx = Math.cos(ea), cz = Math.sin(ea);
+pBox(ex, 24.22, ez, 1.5, .36, 1.1, PC.dkg);
+pBox(ex, 24.75, ez, 1.3, .7, .95, PC.crn, -ea);
+pBox(ex + cx * 1.1, 25.4, ez + cz * 1.1, 1.7, .24, .24, PC.crn, -ea, 0, .62);
+pBox(ex + cx * 2.1, 25.25, ez + cz * 2.1, 1.3, .2, .2, PC.crn, -ea, 0, -.75);
+pBox(ex + cx * 2.55, 24.6, ez + cz * 2.55, .45, .45, .5, PC.dkg, -ea);
+}
+
+// 3. Slab, 6-bay steel frame, west-anchored roof deck, cladding & recessed ribbon glass
+if (P >= .32) pBox(18, 24.08, 7.5, 24.4, .16, 10.4, PC.slab);
+for (let b = 0; b < 6; b++) {
+const x0 = 6 + b * 4, bx = x0 + 2;
+if (P >= .18 && P < .32) {
+const sp = cl((P - (.18 + b * .02)) / .04, 0, 1);
+if (sp > 0) pBox(x0 + 2 * sp, 24.08, 7.5, 4.02 * sp, .16, 10.3, PC.slab);
+}
+const sf = cl((P - (.28 + b * .042)) / .06, 0, 1);
+const cf = cl((P - (.58 + b * .026)) / .045, 0, 1);
+if (sf > 0 && cf < .95) {
+const sh = 3.5 * Math.min(1, sf * 1.6);
+pBox(x0, 24.16 + sh * .5, 2.6, .22, sh, .22, PC.steel);
+pBox(x0, 24.16 + sh * .5, 7.5, .22, sh, .22, PC.steel);
+pBox(x0, 24.16 + sh * .5, 12.4, .22, sh, .22, PC.steel);
+if (b === 5) { pBox(30, 24.16 + sh * .5, 2.6, .22, sh, .22, PC.steel); pBox(30, 24.16 + sh * .5, 12.4, .22, sh, .22, PC.steel); }
+if (sf > .55) {
+pBox(bx, 27.55, 2.6, 4.0, .24, .24, PC.steel); pBox(bx, 27.55, 12.4, 4.0, .24, .24, PC.steel);
+pBox(x0, 27.55, 7.5, .22, .24, 9.8, PC.steel);
+}
+}
+if (P >= .52 && P < .66) {
+const rf = cl((P - (.52 + b * .02)) / .04, 0, 1);
+if (rf > 0) pBox(x0 + 2 * rf, 27.64, 7.5, 4.02 * rf, .14, 10.1, PC.roof);
+}
+if (cf > 0) {
+const h1 = 1.5 * cl(cf * 2.2, 0, 1);
+pBox(bx, 24.16 + h1 * .5, 7.5, 3.98, h1, 9.96, PC.low);
+if (cf > .45) pBox(bx, 26.08, 7.5, 3.99, .86, 9.82, C_GLS);
+if (cf > .60) pBox(bx, 27.06, 7.5, 3.98, 1.12, 9.96, PC.hi);
+if (near && b > 0) pBox(x0, 25.88, 7.5, .12, 3.45, 10.02, PC.trim);
+}
+}
+if (P >= .66) {
+pBox(18, 27.64, 7.5, 24.2, .14, 10.2, PC.roof);
+if (sn > .05) pBox(18, 27.75, 7.5, 24.0, .10 * sn, 10.0, PC.snow);
+}
+if (work > .1 && P > .32 && P < .62 && near && fr(time * 2.7) < .18) {
+G.pt(8 + cl((P - .3) / .3, 0, 1) * 20, 27.4, 2.7, 1.1, .75, .92, 1, .95);
+}
+
+// 4. Upper cleanroom spine, east lobby, rooftop equipment, and dual-sided interior glow
+if (P > .50 && P < .74) {
+const uh = 1.8 * cl((P - .50) / .10, 0, 1);
+for (let k = 0; k < 4; k++) {
+pBox(7 + k * 4.65, 27.7 + uh * .5, 3.6, .18, uh, .18, PC.steel);
+pBox(7 + k * 4.65, 27.7 + uh * .5, 9.4, .18, uh, .18, PC.steel);
+}
+if (P > .58) { pBox(14, 29.4, 3.6, 14, .2, .2, PC.steel); pBox(14, 29.4, 9.4, 14, .2, .2, PC.steel); }
+}
+if (P >= .68) {
+const sf = cl((P - .68) / .10, 0, 1);
+pBox(14, 27.7 + .9 * sf, 6.5, 14, 1.8 * sf, 6.0, PC.low);
+if (sf > .7) { pBox(14, 29.32, 6.5, 14.1, .26, 6.1, PC.hi); pBox(14, 28.85, 6.5, 13.6, .34, 6.06, C_GLS); }
+if (sn > .05 && sf > .8) pBox(14, 29.50, 6.5, 13.9, .10 * sn, 5.9, PC.snow);
+}
+if (P >= .62) {
+pBox(31.25, 25.6, 9.0, 2.5, 3.0, 5.0, P < .72 ? PC.steel : C_GLS);
+if (P >= .72) {
+pBox(31.25, 27.2, 9.0, 2.7, .32, 5.2, PC.hi);
+pBox(33.1, 26.3, 9.0, 1.4, .16, 3.6, PC.hi);
+pBox(33.6, 25.15, 7.5, .14, 2.2, .14, PC.trim); pBox(33.6, 25.15, 10.5, .14, 2.2, .14, PC.trim);
+}
+}
+if (P >= .76) {
+for (let k = 0; k < 4; k++) {
+if (P >= .76 + k * .02) pBox(22.6 + k * 2.1, 28.25, k & 1 ? 9.4 : 5.4, 1.5, 1.1, 2.2, PC.duct);
+if (P >= .80 + k * .02) {
+pBox(9 + k * 3.3, 30.25, 6.5, .42, 1.5, .42, PC.wht);
+if (P >= .88 && near && fr(time * .4 + k * .27) < .7) {
+const age = fr(time * .4 + k * .27);
+Sm.pt(9 + k * 3.3 + age * E.wind * 2.5, 31.1 + age * 1.8, 6.5, .5 + age * .9, .92, .94, .97, (.18 + .15 * sn) * (1 - age));
+}
+}
+}
+if (P >= .81) pBox(24.5, 28.05, 7.4, 7.2, .45, .55, PC.duct);
+if (P >= .82) {
+for (let k = 0; k < 3; k++) pBox(4.3, 24.75, 4.2 + k * 1.9, 1.6, 1.3, 1.2, PC.duct);
+pBox(3.1, 24.9, 6.1, .16, 1.6, 6.4, PC.low);
+if (E.night > .2) G.pt(4.2, 26.2, 7.5, 1.5, 1, .92, .74, .55 * E.night);
+}
+}
+if (lit > .12) { // BOTH north & south facades glow: warm amber in winter fit-out, cool cleanroom once done
+const lr = warm ? 1 : .66, lg = warm ? .78 : .88, lb = warm ? .40 : 1;
+const ga = lerp(.52, .90, E.night) * lit;
+for (let b = 0; b < 6; b++) {
+G.pt(8 + b * 4, 26.08, 2.38, 2.4, lr, lg, lb, ga); // north ribbon glass
+G.pt(8 + b * 4, 26.08, 12.62, 2.4, lr, lg, lb, ga); // south ribbon glass
+}
+for (let k = 0; k < 3; k++) {
+G.pt(9.5 + k * 4.5, 28.85, 3.38, 1.9, lr, lg, lb, .78 * ga); // north clerestory
+G.pt(9.5 + k * 4.5, 28.85, 9.62, 1.9, lr, lg, lb, .78 * ga); // south clerestory
+}
+G.pt(32.65, 25.8, 9.0, 2.6, 1, .86, .58, .92 * ga); // warm east lobby atrium
+G.pt(31.25, 25.8, 6.38, 2.2, 1, .86, .58, .82 * ga);
+G.pt(31.25, 25.8, 11.62, 2.2, 1, .86, .58, .82 * ga);
+}
+
+// 5. Two tower cranes (Crane 1: 0.28..0.85, Crane 2: 0.36..0.74)
+if (P >= .28 && P < .85) pCrane(13.5, 13.4, 11.5, 11.5, -1.35, .42, .2, P, work, time, near);
+if (P >= .36 && P < .74) pCrane(25.5, 1.7, 10.0, 10.5, 1.65, .50, 2.1, P, work, time, near);
+
+// 6. Plowed east car park, snowbanks, lighting, no-text plinth sign, trees, parked cars
+if (P >= .89) {
+pBox(37.5, 24.04, 7.5, 8.0, .08, 9.6, PC.asph); // kept plowed in winter so stripes stay sharp
+if (sn > .15) { // plowed snowbanks along north & south curbs
+pBox(37.5, 24.22, 2.3, 7.8, .32 * sn, .7, PC.snow);
+pBox(37.5, 24.22, 12.6, 7.0, .30 * sn, .7, PC.snow);
+}
+for (let k = 0; k < 4; k++) {
+const lx = 34.4 + (k & 1) * 6.2, lz = k < 2 ? 3.5 : 11.5;
+pBox(lx, 25.6, lz, .14, 3.1, .14, PC.dkg); pBox(lx, 27.15, lz, .42, .12, .22, PC.hi);
+if (E.night > .15) G.pt(lx, 27.0, lz, 1.6, 1, .94, .82, .75 * E.night);
+}
+if (P >= .94 && near) { // north-row parking stripes + minimalist no-text plinth sign
+for (let k = 0; k < 4; k++) pBox(33.9 + k * 1.8, 24.09, 4.9, .10, .03, 2.6, PC.wht);
+pBox(41.2, 24.2, 11.9, .45, .4, 1.7, PC.slab);
+pBox(41.2, 24.75, 11.9, .26, .85, 1.5, PC.low);
+pBox(41.2, 24.75, 11.25, .30, .85, .20, PC.org);
+if (E.night > .15) G.pt(41.5, 24.9, 11.9, 1.3, 1, .92, .78, .6 * E.night);
+}
+if (P >= .95) { // 4 young car-park trees (bare dark winter crowns + thin snow tuft)
+for (let k = 0; k < 4; k++) {
+const tx = PL_TR[k][0], tz = PL_TR[k][1];
+pBox(tx, 24.6, tz, .18, 1.2, .18, PC.bark);
+pBox(tx, 25.55, tz, m >= 9 ? .85 : 1.15, m >= 9 ? .8 : 1.05, m >= 9 ? .85 : 1.15, C_LF);
+if (m >= 9 && sn > .2) pBox(tx, 26.0, tz, .75, .14 * sn, .75, PC.snow);
+}
+}
+if (P >= .96 && near) { // 4 parked cars in north row, keeping gate aisle (z 8.6-11.6) clear
+for (let k = 0; k < 4; k++) {
+const cx = 34.8 + k * 1.8;
+pBox(cx, 24.32, 4.9, .95, .42, 1.85, PL_CC[k]); pBox(cx, 24.68, 4.9, .84, .34, 1.0, PC.dkg);
+}
+}
+}
+
+// 7. Trucks following rerouted PL_PATH between campus (96.5,42) and east yard (36.5,10)
+const nTrk = (work > .05 || (P >= .92 && shift > .1)) ? (P >= .92 ? 1 : 2) : 0;
+for (let k = 0; k < nTrk; k++) {
+const u = fr(time * .010 + k * .47), out = u >= .59, park = u >= .41 && u < .59;
+const s = park ? PL_LEN : (out ? (1 - (u - .59) / .41) : u / .41) * PL_LEN;
+pRoute(s, out, PL_PT);
+const tx = PL_PT[0], tz = PL_PT[1], th = PL_PT[2];
+const ty = tx < 42.5 ? 24.06 : gy(tx, tz) + .08, cx = Math.cos(th), cz = Math.sin(th);
+pBox(tx, ty + .24, tz, 2.2, .34, .94, PC.dkg, -th);
+pBox(tx + cx * .74, ty + .78, tz + cz * .74, .7, .82, .90, k ? PC.trk2 : PC.trk, -th);
+if (P < .36) pBox(tx - cx * .34, ty + .88, tz - cz * .34, 1.35, .74, .76, PC.mix, -th, 0, -.22);
+else if (P < .90) pBox(tx - cx * .35, ty + .65, tz - cz * .35, 1.45, .44, .86, P < .6 ? PC.steel : PC.hi, -th);
+else pBox(tx - cx * .35, ty + .94, tz - cz * .35, 1.55, 1.05, .94, PC.wht, -th);
+if (E.night > .15) G.pt(tx + cx * 1.15, ty + .55, tz + cz * 1.15, .9, 1, .95, .8, .8 * E.night);
+}
+
+// 8. Workers in hi-vis vests + white hard hats & dry-day dust puffs
+if (near) {
+const nw = P < .01 ? 0 : P >= .97 ? (shift > .1 ? 3 : 0) : shift > .05 ? (m >= 9 ? 2 : m === 4 ? 4 : 6) : (P < .92 ? 1 : 0);
+for (let k = 0; k < nw; k++) {
+const w = PL_W[k], a = .5 + .5 * Math.sin(time * .35 + w[5]);
+const wx = lerp(w[0], w[2], a), wz = lerp(w[1], w[3], a);
+const dir = Math.cos(time * .35 + w[5]) >= 0 ? 1 : -1;
+const wh = Math.atan2((w[3] - w[1]) * dir, (w[2] - w[0]) * dir);
+const col = P >= .97 ? (k & 1 ? PC.trk2 : PC.car0) : (w[4] ? PC.hiv1 : PC.hiv0);
+person(wx, wz, col, 1, 24.06, wh);
+if (P < .97) pBox(wx, 25.02, wz, .28, .13, .28, PC.wht);
+}
+if (work > .1 && E.rain < .1 && sn < .1 && P > .03 && P < .48) {
+for (let k = 0; k < 3; k++) {
+const age = fr(time * .35 + k * .33);
+Sm.pt(14 + k * 8 + age * (1 + E.wind * 2), 24.4 + age * 1.1, 6 + k * 2, .7 + age * 1.1, .72, .62, .48, .22 * (1 - age));
+}
+}
+}
 }
 LF.plantP = prog;
 // (integration) what the scooter cannot ride through: the hall once its frame stands, the lobby, the site fence while it is up
@@ -219,289 +597,12 @@ LF.plantBlock = function (x, z) {
   }
   return false;
 };
-
-// Helper: draw one box with default zero rotations
-function pBox(x, y, z, sx, sy, sz, c, ry, rx, rz) {
-  M.box(x, y, z, sx, sy, sz, c, ry || 0, rx || 0, rz || 0);
-}
-
-// Helper: draw one slewing tower crane + night aviation warning lights
-function pCrane(cx, cz, H, L, baseA, spd, ph, P, work, time, near) {
-  const ang = work > .05 ? baseA + Math.sin(time * spd + ph) * .95
-    : baseA + .3 * Math.sin(time * .15 + ph) + E.wind * .4; // weathervane when idle
-  const dx = Math.cos(ang), dz = Math.sin(ang), Lc = 3.2, yT = 24 + H;
-  pBox(cx, 24.3, cz, 1.4, .6, 1.4, PC.slab);
-  pBox(cx, 24 + H * .5, cz, .52, H, .52, PC.crn);
-  pBox(cx, yT + .8, cz, .38, 1.3, .38, PC.crn);
-  pBox(cx - dz * .52, yT - .3, cz + dx * .52, .6, .7, .52, PC.wht, -ang);
-  pBox(cx + dx * (L * .5 - .4), yT + .15, cz + dz * (L * .5 - .4), L, .38, .38, PC.crn, -ang);
-  pBox(cx - dx * (Lc * .5), yT + .15, cz - dz * (Lc * .5), Lc, .32, .38, PC.crn, -ang);
-  pBox(cx - dx * (Lc - .3), yT + .32, cz - dz * (Lc - .3), .65, .62, .8, PC.slab, -ang);
-  if (work > .05 && near) { // trolley, hoist cable, and phase-specific slung load
-    const r = 2.6 + (L - 3.4) * (.5 + .45 * Math.sin(time * spd * 1.7 + ph));
-    const tx = cx + dx * r, tz = cz + dz * r, dr = 1.6 + 3 * (.5 + .5 * Math.sin(time * spd * 2.3 + ph));
-    pBox(tx, yT - .12, tz, .4, .22, .4, PC.dkg, -ang);
-    pBox(tx, yT - .12 - dr * .5, tz, .06, dr, .06, PC.dkg);
-    const lc = P < .58 ? PC.steel : P < .76 ? PC.hi : PC.duct;
-    pBox(tx, yT - .34 - dr, tz, P < .58 ? 2.4 : 1.5, P < .58 ? .24 : .65, .45, lc, -ang);
-  }
-  if (E.night > .15) { // blinking red aviation obstruction beacons
-    const b = (.55 + .45 * Math.sin(time * 4.5 + ph)) * E.night;
-    G.pt(cx, yT + 1.55, cz, 1.2, 1, .12, .08, .9 * b);
-    G.pt(cx + dx * (L - .5), yT + .38, cz + dz * (L - .5), .9, 1, .12, .08, .75 * b);
-  }
-}
-
-function plant(time, target) {
-  const dxT = target.x - 22, dzT = target.z - 8, d2 = dxT * dxT + dzT * dzT;
-  if (d2 > 27225) return; // cull beyond 165 units from camera target
-  const near = d2 < 4225, mid = d2 < 13225;
-  const P = prog(E.T), m = E.m, sn = E.S, wet = cl(E.rain * 1.4, 0, 1) * (1 - sn);
-  const shift = sst(6.6, 7.3, E.clock) * (1 - sst(16.7, 17.4, E.clock));
-  const work = P < .99 ? shift * PL_R[m] * (1 - .45 * E.rain) : 0;
-
-  // Update per-frame blended earth, window glass, and foliage colors
-  const lit = P >= .74 ? Math.max(E.night * .9, (m >= 9 && P < .98) ? .7 : 0) : 0;
-  const warm = m >= 9 && P < .98 ? 1 : 0; // warm amber indoor fit-out vs crisp cleanroom glow
-  C_ERT[0] = lerp(lerp(.56, .28, wet), .90, sn);
-  C_ERT[1] = lerp(lerp(.44, .21, wet), .92, sn);
-  C_ERT[2] = lerp(lerp(.30, .15, wet), .95, sn);
-  C_GLS[0] = lerp(.30, warm ? .88 : .74, lit);
-  C_GLS[1] = lerp(.42, warm ? .76 : .86, lit);
-  C_GLS[2] = lerp(.54, warm ? .50 : .95, lit);
-  C_LF[0] = m < 3 ? .38 : m < 6 ? .28 : m < 9 ? .76 : .86; // spring/summer/autumn/winter
-  C_LF[1] = m < 3 ? .62 : m < 6 ? .52 : m < 9 ? .44 : .88;
-  C_LF[2] = m < 3 ? .26 : m < 6 ? .22 : m < 9 ? .18 : .92;
-
-  // Far silhouette LOD (115-165 units): building mass + crane masts + red beacons
-  if (!mid) {
-    if (P > .02 && P < .90) pBox(21.5, 24.02, 7.5, 38, .06, 12.6, C_ERT);
-    if (P > .32) pBox(18, 25.8, 7.5, 24 * cl((P - .28) / .35, .15, 1), 3.6, 10, P > .65 ? PC.hi : PC.steel);
-    if (P > .68) pBox(14, 28.5, 6.5, 14, 1.8, 6, PC.low);
-    if (P >= .28 && P < .85) pBox(13.5, 29.5, 13.4, .6, 11, .6, PC.crn);
-    if (P >= .36 && P < .74) pBox(25.5, 29, 1.7, .6, 10, .6, PC.crn);
-    if (E.night > .2 && P >= .28 && P < .85) G.pt(13.5, 35.8, 13.4, 1.4, 1, .12, .08, E.night);
-    return;
-  }
-
-  // 1. Cleared earth pad, spoil heaps, mud puddles, site trailer, and perimeter fence
-  if (P > .01 && P < .92) {
-    const clP = sst(.01, .09, P);
-    pBox(21.5, 24.02, 7.5, 38 * clP, .06, 12.6 * clP, C_ERT);
-    if (wet > .25 && near) { // muddy rainwater puddles on bare site
-      pBox(35.5, 24.06, 8.2, 3.2, .02, 1.8, PC.mud);
-      pBox(28.0, 24.06, 13.3, 4.0, .02, 1.1, PC.mud);
-    }
-  }
-  if (P > .04 && P < .38) { // earthworks spoil heaps shrinking as slab finishes
-    const sh = sst(.04, .12, P) * (1 - sst(.26, .38, P));
-    pBox(4.0, 24 + .55 * sh, 4.8, 2.8, 1.1 * sh, 3.4, C_ERT);
-    pBox(4.2, 24 + .45 * sh, 9.8, 2.4, .9 * sh, 2.8, C_ERT);
-  }
-  if (P > .05 && P < .95) { // construction office trailer in east yard
-    pBox(36.2, 24.65, 3.1, 4.2, 1.2, 1.5, PC.wht);
-    pBox(36.2, 25.3, 3.1, 4.3, .12, 1.6, PC.trim);
-  }
-  if (P > .01 && P < .88) { // perimeter construction fence with east gate opening
-    pBox(22, 24.45, 1.2, 39.2, .7, .08, PC.fnc); pBox(22, 24.45, 14.0, 39.2, .7, .08, PC.fnc);
-    pBox(2.4, 24.45, 7.6, .08, .7, 12.8, PC.fnc); pBox(41.6, 24.45, 4.9, .08, .7, 7.4, PC.fnc);
-    pBox(41.6, 24.45, 12.8, .08, .7, 2.4, PC.fnc);
-    if (E.night > .15) { // 4 perimeter site work floodlights at night
-      G.pt(5, 26.2, 2, 1.8, 1, .92, .75, .7 * E.night); G.pt(39, 26.2, 2, 1.8, 1, .92, .75, .7 * E.night);
-      G.pt(5, 26.2, 13.2, 1.8, 1, .92, .75, .7 * E.night); G.pt(40, 26.2, 12.2, 1.8, 1, .92, .75, .7 * E.night);
-    }
-  }
-
-  // 2. Piling rigs (Apr) & yellow excavator (Mar-May + Nov/Dec yard grading)
-  if (P > .09 && P < .24) {
-    for (let k = 0; k < 2; k++) {
-      const rx = 10 + k * 11 + (P - .09) * 38, rz = k ? 9.6 : 5.4;
-      const hm = work > .05 ? Math.abs(Math.sin(time * 7 + k * 2)) : 0;
-      pBox(rx, 24.25, rz, 1.8, .4, 1.2, PC.dkg); pBox(rx, 24.8, rz, 1.4, .7, 1.0, PC.crn);
-      pBox(rx + .75, 27.1, rz, .24, 5.8, .24, PC.trim); // piling mast
-      pBox(rx + .75, 25.5 + hm * 2.2, rz, .42, .8, .42, PC.org); // reciprocating hammer
-      pBox(rx + .75, 24.5, rz, .22, 1.0, .22, PC.slab);
-    }
-  }
-  if ((P > .03 && P < .34) || (P > .85 && P < .93)) {
-    const ex = P > .8 ? 36.2 : 31.2 - (P - .03) * 14, ez = P > .8 ? 6.5 : 5.8;
-    const ea = work > .05 ? Math.sin(time * .8) * .8 : .4, cx = Math.cos(ea), cz = Math.sin(ea);
-    pBox(ex, 24.22, ez, 1.5, .36, 1.1, PC.dkg);
-    pBox(ex, 24.75, ez, 1.3, .7, .95, PC.crn, -ea);
-    pBox(ex + cx * 1.1, 25.4, ez + cz * 1.1, 1.7, .24, .24, PC.crn, -ea, 0, .62);
-    pBox(ex + cx * 2.1, 25.25, ez + cz * 2.1, 1.3, .2, .2, PC.crn, -ea, 0, -.75);
-    pBox(ex + cx * 2.55, 24.6, ez + cz * 2.55, .45, .45, .5, PC.dkg, -ea);
-  }
-
-  // 3. Foundation slab, 6-bay steel frame, roof deck, and insulated cladding + ribbon glass
-  if (P >= .32) pBox(18, 24.08, 7.5, 24.4, .16, 10.4, PC.slab);
-  for (let b = 0; b < 6; b++) {
-    const x0 = 6 + b * 4, bx = x0 + 2;
-    if (P >= .18 && P < .32) {
-      const sp = cl((P - (.18 + b * .02)) / .04, 0, 1);
-      if (sp > 0) pBox(bx, 24.08, 7.5, 4.02 * sp, .16, 10.3, PC.slab);
-    }
-    const sf = cl((P - (.28 + b * .042)) / .06, 0, 1);
-    const cf = cl((P - (.58 + b * .026)) / .045, 0, 1);
-    if (sf > 0 && cf < .95) { // exposed steel columns & roof trusses before walls enclose bay
-      const sh = 3.5 * Math.min(1, sf * 1.6);
-      pBox(x0, 24.16 + sh * .5, 2.6, .22, sh, .22, PC.steel);
-      pBox(x0, 24.16 + sh * .5, 7.5, .22, sh, .22, PC.steel);
-      pBox(x0, 24.16 + sh * .5, 12.4, .22, sh, .22, PC.steel);
-      if (b === 5) {
-        pBox(30, 24.16 + sh * .5, 2.6, .22, sh, .22, PC.steel);
-        pBox(30, 24.16 + sh * .5, 12.4, .22, sh, .22, PC.steel);
-      }
-      if (sf > .55) {
-        pBox(bx, 27.55, 2.6, 4.0, .24, .24, PC.steel); pBox(bx, 27.55, 12.4, 4.0, .24, .24, PC.steel);
-        pBox(x0, 27.55, 7.5, .22, .24, 9.8, PC.steel);
-      }
-    }
-    if (P >= .52 && P < .66) { // progressive corrugated roof decking
-      const rf = cl((P - (.52 + b * .02)) / .04, 0, 1);
-      if (rf > 0) pBox(bx, 27.64, 7.5, 4.02 * rf, .14, 10.1, PC.roof);
-    }
-    if (cf > 0) { // insulated pale-grey plinth, recessed blue-grey glass ribbon, white upper band
-      const h1 = 1.5 * cl(cf * 2.2, 0, 1);
-      pBox(bx, 24.16 + h1 * .5, 7.5, 3.98, h1, 9.96, PC.low);
-      if (cf > .45) pBox(bx, 26.08, 7.5, 3.99, .86, 9.82, C_GLS);
-      if (cf > .60) pBox(bx, 27.06, 7.5, 3.98, 1.12, 9.96, PC.hi);
-      if (near && b > 0) pBox(x0, 25.88, 7.5, .12, 3.45, 10.02, PC.trim);
-    }
-  }
-  if (P >= .66) { // merged main roof deck + snow sheet
-    pBox(18, 27.64, 7.5, 24.2, .14, 10.2, PC.roof);
-    if (sn > .05) pBox(18, 27.75, 7.5, 24.0, .10 * sn, 10.0, PC.snow);
-  }
-  if (work > .1 && P > .32 && P < .62 && near && fr(time * 2.7) < .18) { // welding spark flashes
-    G.pt(8 + cl((P - .3) / .3, 0, 1) * 20, 27.4, 12.2, 1.1, .75, .92, 1, .95);
-  }
-
-  // 4. Taller cleanroom/R&D spine, east glass lobby, and rooftop equipment
-  if (P > .50 && P < .74) { // upper spine steel skeleton
-    const uh = 1.8 * cl((P - .50) / .10, 0, 1);
-    for (let k = 0; k < 4; k++) {
-      pBox(7 + k * 4.65, 27.7 + uh * .5, 3.6, .18, uh, .18, PC.steel);
-      pBox(7 + k * 4.65, 27.7 + uh * .5, 9.4, .18, uh, .18, PC.steel);
-    }
-    if (P > .58) { pBox(14, 29.4, 3.6, 14, .2, .2, PC.steel); pBox(14, 29.4, 9.4, 14, .2, .2, PC.steel); }
-  }
-  if (P >= .68) { // clad cleanroom spine + clerestory + snow cap
-    const sf = cl((P - .68) / .10, 0, 1);
-    pBox(14, 27.7 + .9 * sf, 6.5, 14, 1.8 * sf, 6.0, PC.low);
-    if (sf > .7) { pBox(14, 29.32, 6.5, 14.1, .26, 6.1, PC.hi); pBox(14, 28.85, 6.5, 13.6, .34, 6.06, C_GLS); }
-    if (sn > .05 && sf > .8) pBox(14, 29.50, 6.5, 13.9, .10 * sn, 5.9, PC.snow);
-  }
-  if (P >= .62) { // east entry lobby & cantilevered canopy
-    pBox(31.25, 25.6, 9.0, 2.5, 3.0, 5.0, P < .72 ? PC.steel : C_GLS);
-    if (P >= .72) {
-      pBox(31.25, 27.2, 9.0, 2.7, .32, 5.2, PC.hi);
-      pBox(33.1, 26.3, 9.0, 1.4, .16, 3.6, PC.hi); // entry canopy
-      pBox(33.6, 25.15, 7.5, .14, 2.2, .14, PC.trim); pBox(33.6, 25.15, 10.5, .14, 2.2, .14, PC.trim);
-    }
-  }
-  if (P >= .76) { // rooftop AHUs, ductwork, cleanroom exhaust stacks, west yard chillers
-    for (let k = 0; k < 4; k++) {
-      if (P >= .76 + k * .02) pBox(22.6 + k * 2.1, 28.25, k & 1 ? 9.4 : 5.4, 1.5, 1.1, 2.2, PC.duct);
-      if (P >= .80 + k * .02) {
-        pBox(9 + k * 3.3, 30.25, 6.5, .42, 1.5, .42, PC.wht);
-        if (P >= .88 && near && fr(time * .4 + k * .27) < .7) { // faint cleanroom exhaust vapor
-          const age = fr(time * .4 + k * .27);
-          Sm.pt(9 + k * 3.3 + age * E.wind * 2.5, 31.1 + age * 1.8, 6.5, .5 + age * .9, .92, .94, .97, (.18 + .15 * sn) * (1 - age));
-        }
-      }
-    }
-    if (P >= .81) { pBox(24.5, 28.05, 7.4, 7.2, .45, .55, PC.duct); }
-    if (P >= .82) {
-      for (let k = 0; k < 3; k++) pBox(4.3, 24.75, 4.2 + k * 1.9, 1.6, 1.3, 1.2, PC.duct);
-      pBox(3.1, 24.9, 6.1, .16, 1.6, 6.4, PC.low); // chiller screen wall
-    }
-  }
-  if (lit > .15) { // glowing interior ribbon windows & lobby (winter indoor fit-out + night ops)
-    const lr = warm ? 1 : .75, lg = warm ? .82 : .90, lb = warm ? .48 : 1;
-    for (let b = 0; b < 6; b++) G.pt(8 + b * 4, 26.05, 12.6, 1.9, lr, lg, lb, .55 * lit);
-    G.pt(32.7, 25.8, 9.0, 2.4, 1, .90, .72, .7 * lit);
-    G.pt(14.0, 28.85, 9.7, 2.0, lr, lg, lb, .45 * lit);
-  }
-
-  // 5. Two tower cranes (Crane 1: 0.28..0.85, Crane 2: 0.36..0.74)
-  if (P >= .28 && P < .85) pCrane(13.5, 13.4, 11.5, 11.5, -1.35, .42, .2, P, work, time, near);
-  if (P >= .36 && P < .74) pCrane(25.5, 1.7, 10.0, 10.5, 1.65, .50, 2.1, P, work, time, near);
-
-  // 6. East car park, lighting, no-text architectural sign, trees, and parked cars
-  if (P >= .89) {
-    pBox(37.5, 24.04, 7.5, 8.0, .08, 9.6, sn > .3 ? PC.snow : PC.asph);
-    for (let k = 0; k < 4; k++) { // parking lot pole lamps
-      const lx = 34.4 + (k & 1) * 6.2, lz = k < 2 ? 3.5 : 11.5;
-      pBox(lx, 25.6, lz, .14, 3.1, .14, PC.dkg); pBox(lx, 27.15, lz, .42, .12, .22, PC.hi);
-      if (E.night > .15) G.pt(lx, 27.0, lz, 1.6, 1, .94, .82, .75 * E.night);
-    }
-    if (P >= .94 && near) { // lane dividers + minimalist no-text plinth sign
-      for (let k = 0; k < 4; k++) pBox(35.0 + k * 1.8, 24.09, 6.4, .10, .03, 3.4, PC.wht);
-      pBox(41.2, 24.2, 11.9, .45, .4, 1.7, PC.slab); // monument plinth
-      pBox(41.2, 24.75, 11.9, .26, .85, 1.5, PC.low); // clean brushed slab (no text/logo)
-      pBox(41.2, 24.75, 11.25, .30, .85, .20, PC.org); // abstract warm vertical stripe
-    }
-    if (P >= .95) { // 4 young ornamental car-park trees
-      for (let k = 0; k < 4; k++) {
-        const tx = PL_TR[k][0], tz = PL_TR[k][1];
-        pBox(tx, 24.6, tz, .18, 1.2, .18, PC.bark);
-        pBox(tx, 25.55, tz, 1.15, 1.05, 1.15, C_LF);
-      }
-    }
-    if (P >= .96 && near) { // parked employee cars
-      const cc = [PC.car0, PC.car1, PC.car2, PC.car3];
-      for (let k = 0; k < 4; k++) {
-        const cx = PL_CAR[k][0], cz = PL_CAR[k][1];
-        pBox(cx, 24.32, cz, .95, .42, 1.85, cc[k]); pBox(cx, 24.68, cz, .84, .34, 1.0, PC.dkg);
-      }
-    }
-  }
-
-  // 7. Trucks on the access road & yard (mixers -> flatbeds -> clean-logistics box trucks)
-  const nTrk = (work > .05 || (P >= .92 && shift > .1)) ? (P >= .92 ? 1 : 2) : 0;
-  for (let k = 0; k < nTrk; k++) {
-    const u = fr(time * .018 + k * .47), out = u >= .62, park = u >= .38 && u < .62;
-    const s = park ? 50 : (out ? (1 - (u - .62) / .38) : u / .38) * 50;
-    let tx, tz, th;
-    if (s < 19) { tx = PL_RX; tz = 28 - s; th = out ? 1.57 : -1.57; }   // (integration) up the north-south leg, x 70
-    else { tx = PL_RX - (s - 19); tz = PL_RZ; th = out ? 0 : 3.1416; }   // then west along z 9 into the yard
-    tx += -Math.sin(th) * .45; tz += Math.cos(th) * .45; // US right-hand lane offset
-    const ty = tx < 42.5 ? 24.06 : gy(tx, tz) + .08, cx = Math.cos(th), cz = Math.sin(th);
-    pBox(tx, ty + .24, tz, 2.2, .34, .94, PC.dkg, -th);
-    pBox(tx + cx * .74, ty + .78, tz + cz * .74, .7, .82, .90, k ? PC.trk2 : PC.trk, -th);
-    if (P < .36) pBox(tx - cx * .34, ty + .88, tz - cz * .34, 1.35, .74, .76, PC.mix, -th, 0, -.22);
-    else if (P < .90) pBox(tx - cx * .35, ty + .65, tz - cz * .35, 1.45, .44, .86, P < .6 ? PC.steel : PC.hi, -th);
-    else pBox(tx - cx * .35, ty + .94, tz - cz * .35, 1.55, 1.05, .94, PC.wht, -th);
-    if (E.night > .15) G.pt(tx + cx * 1.15, ty + .55, tz + cz * 1.15, .9, 1, .95, .8, .8 * E.night);
-  }
-
-  // 8. Workers in hi-vis vests + white hard hats (near LOD) & dry-day dust puffs
-  if (near) {
-    const nw = P < .01 ? 0 : P >= .97 ? (shift > .1 ? 3 : 0) : shift > .05 ? (m >= 9 ? 2 : m === 4 ? 4 : 6) : (P < .92 ? 1 : 0);
-    for (let k = 0; k < nw; k++) {
-      const w = PL_W[k], a = .5 + .5 * Math.sin(time * .35 + w[5]);
-      const wx = lerp(w[0], w[2], a), wz = lerp(w[1], w[3], a);
-      const dir = Math.cos(time * .35 + w[5]) >= 0 ? 1 : -1;
-      const wh = Math.atan2((w[3] - w[1]) * dir, (w[2] - w[0]) * dir);
-      const col = P >= .97 ? (k & 1 ? PC.trk2 : PC.car0) : (w[4] ? PC.hiv1 : PC.hiv0);
-      person(wx, wz, col, 1, 24.06, wh);
-      if (P < .97) pBox(wx, 25.02, wz, .28, .13, .28, PC.wht); // white hard hat
-    }
-    if (work > .1 && E.rain < .1 && sn < .1 && P > .03 && P < .48) { // dry-day earthworks dust
-      for (let k = 0; k < 3; k++) {
-        const age = fr(time * .35 + k * .33);
-        Sm.pt(14 + k * 8 + age * (1 + E.wind * 2), 24.4 + age * 1.1, 6 + k * 2, .7 + age * 1.1, .72, .62, .48, .22 * (1 - age));
-      }
-    }
-  }
-}
 // ---------- July's drone show for the 250th Fourth of July, and the holidays from late October to early January (designed by Gemini Neon)
 function droneShow(time, target) {
-if (E.m !== 4 || E.p < 0.765 || E.p > 0.89) return;   // (integration) after dark: night is only full from p .80 in July
+if (E.m !== 4 || E.p < 0.765 || E.p > 0.885) return;
 const N = 540, CX = 106, CY = 42, CZ = 74, YAW = -0.25, CA = Math.cos(YAW), SA = Math.sin(YAW);
 let S = droneShow._s;
-if (!S) { // One-time procedural build of all 7 formations, launch pad, and crowd list
+if (!S) { // One-time build of 7 formations, dry east-bank launch pad, and vantage crowds
 const seg = (pt, x0, y0, x1, y1, z, cnt, r, g, b, role, th) => {
 for (let i = 0; i < cnt; i++) {
 const t = cnt > 1 ? i / (cnt - 1) : 0.5, o = th ? ((i & 1) ? th : -th) : 0;
@@ -524,13 +625,10 @@ const k = n++ * 7;
 raw[k] = x; raw[k+1] = y; raw[k+2] = z; raw[k+3] = r; raw[k+4] = g; raw[k+5] = b; raw[k+6] = role || 0;
 };
 fn(pt);
-for (let i = n; i < N; i++) { const a = i * 2.39996; pt(14 * Math.cos(a), 10 * Math.sin(a), 0, 1, 0.9, 0.55, 0); }
+for (let i = n; i < N; i++) { const a = i * 2.39996; pt(12 * Math.cos(a), 8 * Math.sin(a), 0, 1, 0.9, 0.55, 0); }
 for (let i = 0; i < N; i++) idx[i] = i;
 idx.sort((a, b) => raw[a * 7 + 1] - raw[b * 7 + 1]);
-for (let b = 0; b < 9; b++) { // Sort each 60-drone horizontal band left-to-right
-const sub = idx.subarray(b * 60, (b + 1) * 60);
-sub.sort((a, c) => raw[a * 7] - raw[c * 7]);
-}
+for (let b = 0; b < 9; b++) idx.subarray(b * 60, (b + 1) * 60).sort((a, c) => raw[a * 7] - raw[c * 7]);
 const out = new Float32Array(N * 7);
 for (let i = 0; i < N; i++) out.set(raw.subarray(idx[i] * 7, idx[i] * 7 + 7), i * 7);
 return out;
@@ -548,15 +646,12 @@ seg(pt, x0, y, 14, y, 0, cnt, red ? 1 : 0.98, red ? 0.16 : 0.97, red ? 0.18 : 0.
 }
 }),
 mk((pt) => { // 1: "250" USA Semiquincentennial + 13-star R/W/B halo
-const g0 = [1, 0.86, 0.32], g1 = [1, 0.97, 0.78];
 const ds = [[-12.5,5.2,-6.5,5.2],[-6.5,5.2,-6.5,0.2],[-6.5,0.2,-12.5,0.2],[-12.5,0.2,-12.5,-5.2],[-12.5,-5.2,-6.5,-5.2],
 [3.2,5.2,-3.2,5.2],[-3.2,5.2,-3.2,0.4],[-3.2,0.4,3.2,0.4],[3.2,0.4,3.2,-5.2],[3.2,-5.2,-3.2,-5.2]];
-for (let i = 0; i < ds.length; i++) {
-const d = ds[i]; seg(pt, d[0], d[1], d[2], d[3], 0, 27, g0[0], g0[1], g0[2], 0, 0.45);
-}
-arc(pt, 9.5, 0, 3.3, 5.2, 0, 6.283, 0.3, 65, g1[0], g1[1], g1[2], 0, 0.72);
-arc(pt, 9.5, 0, 2.7, 4.6, 0, 6.283, -0.3, 55, g0[0], g0[1], g0[2], 0, 0.72);
-for (let i = 0; i < 13; i++) { // 13-star outer festive garland
+for (let i = 0; i < ds.length; i++) seg(pt, ds[i][0], ds[i][1], ds[i][2], ds[i][3], 0, 27, 1, 0.86, 0.32, 0, 0.45);
+arc(pt, 9.5, 0, 3.3, 5.2, 0, 6.283, 0.3, 65, 1, 0.97, 0.78, 0, 0.72);
+arc(pt, 9.5, 0, 2.7, 4.6, 0, 6.283, -0.3, 55, 1, 0.86, 0.32, 0, 0.72);
+for (let i = 0; i < 13; i++) {
 const a = i * 6.283 / 13, sx = 17.5 * Math.cos(a), sy = 10.2 * Math.sin(a), m = i % 3;
 const cr = m === 1 ? 0.3 : 1, cg = m === 0 ? 0.2 : m === 1 ? 0.55 : 0.97, cb = m === 0 ? 0.25 : 1;
 for (let j = 0; j < 11; j++) {
@@ -565,7 +660,7 @@ pt(sx + rad * Math.cos(b), sy + rad * Math.sin(b), 0, cr, cg, cb, 1);
 }
 }
 }),
-mk((pt) => { // 2: 3D Bell Tower with belfry chimes & verdigris spire
+mk((pt) => { // 2: 3D Bell Tower with belfry acoustic rings & verdigris spire
 for (let l = 0; l < 18; l++) {
 const y = -10.5 + l * 0.9, w = 2.7 - l * 0.035;
 for (let s = 0; s < 4; s++) {
@@ -573,22 +668,21 @@ const a = s * 1.5708, c = Math.cos(a), sn = Math.sin(a);
 for (let k = -2; k <= 2; k++) pt(c * w - sn * k * 0.95, y, sn * w + c * k * 0.95, 0.94, 0.36, 0.2, 0);
 }
 }
-for (let y = 5.4; y <= 7.8; y += 0.8) arc(pt, 0, y, 2.1, 0, 0, 6.283, 0, 1, 1, 0.85, 0.35, 0);
-for (let i = 0; i < 72; i++) { // Golden belfry + teal cupola spire
+for (let i = 0; i < 72; i++) {
 const t = i / 72, a = i * 2.39996, r = (1 - t) * 2.6;
 pt(r * Math.cos(a), 7.8 + t * 4.4, r * Math.sin(a), 0.22, 0.88, 0.72, 0);
 }
-for (let i = 0; i < 108; i++) { // Concentric acoustic bell rings
+for (let i = 0; i < 108; i++) {
 const a = (i % 54) * 6.283 / 54, rad = i < 54 ? 5.5 : 8.8;
 pt(rad * Math.cos(a), 6.2, rad * Math.sin(a), 1, 0.9, 0.45, 1);
 }
 }),
 mk((pt) => { // 3: Wabash River & Arch Bridge with traffic glints
-for (let i = 0; i < 190; i++) { // Sinuous glowing Wabash ribbon
+for (let i = 0; i < 190; i++) {
 const t = (i % 38) / 37, row = (i / 38) | 0, x = lerp(-16, 16, t);
 pt(x, -6.5 + Math.sin(t * 5) * 0.7 + row * 0.45, (row - 2) * 1.8 + Math.sin(t * 4) * 1.5, 0.18, 0.68, 1, 1);
 }
-for (let z = -2; z <= 2; z += 4) { // Twin bridge arches + deck + hangers
+for (let z = -2; z <= 2; z += 4) {
 seg(pt, -16, -0.8, 16, -0.8, z, 36, 1, 0.86, 0.45, 0, 0);
 arc(pt, -7.5, -0.8, 7.5, 6.2, 0, 3.1416, z, 34, 0.95, 0.98, 1, 0);
 arc(pt, 7.5, -0.8, 7.5, 6.2, 0, 3.1416, z, 34, 0.95, 0.98, 1, 0);
@@ -599,90 +693,140 @@ seg(pt, x, -0.6, x, -0.6 + h, 0, 5, 0.78, 0.9, 1, 0, 0);
 }
 for (let i = 0; i < 24; i++) pt(-15 + i * 1.3, 0.1, (i & 1) ? 1.1 : -1.1, 1, 0.95, 0.65, 2);
 }),
-mk((pt) => { // 4: Steam Locomotive with 3 spinning wheels & steam plume
-for (let i = 0; i < 140; i++) { // Cylindrical boiler + brass bands
-const t = (i % 28) / 27, a = ((i / 28) | 0) * 1.256, x = lerp(-6, 10, t);
-const br = (i % 7) === 0;
+mk((pt) => { // 4: Steam Locomotive with 3 spinning spoked wheels & billowing steam
+for (let i = 0; i < 140; i++) {
+const t = (i % 28) / 27, a = ((i / 28) | 0) * 1.256, x = lerp(-6, 10, t), br = (i % 7) === 0;
 pt(x, 0.6 + 2.6 * Math.cos(a), 2.4 * Math.sin(a), br ? 1 : 0.22, br ? 0.8 : 0.45, br ? 0.3 : 1, 0);
 }
 seg(pt, -13, -1.8, -6.2, -1.8, 0, 18, 0.95, 0.25, 0.2, 0, 0.5);
 seg(pt, -13, 5.2, -6.2, 5.2, 0, 18, 0.95, 0.25, 0.2, 0, 0.4);
 seg(pt, -13, -1.8, -13, 5.2, 0, 18, 0.95, 0.25, 0.2, 0, 0.4);
 seg(pt, -6.2, -1.8, -6.2, 5.2, 0, 18, 0.95, 0.25, 0.2, 0, 0.4);
-seg(pt, -11, 2.2, -8, 2.2, 1.4, 16, 1, 0.88, 0.42, 0, 0.9); // Warm cab window
-seg(pt, 10, -2.6, 14.5, -4.6, 0, 18, 1, 0.78, 0.3, 0, 0.5); // Cowcatcher
-seg(pt, 8.2, 3.2, 8.2, 6.8, 0, 22, 0.9, 0.92, 0.96, 0, 0.6); // Smokestack
+seg(pt, -11, 2.2, -8, 2.2, 1.4, 16, 1, 0.88, 0.42, 0, 0.9);
+seg(pt, 10, -2.6, 14.5, -4.6, 0, 18, 1, 0.78, 0.3, 0, 0.5);
+seg(pt, 8.2, 3.2, 8.2, 6.8, 0, 22, 0.9, 0.92, 0.96, 0, 0.6);
 const wx = [-8.5, -2.2, 4.2];
-for (let w = 0; w < 3; w++) { // 3 driving wheels + spokes (roles 10,11,12)
+for (let w = 0; w < 3; w++) {
 arc(pt, wx[w], -3.8, 2.5, 2.5, 0, 6.283, 1.4, 24, 1, 0.3, 0.22, 10 + w);
 for (let s = 0; s < 6; s++) {
 const a = s * 1.047;
 seg(pt, wx[w], -3.8, wx[w] + 2.2 * Math.cos(a), -3.8 + 2.2 * Math.sin(a), 1.4, 4, 1, 0.85, 0.4, 10 + w, 0);
 }
 }
-for (let i = 0; i < 110; i++) { // Billowing steam plume
+for (let i = 0; i < 110; i++) {
 const t = i / 110, a = i * 2.39996, rad = 0.8 + t * 2.8;
 pt(8.2 - t * 22 + rad * Math.cos(a), 7.2 + Math.sin(t * 2.2) * 3.4 + rad * 0.5 * Math.sin(a), rad * Math.sin(a), 0.92, 0.95, 1, 2);
 }
 }),
-mk((pt) => { // 5: Soaring Indiana Cardinal with flapping wings
-for (let i = 0; i < 120; i++) { // Body, crest & tail
-const t = i / 120, a = i * 2.39996;
-if (i < 75) pt(lerp(-4, 7.5, t / 0.62), Math.sin(t * 5) * 1.4 + 1.8 * Math.cos(a), 1.6 * Math.sin(a), 1, 0.14, 0.14, 0);
-else pt(lerp(-4, -14.5, (i - 75) / 45), -1.8 - ((i - 75) / 45) * 3.2 + (i % 3 - 1) * 0.7, 0, 0.95, 0.1, 0.14, 0);
+mk((pt) => { // 5: Side-profile soaring Indiana Cardinal (crested head, orange beak, raised V-wings)
+for (let i = 0; i < 110; i++) { // Plump curved crimson torso & breast
+const u = (i % 22) / 21, v = ((i / 22) | 0) / 4, x = lerp(-4.8, 6.8, u), env = Math.sin(u * 3.1416);
+const y = lerp(-4.2 * env - 0.6 * (1 - u), 1.4 * env + 0.4 * u, v), z = (v - 0.5) * 1.6 * env;
+pt(x, y, z, 1, 0.11 + (1 - v) * 0.08, 0.13, 0);
 }
-seg(pt, 7.2, 2.2, 9.2, 5.4, 0, 20, 1, 0.15, 0.16, 0, 0.5); // Red crest
-seg(pt, 8.8, 1.4, 11.4, 0.9, 0, 18, 1, 0.62, 0.12, 0, 0.45); // Orange beak
-seg(pt, 7.6, 1.2, 8.8, 1.8, 0.9, 14, 0.18, 0.12, 0.15, 0, 0.35); // Black mask
-for (let side = -1; side <= 1; side += 2) { // Swept 3D flapping wings (role 1)
-for (let i = 0; i < 180; i++) {
-const u = (i % 30) / 29, v = ((i / 30) | 0) / 5;
-const wx = side * (1.8 + u * 13.5), wy = 1.6 + Math.sin(u * 2.4) * 5.2 - v * 3.4, wz = (v - 0.5) * 4.2 - u * 2.5;
-pt(wx, wy, wz, 1, 0.14 + v * 0.18, 0.14 + u * 0.12, 1);
+arc(pt, 7.2, 2.0, 2.0, 1.9, 0.35, 5.45, 0.2, 32, 1, 0.12, 0.14, 0); // Rounded head leaving mask gap
+seg(pt, 7.6, 3.6, 5.3, 6.1, 0.1, 12, 1, 0.14, 0.16, 0, 0.25); // Pointed top crest front
+seg(pt, 5.3, 6.1, 6.1, 3.0, 0.1, 11, 1, 0.12, 0.14, 0, 0.2); // Crest back slope
+pt(8.0, 2.55, 0.7, 1, 0.96, 0.72, 0); pt(8.15, 2.55, 0.7, 1, 0.96, 0.72, 0); // Bright eye glint
+seg(pt, 8.7, 2.8, 12.2, 1.85, 0.2, 12, 1, 0.64, 0.1, 0, 0.18); // Upper conical orange beak
+seg(pt, 8.7, 1.1, 12.2, 1.85, 0.2, 11, 1, 0.54, 0.08, 0, 0.16); // Lower orange beak
+seg(pt, 8.9, 1.95, 11.4, 1.85, 0.35, 7, 1, 0.72, 0.16, 0, 0);
+for (let r = 0; r < 4; r++) { // Long fanned crimson tail trailing down-left
+const spread = (r - 1.5) * 0.65;
+seg(pt, -4.2, -1.6 + spread * 0.35, -14.8, -5.8 + spread, 0, 18, 0.96, 0.1, 0.14, 0, 0);
+}
+for (let r = 0; r < 6; r++) { // Near soaring wing swept up & back (role 1)
+const v = r / 5;
+for (let c = 0; c < 25; c++) {
+const u = c / 24, x = lerp(2.2, -10.4 + v * 2.8, u), arch = Math.sin(u * 2.5) * (2.4 - v * 1.1);
+const y = lerp(0.9 - v * 0.7, 9.6 - v * 4.4, u) + arch, tip = u > 0.78 ? 0.22 : 0;
+pt(x, y, 0.9 + u * 0.8 - v * 0.4, 1, 0.14 + tip, 0.15 + tip * 0.6, 1);
+}
+}
+for (let r = 0; r < 5; r++) { // Far raised wing behind back forming iconic V (role 2)
+const v = r / 4;
+for (let c = 0; c < 23; c++) {
+const u = c / 22, x = lerp(3.4, -0.8 - v * 3.8, u) + Math.sin(u * 2.6) * 1.2;
+const y = lerp(1.8 - v * 0.5, 10.6 - v * 3.5, u), tip = u > 0.8 ? 0.18 : 0;
+pt(x, y, -1.0 - u * 0.7, 0.94, 0.12 + tip, 0.16 + tip * 0.5, 2);
 }
 }
 }),
-mk((pt) => { // 6: 3D Indiana Peony blooming into 250th Starburst finale
-for (let i = 0; i < 90; i++) { // Golden stamen core
-const a = i * 2.39996, r = Math.sqrt(i / 90) * 3.2;
-pt(r * Math.cos(a), r * Math.sin(a) * 0.6 - 0.5, r * Math.sin(a), 1, 0.88, 0.25, 0);
+mk((pt) => { // 6: Facing 3D Indiana Peony with emerald stem & leaves -> 250th Starburst
+for (let i = 0; i < 30; i++) { // Gently S-curved green stem (role 3)
+const t = i / 29; pt(Math.sin(t * 2.5) * 0.65, lerp(-3.6, -11.4, t), -0.4, 0.18, 0.86, 0.34, 3);
 }
-for (let i = 0; i < 450; i++) { // Fibonacci 3D layered rose-pink/ivory petals
-const t = i / 450, a = i * 2.39996, layer = (i % 3), r = 3.2 + Math.pow(t, 0.72) * 8.6;
-const cup = Math.sin(t * 2.4) * 4.5 + layer * 1.1;
-pt(r * Math.cos(a), cup - 2.2, r * Math.sin(a), 1, 0.38 + t * 0.46, 0.62 + t * 0.3, layer === 2 ? 2 : 1);
+for (let side = -1; side <= 1; side += 2) { // Two crisp curved emerald leaves (role 3)
+const y0 = side < 0 ? -6.3 : -7.6;
+for (let i = 0; i < 16; i++) {
+const t = i / 15, lx = side * t * 7.8, env = Math.sin(t * 3.1416) * 1.45;
+pt(lx, y0 + t * 1.7 + env, -0.3, 0.22, 0.92, 0.38, 3);
+pt(lx, y0 + t * 1.7 - env * 0.75, -0.3, 0.18, 0.84, 0.32, 3);
+if ((i & 1) === 0) pt(lx, y0 + t * 1.7 + env * 0.15, 0.1, 0.42, 0.96, 0.5, 3);
+}
+}
+for (let p = 0; p < 6; p++) { // 6 scalloped outer rose-pink petals facing viewer (role 2)
+const a0 = p * 1.0472;
+for (let i = 0; i < 22; i++) {
+const t = i / 21, ph = (t - 0.5) * 0.95, rad = 4.2 + 5.2 * Math.pow(Math.sin(t * 3.1416), 0.62) + 0.45 * Math.sin(t * 9.42);
+const a = a0 + ph;
+pt(rad * Math.cos(a), 2.3 + rad * Math.sin(a), -1.4 + (rad - 4.2) * 0.32, 1, 0.34 + 0.26 * Math.sin(t * 3.14), 0.58 + 0.18 * Math.sin(t * 3.14), 2);
+}
+for (let i = 0; i < 8; i++) {
+const t = (i + 1) / 9, a = a0 + (i & 1 ? 0.18 : -0.18), rad = 3.8 + t * 4.6;
+pt(rad * Math.cos(a), 2.3 + rad * Math.sin(a), -0.9 + t * 1.4, 1, 0.48, 0.68, 2);
+}
+}
+for (let p = 0; p < 6; p++) { // 6 offset mid blush-pink petals (role 1)
+const a0 = p * 1.0472 + 0.5236;
+for (let i = 0; i < 22; i++) {
+const t = i / 21, ph = (t - 0.5) * 0.92, rad = 2.6 + 4.2 * Math.pow(Math.sin(t * 3.1416), 0.65);
+const a = a0 + ph;
+pt(rad * Math.cos(a), 2.3 + rad * Math.sin(a), 0.6 + (rad - 2.6) * 0.35, 1, 0.66, 0.82, 1);
+}
+}
+for (let p = 0; p < 5; p++) { // 5 tight inner pearl-pink cup petals (role 1)
+const a0 = p * 1.2566 + 0.25;
+for (let i = 0; i < 12; i++) {
+const t = i / 11, a = a0 + (t - 0.5) * 0.9, rad = 1.8 + 2.3 * Math.sin(t * 3.1416);
+pt(rad * Math.cos(a), 2.3 + rad * Math.sin(a), 1.9 + Math.sin(t * 3.1416) * 0.8, 1, 0.86, 0.93, 1);
+}
+}
+for (let i = 0; i < 58; i++) { // Glowing golden stamen dome (role 0)
+const a = i * 2.39996, r = Math.sqrt(i / 58) * 2.15;
+pt(r * Math.cos(a), 2.3 + r * Math.sin(a), 2.4 + (1 - r / 2.2) * 0.9, 1, 0.88, 0.24, 0);
 }
 })
 ];
-const pad = new Float32Array(N * 3);   // (integration) the pad on the dry east bank between the river and the road, x 124.4-129, z 60.2-73.5
+const pad = new Float32Array(N * 3); // Dry east-bank 14 x 39 staging grid (x 124.4..129, z 60.2..73.5)
 for (let i = 0; i < N; i++) {
 const px = 124.4 + (i % 14) * 0.35, pz = 60.2 + ((i / 14) | 0) * 0.35;
 pad[i * 3] = px; pad[i * 3 + 1] = gy(px, pz) + 0.3; pad[i * 3 + 2] = pz;
 }
-const crowd = [ // [x, z, heading, colIdx, phoneGlow] on bluff, bridge & east bank
-[85,79,-0.2,1,1],[87,81,-0.3,2,0],[88,83,-0.4,0,1],[86,85,-0.5,3,0],[89,80,-0.25,4,0],[90,84,-0.4,1,0],[84,82,-0.3,2,0],
-[96,88.2,-1.1,0,1],[99,88.2,-1.3,3,0],[102,88.2,-1.45,1,0],[105,88.2,-1.55,2,1],[108,88.2,-1.65,4,0],[111,88.2,-1.8,0,0],
-[125,62,0,2,0],[126,64.5,0,1,1],[125.5,67,0,3,0],[124.8,69.5,0,0,0],[126.2,71.5,0,4,0],[125,74,0,2,0],[124.6,65.6,0,1,0]   // (integration) the east bank is x 124-129 here; x 115-121 is river and houses
+const crowd = [ // [x, z, colIdx, phoneGlow] on campus bluff, road bridge & dry east bank
+[85,79,1,1],[87,81,2,0],[88,83,0,1],[86,85,3,0],[89,80,4,0],[90,84,1,0],[84,82,2,0],
+[96,88.2,0,1],[99,88.2,3,0],[102,88.2,1,0],[105,88.2,2,1],[108,88.2,4,0],[111,88.2,0,0],
+[123.6,64.5,2,0],[124.2,68.0,1,1],[123.8,71.5,3,0],[125.0,75.0,0,0],[127.0,75.8,4,0],[129.4,67.5,2,0],[129.2,72.2,1,0]
 ];
-for (const c of crowd) c[2] = Math.atan2(CZ - c[1], CX - c[0]);   // (integration) everyone faces the show
 const cols = [[0.85,0.25,0.25],[0.25,0.45,0.85],[0.9,0.82,0.55],[0.3,0.72,0.52],[0.88,0.55,0.28]];
-S = droneShow._s = { F, pad, crowd, cols, lastF: -1, nextHum: 0 };
+S = droneShow._s = { F, pad, crowd, cols, lastF: -1, nextHum: 0, pA: new Float32Array(6), pB: new Float32Array(6) };
 }
 const fp = LF.fp, fx = fp ? (fp.x !== undefined ? fp.x : fp[0]) : 1e9, fz = fp ? (fp.z !== undefined ? fp.z : fp[2]) : 1e9;
-for (let i = 0; i < S.crowd.length; i++) { // Spectators on bluff, road bridge & east bank
+for (let i = 0; i < S.crowd.length; i++) { // Spectators facing the show centre (CX, CZ)
 const c = S.crowd[i], dx = c[0] - target.x, dz = c[1] - target.z, dx2 = c[0] - fx, dz2 = c[1] - fz;
 if (dx * dx + dz * dz > 3600 && dx2 * dx2 + dz2 * dz2 > 2500) continue;
 const by = (c[1] > 87.5 && c[0] >= 93 && c[0] <= 112) ? lerp(24.1, 10.1, (c[0] - 93) / 19) : gy(c[0], c[1]);
-person(c[0], c[1], S.cols[c[3]], 1, by, c[2]);
-if (c[4]) G.pt(c[0] + Math.cos(c[2]) * 0.35, by + 0.85, c[1] + Math.sin(c[2]) * 0.35, 0.32, 0.95, 0.92, 1, 0.75);
+const hd = Math.atan2(CZ - c[1], CX - c[0]);
+person(c[0], c[1], S.cols[c[2]], 1, by, hd);
+if (c[3]) G.pt(c[0] + Math.cos(hd) * 0.35, by + 0.85, c[1] + Math.sin(hd) * 0.35, 0.32, 0.95, 0.92, 1, 0.75);
 }
 if (E.p < 0.783 || E.p > 0.838) return;
-const u = (E.p - 0.783) / 0.055;   // (integration) 21:40-22:55, then the fireworks
+const u = (E.p - 0.783) / 0.055;
 let fA = 0, fB = 0, tr = 0, mode = 1, holdT = 0; // mode: 0 takeoff, 1 show, 2 landing
-if (u < 0.06) { mode = 0; tr = u / 0.06; }
-else if (u > 0.93) { mode = 2; tr = (u - 0.93) / 0.07; fA = fB = 6; }
+if (u < 0.09) { mode = 0; tr = u / 0.09; }
+else if (u > 0.92) { mode = 2; tr = (u - 0.92) / 0.08; fA = fB = 6; }
 else {
-const sf = (u - 0.06) / 0.87 * 7, fi = cl(sf | 0, 0, 6), lf = sf - fi;
+const sf = (u - 0.09) / 0.83 * 7, fi = cl(sf | 0, 0, 6), lf = sf - fi;
 fA = Math.max(0, fi - 1); fB = fi;
 if (fi > 0 && lf < 0.32) tr = lf / 0.32; else { fA = fi; tr = 1; holdT = cl((lf - 0.32) / 0.68, 0, 1); }
 if (fi !== S.lastF && lf >= 0.32) { S.lastF = fi; sfx('droneChime', 0.22); }
@@ -693,6 +837,7 @@ S.nextHum = time + 0.85;
 sfx('droneHum', cl(0.18 * (1 - Math.sqrt(cd2) / 95) * (tr > 0.02 && tr < 0.98 ? 1.35 : 1), 0.02, 0.25));
 }
 const A = S.F[fA], B = S.F[fB], spin = time * 0.38, cSp = Math.cos(spin), sSp = Math.sin(spin);
+const sway = Math.sin(time * 0.7) * 0.32, cSw = Math.cos(sway), sSw = Math.sin(sway);
 const anim = (arr, fIdx, k, out) => { // Live secondary animation per formation
 let x = arr[k], y = arr[k+1], z = arr[k+2], r = arr[k+3], g = arr[k+4], b = arr[k+5], rl = arr[k+6];
 if (fIdx === 0) { const wv = Math.sin(0.3 * x - time * 2.8); z += 2.1 * wv; const sh = 0.88 + 0.14 * wv; r *= sh; g *= sh; b *= sh; }
@@ -708,43 +853,48 @@ if (rl >= 10) {
 const wx = rl === 10 ? -8.5 : rl === 11 ? -2.2 : 4.2, dx = x - wx, dy = y + 3.8, ca = Math.cos(-time * 2.4), sa = Math.sin(-time * 2.4);
 x = wx + dx * ca - dy * sa; y = -3.8 + dx * sa + dy * ca;
 } else if (rl === 2) { const d = fr(time * 0.25 + (8.2 - x) / 22); x = 8.2 - d * 22; y += Math.sin(d * 3.14) * 1.6; }
-} else if (fIdx === 5 && rl === 1) y += Math.sin(time * 2.5 - Math.abs(x) * 0.16) * Math.abs(x) * 0.24;
-else if (fIdx === 6) {
-const burst = fB === 6 ? sst(0.62, 1.0, holdT) : 0, sc = 1 + 0.08 * Math.sin(time * 1.8) + burst * (rl === 2 ? 0.65 : 0.25);
-const nx = (x * cSp + z * sSp) * sc; z = (-x * sSp + z * cSp) * sc; x = nx; y *= sc;
+} else if (fIdx === 5) { // Smooth side-profile soaring wingbeat
+if (rl === 1) { const d = Math.hypot(x - 2.0, y - 0.8); y += Math.sin(time * 2.8 - d * 0.14) * d * 0.17; }
+else if (rl === 2) { const d = Math.hypot(x - 3.6, y - 1.8); y += Math.sin(time * 2.8 - d * 0.14 + 0.35) * d * 0.15; }
+else y -= Math.sin(time * 2.8) * 0.45;
+} else if (fIdx === 6) { // Gentle facing sway + petal bloom into 250th starburst finale
+const burst = fB === 6 ? sst(0.62, 1.0, holdT) : 0;
+if (rl === 3) { y -= burst * 2.2; const dim = 1 - burst * 0.65; r *= dim; g *= dim; b *= dim; }
+else {
+const sc = 1 + 0.05 * Math.sin(time * 1.8) + burst * (rl === 2 ? 0.85 : 0.42);
+x *= sc; y = 2.3 + (y - 2.3) * sc; z *= sc;
 if (burst > 0.05 && rl === 2) {
 const m = (k / 7 | 0) % 3; r = lerp(r, m === 1 ? 0.28 : 1, burst); g = lerp(g, m === 0 ? 0.2 : m === 1 ? 0.55 : 0.96, burst); b = lerp(b, m === 0 ? 0.24 : 1, burst);
 }
 }
+const nx = x * cSw + z * sSw; z = -x * sSw + z * cSw; x = nx;
+}
 out[0] = CX + x * CA + z * SA; out[1] = CY + y; out[2] = CZ - x * SA + z * CA; out[3] = r; out[4] = g; out[5] = b;
 };
-const pA = [0,0,0,0,0,0], pB = [0,0,0,0,0,0]; // Reused scratch outside loop (6 numbers)
+const pA = S.pA, pB = S.pB;
 for (let i = 0; i < N; i++) {
 const k = i * 7, st = (i % 60) / 60 * 0.28;
 let wx, wy, wz, r, g, b, sz = 0.94, al = 0.95;
-if (mode === 0 || mode === 2) { // Staggered spiral lift-off / landing
-const e = sst(0, 1, cl((tr - st) / (1 - 0.28), 0, 1)), k0 = mode === 0 ? e : 1 - e;
+if (mode === 0 || mode === 2) {
+const e = sst(0, 1, cl((tr - st) / 0.72, 0, 1)), k0 = mode === 0 ? e : 1 - e;
 anim(mode === 0 ? A : B, mode === 0 ? 0 : 6, k, pB);
-const ang = (1 - k0) * 2.4, rad = Math.sin(k0 * 3.1416) * 5.5;
+const ang = (1 - k0) * 2.8, rad = Math.sin(k0 * 3.1416) * 5.2;
 wx = lerp(S.pad[i * 3], pB[0], k0) + Math.cos(ang + i * 0.02) * rad;
-wy = lerp(S.pad[i * 3 + 1], pB[1], k0) + Math.sin(k0 * 3.1416) * 3.5;
+wy = lerp(S.pad[i * 3 + 1], pB[1], k0) + Math.sin(k0 * 3.1416) * 4.2;
 wz = lerp(S.pad[i * 3 + 2], pB[2], k0) + Math.sin(ang + i * 0.02) * rad;
 r = lerp(1, pB[3], k0); g = lerp(0.75, pB[4], k0); b = lerp(0.28, pB[5], k0);
-sz = lerp(0.42, 0.94, k0); al = lerp(0.55, 0.95, k0);
+sz = lerp(0.42, 0.94, k0); al = lerp(0.6, 0.95, k0);
 } else if (tr >= 0.999) {
 anim(B, fB, k, pB); wx = pB[0]; wy = pB[1]; wz = pB[2]; r = pB[3]; g = pB[4]; b = pB[5];
 } else {
-const e = sst(0, 1, cl((tr - st) / (1 - 0.28), 0, 1)), arcB = Math.sin(e * 3.1416);
+const e = sst(0, 1, cl((tr - st) / 0.72, 0, 1)), arcB = Math.sin(e * 3.1416), side = (i & 1) ? 2.6 : -2.6;
 anim(A, fA, k, pA); anim(B, fB, k, pB);
-const side = (i & 1) ? 2.6 : -2.6;
 wx = lerp(pA[0], pB[0], e) + SA * side * arcB; wy = lerp(pA[1], pB[1], e) + arcB * 2.2; wz = lerp(pA[2], pB[2], e) + CA * side * arcB;
 r = cl(lerp(pA[3], pB[3], e) + 0.14 * arcB, 0, 1); g = cl(lerp(pA[4], pB[4], e) + 0.14 * arcB, 0, 1); b = cl(lerp(pA[5], pB[5], e) + 0.12 * arcB, 0, 1);
 }
 const tw = 0.87 + 0.13 * Math.sin(time * 7.2 + i * 2.37);
-G.pt(wx, wy, wz, sz * (A[k+6] === 1 && tr >= 0.999 ? 1.12 : 1), r * tw, g * tw, b * tw, al);
-if ((i % 11) === 0 && wy > 14) { // Subtle Wabash Bay reflection shimmer
-G.pt(wx + Math.sin(time * 2.1 + i) * 0.45, 2.85, wz + Math.cos(time * 1.7 + i) * 0.45, 1.35, r, g, b, 0.17 * al);
-}
+G.pt(wx, wy, wz, sz * (B[k+6] === 1 && tr >= 0.999 ? 1.1 : 1), r * tw, g * tw, b * tw, al);
+if ((i % 11) === 0 && wy > 14) G.pt(wx + Math.sin(time * 2.1 + i) * 0.45, 2.85, wz + Math.cos(time * 1.7 + i) * 0.45, 1.35, r, g, b, 0.17 * al);
 }
 }
 LF.holidays = function () { return holidays; };   // for tests
@@ -756,199 +906,277 @@ const tg = sst(8.05, 8.18, T) * (1 - sst(8.78, 8.88, T)); // Nov Thanksgiving ha
 const xm = sst(8.80, 8.92, T) * (1 - sst(10.16, 10.26, T)); // Post-Thanksgiving to ~Jan 6
 const nye = (E.m === 9 && E.clock >= 23.75 && E.clock <= 24.35) ? 1 : 0;
 if (hw + tg + xm + nye < 0.01) return;
-const lit = cl(sst(0.15, 0.55, E.night) + 0.28 * (E.S + E.oc) * (1 - E.dayl), 0, 1);
+const lit = cl(sst(0.02, 0.32, E.night) + 0.35 * (1 - E.dayl), 0, 1); // Active from early dusk through night
 let C = holidays._c;
-if (!C) { // One-time cache of street-facing houses, campus/plaza trees, and constant palettes
+if (!C) { // One-time cache of LF.houses street orientations, campus trees, luminarias, and palettes
 const houses = [], dirs = [[1,0],[-1,0],[0,1],[0,-1]];
-for (let i = 0; i < (LF.houses ? LF.houses.length : 0); i++) {   // (integration) LF.houses = [centre x, ground y, centre z, half width, half depth]; a chimney stands at a corner, not the centre
-const ch = LF.houses[i], cx = ch[0], cz = ch[2], h = hash2(cx | 0, cz | 0);
-let fx = dirs[(h * 4) | 0][0], fz = dirs[(h * 4) | 0][1];
-for (let d = 0; d < 4; d++) { // Prefer facing adjacent ROAD(5) or PAVE(12)
-const gx = cl((cx + dirs[d][0] * 2.6) | 0, 0, 175), gz = cl((cz + dirs[d][1] * 2.6) | 0, 0, 175);
+const src = LF.houses || LF.chim || [];
+for (let i = 0; i < src.length; i++) {
+const s = src[i], cx = s[0], cy = LF.houses ? s[1] : gy(s[0], s[2]), cz = s[2], hwd = LF.houses ? s[3] : 1.5, hd = LF.houses ? s[4] : 1.5;
+const h = hash2(cx | 0, cz | 0);
+let fx = dirs[(h * 4) | 0][0], fz = dirs[(h * 4) | 0][1], found = 0;
+for (let dist = 1.6; dist <= 3.2 && !found; dist += 1.6) {
+for (let d = 0; d < 4; d++) {
+const ext = dirs[d][0] ? hwd : hd;
+const gx = cl((cx + dirs[d][0] * (ext + dist)) | 0, 0, 175), gz = cl((cz + dirs[d][1] * (ext + dist)) | 0, 0, 175);
 const k = kind[I(gx, gz)];
-if (k === 5 || k === 12) { fx = dirs[d][0]; fz = dirs[d][1]; break; }
+if (k === 5 || k === 12) { fx = dirs[d][0]; fz = dirs[d][1]; found = 1; break; }
 }
-houses.push({ x: cx, y: ch[1], z: cz, fx, fz, e: fx ? ch[3] : ch[4], ry: -Math.atan2(fz, fx), h, h2: hash2((cx + 19) | 0, (cz + 37) | 0) });
 }
-const trees = [];
-for (let i = 0; i < (LF.trees ? LF.trees.length : 0) && trees.length < 12; i++) {
+houses.push({ x: cx, y: cy, z: cz, hw: hwd, hd, fx, fz, fr: fx ? hwd : hd, sp: fx ? hd : hwd, ry: -Math.atan2(fz, fx), h, h2: hash2((cx + 19) | 0, (cz + 37) | 0) });
+}
+const trees = [], lum = [];
+for (let i = 0; i < (LF.trees ? LF.trees.length : 0) && trees.length < 10; i++) {
 const tr = LF.trees[i];
 if ((tr.x > 66 && tr.x < 90 && tr.z > 70 && tr.z < 92) || (tr.x > 120 && tr.x < 136 && tr.z > 76 && tr.z < 90)) trees.push(tr);
 }
+for (let i = 0; i < 6; i++) { // 32 December luminarias: campus walk, Ginkgo Lawn & Depot plaza
+lum.push([67.1, 72 + i * 4], [69.9, 72 + i * 4], [74.5 + i * 1.8, 85.5], [74.2, 76.5 + i * 1.5]);
+}
+for (let i = 0; i < 4; i++) lum.push([123.6 + i * 1.5, 82.2], [123.6 + i * 1.5, 85.8]);
+for (let i = 0; i < lum.length; i++) lum[i].push(gy(lum[i][0], lum[i][1]));
 C = holidays._c = {
-houses, trees, nextBell: 0,
-org: [0.95,0.42,0.06], grn: [0.1,0.42,0.16], red: [0.88,0.14,0.16], wht: [0.96,0.96,0.98],
-blk: [0.1,0.1,0.12], hay: [0.85,0.72,0.3], gld: [0.98,0.82,0.22], brn: [0.42,0.25,0.12],
-aut: [0.82,0.34,0.1], blu: [0.2,0.45,0.92],
-xmPal: [[1,0.2,0.18],[0.18,0.95,0.32],[1,0.84,0.26],[0.26,0.58,1]]
+houses, trees, lum, nextBell: 0,
+org: [0.98,0.44,0.06], grn: [0.14,0.52,0.22], red: [0.9,0.14,0.16], wht: [0.96,0.96,0.99],
+blk: [0.1,0.1,0.12], hay: [0.88,0.74,0.3], gld: [1,0.84,0.24], brn: [0.44,0.26,0.12],
+aut: [0.88,0.38,0.08], blu: [0.22,0.48,0.94], bag: [0.94,0.86,0.68], warm: [1,0.92,0.72],
+xmPal: [[1,0.22,0.18],[0.2,0.96,0.34],[1,0.86,0.28],[0.28,0.62,1]]
 };
 }
 const fp = LF.fp, fpx = fp ? (fp.x !== undefined ? fp.x : fp[0]) : 1e9, fpz = fp ? (fp.z !== undefined ? fp.z : fp[2]) : 1e9;
 let boxN = 0, glowN = 0;
-const near = (x, z, r2) => ((x - target.x) ** 2 + (z - target.z) ** 2 < r2) || ((x - fpx) ** 2 + (z - fpz) ** 2 < r2);
+const d2Min = (x, z) => Math.min((x - target.x) ** 2 + (z - target.z) ** 2, (x - fpx) ** 2 + (z - fpz) ** 2);
 const B = (x, y, z, sx, sy, sz, col, ry, rx, rz) => { if (boxN < 480) { boxN++; M.box(x, y, z, sx, sy, sz, col, ry || 0, rx || 0, rz || 0); } };
 const P = (x, y, z, sz, r, g, b, a) => { if (glowN < 880 && a > 0.02) { glowN++; G.pt(x, y, z, sz, r, g, b, a); } };
-if (xm > 0.05 && near(126, 84, 5200)) { // Hero 1: Grand Town Christmas Tree at East Plaza (126, 84)
+if (xm > 0.05 && d2Min(126, 84) < 5600) { // Hero 1: Internally lit Grand Town Tree at East Plaza (126, 84)
 const tx = 126, tz = 84, ty = gy(tx, tz), s = xm;
-B(tx, ty + 0.6, tz, 0.65, 1.2 * s, 0.65, C.brn);
-for (let t = 0; t < 6; t++) { // 6 tapered voxel spruce tiers
-const w = (3.4 - t * 0.48) * s;
-B(tx, ty + 1.5 + t * 0.95 * s, tz, w, 0.92 * s, w, C.grn, t * 0.4);
+B(tx, ty + 0.6, tz, 0.7, 1.2 * s, 0.7, C.brn);
+for (let t = 0; t < 6; t++) {
+const w = (3.5 - t * 0.48) * s, y = ty + 1.55 + t * 0.95 * s;
+B(tx, y, tz, w, 0.92 * s, w, C.grn, t * 0.4);
+if (E.S > 0.08) B(tx, y + 0.44 * s, tz, w * 0.88, 0.14 * s, w * 0.88, C.wht, t * 0.4);
+if (lit > 0.05) P(tx, y + 0.1, tz, 2.7 - t * 0.25, 0.55, 0.95, 0.45, 0.28 * xm * lit); // Warm inner foliage bounce
 }
-B(tx, ty + 7.45 * s, tz, 0.55 * s, 0.55 * s, 0.55 * s, C.gld, time * 0.6, 0.6);
-if (lit > 0.05) P(tx, ty + 7.5 * s, tz, 1.55, 1, 0.92, 0.45, 0.95 * xm * lit);
-for (let g = 0; g < 6; g++) { // Gift boxes around trunk
-const a = g * 1.047;
-B(tx + Math.cos(a) * 1.4, ty + 0.28, tz + Math.sin(a) * 1.4, 0.55 * s, 0.52 * s, 0.55 * s, g & 1 ? C.red : C.blu, a);
+B(tx, ty + 7.55 * s, tz, 0.9 * s, 0.22 * s, 0.22 * s, C.gld, time * 0.6); // 3-bar golden star
+B(tx, ty + 7.55 * s, tz, 0.22 * s, 0.9 * s, 0.22 * s, C.gld, time * 0.6);
+B(tx, ty + 7.55 * s, tz, 0.22 * s, 0.22 * s, 0.9 * s, C.gld, time * 0.6);
+if (lit > 0.05) {
+P(tx, ty + 7.55 * s, tz, 2.3, 1, 0.96, 0.6, 0.95 * xm * lit);
+P(tx, ty + 7.55 * s, tz, 4.1, 1, 0.86, 0.35, 0.42 * xm * lit);
+for (let i = 0; i < 68; i++) { // 68 dense spiralling colored & warm-white LEDs
+const f = i / 68, a = f * 30 + time * 0.28, rad = (1.82 - f * 1.44) * s, c = (i % 5 === 0) ? C.warm : C.xmPal[i & 3];
+const tw = 0.76 + 0.24 * Math.sin(time * 5.2 + i * 1.7);
+P(tx + Math.cos(a) * rad, ty + (1.35 + f * 5.75) * s, tz + Math.sin(a) * rad, 0.7, c[0] * tw, c[1] * tw, c[2] * tw, 0.94 * xm * lit);
 }
-if (lit > 0.05) { // 45 spiralling twinkling tree LEDs
-for (let i = 0; i < 45; i++) {
-const f = i / 45, a = f * 26 + time * 0.25, rad = (1.75 - f * 1.42) * s, c = C.xmPal[i & 3];
-const tw = 0.72 + 0.28 * Math.sin(time * 5 + i * 1.7);
-P(tx + Math.cos(a) * rad, ty + (1.3 + f * 5.7) * s, tz + Math.sin(a) * rad, 0.58, c[0] * tw, c[1] * tw, c[2] * tw, 0.9 * xm * lit);
+P(tx, ty + 0.9, tz, 3.0, 1, 0.84, 0.45, 0.26 * xm * lit);
 }
+for (let g = 0; g < 6; g++) { const a = g * 1.047; B(tx + Math.cos(a) * 1.45, ty + 0.3, tz + Math.sin(a) * 1.45, 0.58 * s, 0.56 * s, 0.58 * s, g & 1 ? C.red : C.blu, a); }
 }
-}
-if (near(79, 86, 5600)) { // Hero 2: Bell Tower seasonal lights + NYE Midnight Ball Drop
+if (d2Min(79, 86) < 6400) { // Hero 2: Bell Tower lights, Lit Wreaths & high-visibility NYE Ball Drop
 const by = gy(79, 86);
 if (hw > 0.05 && lit > 0.05) {
-for (let d = 0; d < 4; d++) P(79 + Math.cos(d * 1.57) * 1.2, by + 12.8, 86 + Math.sin(d * 1.57) * 1.2, 1.4, 1, 0.42, 0.08, 0.7 * hw * lit);
+for (let d = 0; d < 4; d++) P(79 + Math.cos(d * 1.57) * 1.3, by + 12.8, 86 + Math.sin(d * 1.57) * 1.3, 1.8, 1, 0.42, 0.08, 0.8 * hw * lit);
 }
 if (xm > 0.05) {
-for (let d = 0; d < 4; d++) { // Belfry evergreen wreath band + 4 vertical fairy light strands
+for (let d = 0; d < 4; d++) { // Belfry garland + 4 vertical corner light strands
 const ca = Math.cos(d * 1.57), sa = Math.sin(d * 1.57);
-B(79 + ca * 1.45, by + 11.4, 86 + sa * 1.45, d & 1 ? 2.7 : 0.35, 0.45 * xm, d & 1 ? 0.35 : 2.7, C.grn);
+B(79 + ca * 1.45, by + 11.4, 86 + sa * 1.45, d & 1 ? 2.7 : 0.35, 0.46 * xm, d & 1 ? 0.35 : 2.7, C.grn);
+if (lit > 0.05) for (let k = 0; k < 10; k++) P(79 + (ca - sa) * 1.26, by + 2.2 + k * 1.15, 86 + (sa + ca) * 1.26, 0.62, 1, 0.9, 0.65, 0.9 * xm * lit);
+}
+for (let f = 0; f < 2; f++) { // Iconic Lit Wreaths on South (z+) and East (x+) brick faces
+const wx = f ? 80.38 : 79, wy = by + 9.2, wz = f ? 86 : 87.38;
+B(wx, wy + 0.92, wz, f ? 0.24 : 1.7, 0.38 * xm, f ? 1.7 : 0.24, C.grn);
+B(wx, wy - 0.92, wz, f ? 0.24 : 1.7, 0.38 * xm, f ? 1.7 : 0.24, C.grn);
+B(wx + (f ? 0 : 0.85), wy, wz + (f ? 0.85 : 0), f ? 0.24 : 0.38, 1.8 * xm, f ? 0.38 : 0.24, C.grn);
+B(wx - (f ? 0 : 0.85), wy, wz - (f ? 0.85 : 0), f ? 0.24 : 0.38, 1.8 * xm, f ? 0.38 : 0.24, C.grn);
+B(wx + (f ? 0.14 : 0), wy - 0.92, wz + (f ? 0 : 0.14), f ? 0.2 : 0.56, 0.48 * xm, f ? 0.56 : 0.2, C.red);
 if (lit > 0.05) {
-for (let k = 0; k < 10; k++) P(79 + (ca - sa) * 1.25, by + 2.2 + k * 1.15, 86 + (sa + ca) * 1.25, 0.55, 1, 0.9, 0.65, 0.85 * xm * lit);
-}
-}
-if (lit > 0.05) P(79, by + 17.6, 86, 1.65, 1, 0.94, 0.55, 0.95 * xm * lit);
-}
-if (nye) { // New Year's Eve midnight countdown drop (23:45-24:00) & twin bursts (24:00-24:20)
-if (E.clock < 24.0) {
-const drop = cl((E.clock - 23.75) / 0.25, 0, 1), dy = lerp(by + 19.2, by + 13.4, drop);
-B(79, dy, 86, 0.75, 0.75, 0.75, C.gld, time * 2);
-P(79, dy, 86, 2.2, 1, 0.95, 0.6, 0.85 + 0.15 * Math.sin(time * 12));
-} else {
-if (time > C.nextBell) { C.nextBell = time + 1.4; sfx('bellChime', 0.35); }
-const bt = fr(time * 0.42), rad = bt * 9.5, al = (1 - bt) * 0.95;
-for (let b = 0; b < 2; b++) {
-const bx = b ? 136 : 79, bhy = b ? 30 : by + 21, bz = b ? 84 : 86;
-for (let i = 0; i < 34; i++) {
-const a = i * 2.39996, el = Math.acos(1 - 2 * (i + 0.5) / 34), g = i & 1;
-P(bx + rad * Math.sin(el) * Math.cos(a), bhy + rad * Math.cos(el) - bt * bt * 2.5, bz + rad * Math.sin(el) * Math.sin(a),
-0.9, 1, g ? 0.86 : 0.96, g ? 0.35 : 0.98, al);
+for (let k = 0; k < 8; k++) {
+const a = k * 0.7854, c = (k & 1) ? C.red : C.warm;
+P(wx + (f ? 0.18 : Math.cos(a) * 0.88), wy + Math.sin(a) * 0.88, wz + (f ? Math.cos(a) * 0.88 : 0.18), 0.68, c[0], c[1], c[2], 0.94 * xm * lit);
 }
 }
 }
+if (lit > 0.05) P(79, by + 17.7, 86, 1.9, 1, 0.94, 0.55, 0.95 * xm * lit);
 }
-}
-if (xm > 0.05 && lit > 0.05 && near(102, 89, 4400)) { // Hero 3a: Road Bridge railing festoon lights
+if (nye) { // Elevated countdown mast (by+17.5..28) + big faceted Time Ball + twin midnight bursts
+B(79, by + 22.8, 86, 0.24, 10.6, 0.24, C.wht);
+for (let m = 0; m < 7; m++) P(79, by + 18.4 + m * 1.55, 86, 0.7, 0.85, 0.92, 1, 0.65);
+const drop = cl((E.clock - 23.75) / 0.25, 0, 1), dy = lerp(by + 27.6, by + 18.6, drop), pl = 0.82 + 0.18 * Math.sin(time * 10);
+B(79, dy, 86, 1.35, 1.35, 1.35, C.gld, time * 1.6, 0.6);
+B(79, dy, 86, 1.35, 1.35, 1.35, C.wht, -time * 1.6, -0.6, 0.78);
+P(79, dy, 86, 2.9, 1, 0.97, 0.72, 0.98); P(79, dy, 86, 5.4, 1, 0.86, 0.38, 0.58 * pl);
 for (let i = 0; i < 18; i++) {
-const f = i / 17, x = lerp(94, 111, f), y = lerp(24.7, 10.7, (x - 93) / 19) - Math.sin((i % 3) * 1.04) * 0.25;
-const c = (i & 1) ? C.xmPal[i % 4] : [1, 0.92, 0.72];
-P(x, y, 87.8, 0.52, c[0], c[1], c[2], 0.85 * xm * lit); P(x, y, 90.2, 0.52, c[0], c[1], c[2], 0.85 * xm * lit);
+const a = i * 2.39996 + time * 1.4, el = Math.acos(1 - 2 * (i + 0.5) / 18), g = i & 1;
+P(79 + 1.65 * Math.sin(el) * Math.cos(a), dy + 1.65 * Math.cos(el), 86 + 1.65 * Math.sin(el) * Math.sin(a), 0.88, 1, g ? 0.88 : 0.98, g ? 0.35 : 1, 0.95);
+}
+if (E.clock >= 24.0) {
+if (time > C.nextBell) { C.nextBell = time + 1.35; sfx('bellChime', 0.38); }
+const bt = fr(time * 0.44), rad = bt * 14.0, al = (1 - bt * bt) * 0.98;
+for (let b = 0; b < 2; b++) {
+const bx = b ? 132 : 79, bhy = b ? 33 : by + 26.5, bz = b ? 84 : 86;
+P(bx, bhy, bz, 4.5 * (1 - bt), 1, 0.95, 0.65, al);
+for (let i = 0; i < 28; i++) {
+const a = i * 2.39996, el = Math.acos(1 - 2 * (i + 0.5) / 28), g = i & 1;
+P(bx + rad * Math.sin(el) * Math.cos(a), bhy + rad * Math.cos(el) - bt * bt * 3.2, bz + rad * Math.sin(el) * Math.sin(a),
+1.1, 1, g ? 0.86 : 0.98, g ? 0.34 : 1, al);
 }
 }
-if (LF.lamps) { // Hero 3b: Street lamp ribbons & twinkle glints (capped to nearest 24)
+}
+}
+}
+if (xm > 0.05 && lit > 0.05 && d2Min(102, 89) < 4600) { // Hero 3: Road Bridge railing festoon lights
+for (let i = 0; i < 18; i++) {
+const x = lerp(94, 111, i / 17), y = lerp(24.7, 10.7, (x - 93) / 19) - Math.sin((i % 3) * 1.04) * 0.25, c = (i & 1) ? C.xmPal[i & 3] : C.warm;
+P(x, y, 87.8, 0.58, c[0], c[1], c[2], 0.9 * xm * lit); P(x, y, 90.2, 0.58, c[0], c[1], c[2], 0.9 * xm * lit);
+}
+}
+if (xm > 0.05) { // Hero 4: Campus & Depot Plaza December paper-bag luminarias
+for (let i = 0; i < C.lum.length; i++) {
+const L = C.lum[i];
+if (d2Min(L[0], L[1]) > 2600) continue;
+B(L[0], L[2] + 0.17, L[1], 0.24, 0.34 * xm, 0.24, C.bag);
+if (lit > 0.05) {
+const fl = 0.84 + 0.16 * Math.sin(time * 7.5 + i * 2.1);
+P(L[0], L[2] + 0.28, L[1], 0.82, 1, 0.72 * fl, 0.24 * fl, 0.88 * xm * lit);
+}
+}
+}
+if (LF.lamps) { // Hero 5: Street lamp seasonal collars & lights (capped to nearest 20)
 let ln = 0;
-for (let i = 0; i < LF.lamps.length && ln < 24; i++) {
+for (let i = 0; i < LF.lamps.length && ln < 20; i++) {
 const L = LF.lamps[i], lx = L.x !== undefined ? L.x : L[0], ly = L.y !== undefined ? L.y : L[1], lz = L.z !== undefined ? L.z : L[2];
-if (!near(lx, lz, 2600)) continue; ln++;
-if (tg > 0.05) B(lx, ly - 0.5, lz, 0.38, 0.3, 0.38, C.aut);
+if (d2Min(lx, lz) > 2500) continue; ln++;
+if (tg > 0.05) { B(lx, ly - 0.5, lz, 0.44, 0.34, 0.44, C.aut); if (lit > 0.05) P(lx, ly - 0.35, lz, 0.72, 1, 0.62, 0.18, 0.82 * tg * lit); }
 if (xm > 0.05) {
-B(lx, ly - 0.5, lz, 0.42, 0.36, 0.42, C.grn);
-if (lit > 0.05) { P(lx + 0.25, ly - 0.3, lz, 0.45, 1, 0.9, 0.65, 0.8 * xm * lit); P(lx - 0.25, ly - 0.7, lz, 0.42, 1, 0.28, 0.22, 0.75 * xm * lit); }
-} else if ((hw + tg) > 0.05 && lit > 0.05) P(lx, ly - 0.35, lz, 0.5, 1, 0.52, 0.14, 0.65 * (hw + tg) * lit);
+B(lx, ly - 0.5, lz, 0.44, 0.38, 0.44, C.grn);
+if (lit > 0.05) { P(lx + 0.26, ly - 0.3, lz, 0.54, 1, 0.9, 0.65, 0.86 * xm * lit); P(lx - 0.26, ly - 0.7, lz, 0.5, 1, 0.26, 0.2, 0.84 * xm * lit); }
+} else if (hw > 0.05 && lit > 0.05) P(lx, ly - 0.35, lz, 0.68, 1, 0.44, 0.08, 0.78 * hw * lit);
 }
 }
-if (lit > 0.05 && (xm > 0.05 || hw > 0.05)) { // Hero 4: Fairy lights wrapped round campus & plaza trees
-const w = xm > 0.05 ? xm : hw * 0.7;
+if (lit > 0.05 && (xm > 0.05 || hw > 0.05)) { // Hero 6: Fairy lights wrapped round campus & plaza trees
+const w = xm > 0.05 ? xm : hw * 0.8;
 for (let i = 0; i < C.trees.length; i++) {
 const tr = C.trees[i];
-if (!near(tr.x, tr.z, 3200) || (xm <= 0.05 && i > 4)) continue;
-for (let k = 0; k < 10; k++) {
-const f = k / 9, a = f * 12 + i, rad = k < 5 ? 0.38 : tr.r * 0.65;
-P(tr.x + Math.cos(a) * rad, tr.y + 0.6 + f * (tr.th + 1.4), tr.z + Math.sin(a) * rad, 0.46, 1, xm > 0.05 ? 0.91 : 0.48, xm > 0.05 ? 0.68 : 0.1, 0.8 * w * lit);
+if (d2Min(tr.x, tr.z) > 3200 || (xm <= 0.05 && i > 4)) continue;
+for (let k = 0; k < 8; k++) {
+const f = k / 7, a = f * 12 + i, rad = k < 4 ? 0.38 : tr.r * 0.65;
+P(tr.x + Math.cos(a) * rad, tr.y + 0.6 + f * (tr.th + 1.4), tr.z + Math.sin(a) * rad, 0.54, 1, xm > 0.05 ? 0.91 : 0.46, xm > 0.05 ? 0.68 : 0.08, 0.86 * w * lit);
 }
 }
 }
-if ((hw + tg) > 0.05 && near(166, 139, 3200)) { // Hero 5: Farmstead hay bales, pumpkin patch & corn stalks
+if ((hw + tg) > 0.05 && d2Min(166, 139) < 3200) { // Hero 7: Farmstead hay bales, pumpkin patch & corn stalks
 const fy = gy(166, 139), sc = cl(hw + tg, 0, 1);
-for (let i = 0; i < 6; i++) B(163.2 + (i % 3) * 0.75, fy + 0.3 + ((i / 3) | 0) * 0.55, 139.2, 0.7, 0.55 * sc, 0.6, C.hay);
-for (let i = 0; i < 5; i++) B(167.2 + (i % 3) * 0.65, fy + 0.22, 139.4 + ((i / 3) | 0) * 0.65, 0.42 * sc, 0.38 * sc, 0.42 * sc, C.org);
-for (let s = -1; s <= 1; s += 2) B(166.5 + s * 2.2, fy + 0.95, 138.3, 0.32, 1.85 * sc, 0.32, C.hay, 0, 0, s * 0.12);
+for (let i = 0; i < 6; i++) B(163.2 + (i % 3) * 0.85, fy + 0.34 + ((i / 3) | 0) * 0.58, 139.2, 0.8, 0.58 * sc, 0.65, C.hay);
+for (let i = 0; i < 5; i++) B(167.2 + (i % 3) * 0.75, fy + 0.28, 139.4 + ((i / 3) | 0) * 0.75, 0.56 * sc, 0.5 * sc, 0.56 * sc, C.org);
+for (let s = -1; s <= 1; s += 2) B(166.5 + s * 2.2, fy + 1.0, 138.3, 0.38, 1.95 * sc, 0.38, C.hay, 0, 0, s * 0.12);
 }
-let hn = 0;
-for (let i = 0; i < C.houses.length && hn < 42; i++) { // Residential houses (culled)
-const H = C.houses[i];
-if (!near(H.x, H.z, 2700)) continue; hn++;
-const px = H.x + H.fx * (H.e + .15), pz = H.z + H.fz * (H.e + .15), sx = -H.fz, sz = H.fx, sway = Math.sin(time * 2.4 + H.h * 9) * (0.06 + E.wind * 0.14);
-if (hw > 0.05) { // Halloween: pumpkins, hay/corn, inflatable ghosts/cats, orange-purple eaves
-if (H.h < 0.65) {
-B(px + sx * 0.45, H.y + 0.22, pz + sz * 0.45, 0.42 * hw, 0.38 * hw, 0.42 * hw, C.org);
-B(px + sx * 0.45, H.y + 0.44, pz + sz * 0.45, 0.1, 0.14 * hw, 0.1, C.grn);
-if (lit > 0.05) P(px + sx * 0.45, H.y + 0.26, pz + sz * 0.45, 0.48, 1, 0.5, 0.08, (0.75 + 0.2 * Math.sin(time * 9 + i)) * hw * lit);
+let hn = 0; // Residential houses: 2-pass foreground priority (d2 < 900 first, then < 2500, cap 34)
+for (let pass = 0; pass < 2 && hn < 34; pass++) {
+for (let i = 0; i < C.houses.length && hn < 34; i++) {
+const H = C.houses[i], d2 = d2Min(H.x, H.z);
+if (pass === 0 ? d2 >= 900 : (d2 < 900 || d2 >= 2500)) continue;
+hn++;
+const sx = -H.fz, sz = H.fx, sway = Math.sin(time * 2.4 + H.h * 9) * (0.06 + E.wind * 0.14);
+const wx = H.x + H.fx * (H.fr + 0.02), wz = H.z + H.fz * (H.fr + 0.02); // Door wall surface
+const px = H.x + H.fx * (H.fr + 0.22), pz = H.z + H.fz * (H.fr + 0.22); // Porch step
+const ex = H.x + H.fx * (H.fr + 0.12), ez = H.z + H.fz * (H.fr + 0.12); // True front eave
+if (hw > 0.05) { // Halloween: bigger paired pumpkins, hay/corn, glowing inflatables, dense O/P eaves
+if (H.h < 0.75) {
+B(px + sx * 0.52, H.y + 0.28, pz + sz * 0.52, 0.58 * hw, 0.52 * hw, 0.58 * hw, C.org);
+B(px + sx * 0.52, H.y + 0.58, pz + sz * 0.52, 0.14, 0.16 * hw, 0.14, C.grn);
+B(px + sx * 0.98, H.y + 0.2, pz + sz * 0.98, 0.42 * hw, 0.38 * hw, 0.42 * hw, C.org);
+if (lit > 0.05) {
+const fl = 0.8 + 0.2 * Math.sin(time * 9 + i);
+P(px + sx * 0.52, H.y + 0.34, pz + sz * 0.52, 0.76, 1, 0.52, 0.08, fl * hw * lit);
+P(px + sx * 0.52, H.y + 0.45, pz + sz * 0.52, 1.35, 1, 0.42, 0.06, 0.34 * fl * hw * lit);
 }
-if (H.h2 < 0.35) {
-B(px - sx * 0.7, H.y + 0.26, pz - sz * 0.7, 0.62, 0.48 * hw, 0.48, C.hay, H.ry);
-B(px - sx * 1.05, H.y + 0.82, pz - sz * 1.05, 0.25, 1.55 * hw, 0.25, C.hay, H.ry, 0.1);
 }
-if (H.h > 0.84) { // Inflatable ghost or black cat on front lawn
-const ix = H.x + H.fx * (H.e + .75) + sx * 0.9, iz = H.z + H.fz * (H.e + .75) + sz * 0.9, iy = gy(ix, iz);
-if (H.h > 0.92) {
-B(ix, iy + 0.45, iz, 0.72, 0.85 * hw, 0.72, C.wht, H.ry, sway);
-B(ix, iy + 1.05, iz, 0.56, 0.55 * hw, 0.56, C.wht, H.ry, sway * 1.5);
-if (lit > 0.05) P(ix, iy + 0.85, iz, 0.95, 0.88, 0.94, 1, 0.55 * hw * lit);
+if (H.h2 < 0.45) {
+B(px - sx * 0.78, H.y + 0.3, pz - sz * 0.78, 0.82, 0.56 * hw, 0.58, C.hay, H.ry);
+B(px - sx * 1.18, H.y + 0.94, pz - sz * 1.18, 0.36, 1.85 * hw, 0.36, C.hay, H.ry, 0.08);
+B(px - sx * 1.18, H.y + 0.95, pz - sz * 1.18, 0.4, 0.16 * hw, 0.4, C.org, H.ry);
+}
+if (H.h > 0.76) { // Tall glowing yard ghost or black cat
+const ix = H.x + H.fx * (H.fr + 0.78) + sx * 0.85, iz = H.z + H.fz * (H.fr + 0.78) + sz * 0.85, iy = gy(ix, iz);
+if (H.h > 0.87) {
+B(ix, iy + 0.52, iz, 0.82, 1.0 * hw, 0.82, C.wht, H.ry, sway);
+B(ix, iy + 1.2, iz, 0.62, 0.6 * hw, 0.62, C.wht, H.ry, sway * 1.4);
+if (lit > 0.05) P(ix, iy + 0.95, iz, 1.45, 0.82, 0.92, 1, 0.76 * hw * lit);
 } else {
-B(ix, iy + 0.4, iz, 0.55, 0.75 * hw, 0.65, C.blk, H.ry, sway);
-B(ix, iy + 0.92, iz, 0.46, 0.42 * hw, 0.46, C.blk, H.ry, sway);
-if (lit > 0.05) P(ix + H.fx * 0.25, iy + 0.96, iz + H.fz * 0.25, 0.36, 1, 0.88, 0.15, 0.85 * hw * lit);
+B(ix, iy + 0.45, iz, 0.64, 0.84 * hw, 0.72, C.blk, H.ry, sway);
+B(ix, iy + 1.02, iz, 0.52, 0.46 * hw, 0.52, C.blk, H.ry, sway);
+if (lit > 0.05) {
+P(ix + H.fx * 0.28, iy + 1.06, iz + H.fz * 0.28, 0.48, 1, 0.9, 0.12, 0.95 * hw * lit);
+P(ix, iy + 0.8, iz, 1.15, 0.62, 0.18, 0.98, 0.44 * hw * lit);
 }
 }
-if (H.h2 < 0.45 && lit > 0.05) {
-for (let k = -2; k <= 2; k++) P(px + sx * k * 0.65, H.y + 2.15, pz + sz * k * 0.65, 0.42, k & 1 ? 0.72 : 1, k & 1 ? 0.2 : 0.44, k & 1 ? 0.98 : 0.06, 0.82 * hw * lit);
+}
+if (H.h2 < 0.7 && lit > 0.05) { // Dense orange & purple front eave string
+for (let k = 0; k < 8; k++) {
+const t = lerp(-H.sp, H.sp, k / 7);
+P(ex + sx * t, H.y + 2.08, ez + sz * t, 0.56, k & 1 ? 0.74 : 1, k & 1 ? 0.18 : 0.46, k & 1 ? 1 : 0.06, 0.92 * hw * lit);
 }
 }
-if (tg > 0.05) { // Thanksgiving: autumn wreaths, mini hay & warm amber porch glow
-if (H.h < 0.55) {
-B(H.x + H.fx * (H.e + .02), H.y + 1.25, H.z + H.fz * (H.e + .02), 0.14, 0.45 * tg, 0.45 * tg, C.aut, H.ry);
-if (lit > 0.05) P(px, H.y + 1.75, pz, 0.52, 1, 0.65, 0.22, 0.7 * tg * lit);
 }
-if (H.h2 < 0.4) B(px - sx * 0.6, H.y + 0.24, pz - sz * 0.6, 0.58, 0.44 * tg, 0.46, C.hay, H.ry);
+if (tg > 0.05) { // Thanksgiving: lit autumn wreaths, warm amber eaves, porch lanterns & hay/gourds
+if (H.h < 0.75) {
+B(wx, H.y + 1.28, wz, 0.18, 0.66 * tg, 0.66 * tg, C.aut, H.ry);
+B(wx + H.fx * 0.06, H.y + 1.28, wz + H.fz * 0.06, 0.14, 0.3 * tg, 0.3 * tg, C.gld, H.ry);
+if (lit > 0.05) P(px, H.y + 1.62, pz, 1.05, 1, 0.66, 0.22, 0.82 * tg * lit);
 }
-if (xm > 0.05) { // Christmas & New Year: eave strings, door wreaths, inflatable snowmen
-if (H.h < 0.6) {
-B(H.x + H.fx * (H.e + .02), H.y + 1.25, H.z + H.fz * (H.e + .02), 0.14, 0.46 * xm, 0.46 * xm, C.grn, H.ry);
-B(H.x + H.fx * (H.e + .08), H.y + 1.44, H.z + H.fz * (H.e + .08), 0.12, 0.16 * xm, 0.18 * xm, C.red, H.ry);
+if (H.h2 < 0.55) {
+B(px - sx * 0.72, H.y + 0.28, pz - sz * 0.72, 0.78, 0.54 * tg, 0.56, C.hay, H.ry);
+B(px + sx * 0.68, H.y + 0.24, pz + sz * 0.68, 0.5 * tg, 0.44 * tg, 0.5 * tg, C.org);
 }
-if (H.h > 0.86) { // Wobbling inflatable snowman
-const ix = H.x + H.fx * (H.e + .75) - sx * 0.85, iz = H.z + H.fz * (H.e + .75) - sz * 0.85, iy = gy(ix, iz);
-B(ix, iy + 0.35, iz, 0.72, 0.68 * xm, 0.72, C.wht, H.ry, sway);
-B(ix, iy + 0.88, iz, 0.54, 0.5 * xm, 0.54, C.wht, H.ry, sway * 1.3);
-B(ix, iy + 1.28, iz, 0.42, 0.38 * xm, 0.42, C.wht, H.ry, sway * 1.6);
-B(ix, iy + 1.58, iz, 0.36, 0.28 * xm, 0.36, C.blk, H.ry, sway * 1.6);
-B(ix, iy + 1.12, iz, 0.5, 0.12 * xm, 0.5, C.red, H.ry, sway * 1.4);
-if (lit > 0.05) P(ix, iy + 0.85, iz, 0.85, 1, 0.96, 0.9, 0.45 * xm * lit);
+if (H.h < 0.7 && lit > 0.05) { // Warm harvest-amber & gold front eave lights
+for (let k = 0; k < 7; k++) {
+const t = lerp(-H.sp, H.sp, k / 6);
+P(ex + sx * t, H.y + 2.08, ez + sz * t, 0.56, 1, k & 1 ? 0.78 : 0.56, k & 1 ? 0.26 : 0.12, 0.88 * tg * lit);
 }
-if (lit > 0.05) { // Roof-eave & gable light strings (warm-white or multicolor)
-const multi = H.h2 > 0.48;
-for (let k = -3; k <= 3; k++) {
-const c = multi ? C.xmPal[(k + 4) & 3] : [1, 0.9, 0.68], gable = Math.max(0, 1 - Math.abs(k) * 0.35) * 0.75;
-P(px + sx * k * 0.48, H.y + 2.18 + gable, pz + sz * k * 0.48, 0.42, c[0], c[1], c[2], 0.86 * xm * lit);
+}
+}
+if (xm > 0.05) { // Christmas/NY: snow eaves, true-eave light lines, lit wreaths & snowmen
+if (E.S > 0.08) { // Frosted snow strip overhanging the front eave
+const sw = H.sp * 2 + 0.22;
+B(H.x + H.fx * (H.fr + 0.06), H.y + 2.18, H.z + H.fz * (H.fr + 0.06), H.fx ? 0.26 : sw, 0.15 * cl(E.S * 1.4, 0, 1), H.fx ? sw : 0.26, C.wht);
+}
+if (H.h < 0.68) {
+B(wx, H.y + 1.28, wz, 0.18, 0.62 * xm, 0.62 * xm, C.grn, H.ry);
+B(wx + H.fx * 0.06, H.y + 1.5, wz + H.fz * 0.06, 0.14, 0.22 * xm, 0.26 * xm, C.red, H.ry);
+if (lit > 0.05) P(px, H.y + 1.35, pz, 0.75, 1, 0.88, 0.55, 0.72 * xm * lit);
+}
+if (H.h > 0.84) {
+const ix = H.x + H.fx * (H.fr + 0.78) - sx * 0.82, iz = H.z + H.fz * (H.fr + 0.78) - sz * 0.82, iy = gy(ix, iz);
+B(ix, iy + 0.36, iz, 0.76, 0.72 * xm, 0.76, C.wht, H.ry, sway);
+B(ix, iy + 0.92, iz, 0.58, 0.54 * xm, 0.58, C.wht, H.ry, sway * 1.3);
+B(ix, iy + 1.34, iz, 0.44, 0.4 * xm, 0.44, C.wht, H.ry, sway * 1.6);
+B(ix, iy + 1.64, iz, 0.38, 0.3 * xm, 0.38, C.blk, H.ry, sway * 1.6);
+B(ix, iy + 1.16, iz, 0.54, 0.14 * xm, 0.54, C.red, H.ry, sway * 1.4);
+if (lit > 0.05) P(ix, iy + 0.95, iz, 1.25, 1, 0.96, 0.9, 0.65 * xm * lit);
+}
+if (lit > 0.05) { // Tight continuous front eave line (9 bulbs) + 2 side-corner wrap bulbs
+const multi = H.h2 > 0.46;
+for (let k = 0; k < 9; k++) {
+const t = lerp(-H.sp - 0.06, H.sp + 0.06, k / 8), c = multi ? C.xmPal[k & 3] : C.warm;
+P(ex + sx * t, H.y + 2.08, ez + sz * t, 0.56, c[0], c[1], c[2], 0.94 * xm * lit);
+}
+for (let sd = -1; sd <= 1; sd += 2) {
+const c = multi ? C.xmPal[sd > 0 ? 0 : 2] : C.warm;
+P(ex + sx * sd * (H.sp + 0.08) - H.fx * 0.55, H.y + 2.08, ez + sz * sd * (H.sp + 0.08) - H.fz * 0.55, 0.54, c[0], c[1], c[2], 0.88 * xm * lit);
+}
 }
 }
 }
 }
 if (xm > 0.05 && lit > 0.05 && LF.wins) { // Warm flickering window candles (skipping farmhouse)
 let wn = 0;
-for (let i = 0; i < LF.wins.length && wn < 130; i++) {
+for (let i = 0; i < LF.wins.length && wn < 110; i++) {
 const w = LF.wins[i];
-if ((w.x > 162 && w.z > 138) || hash2((w.x * 3) | 0, (w.z * 3) | 0) > 0.35 || !near(w.x, w.z, 2100)) continue;
+if ((w.x > 162 && w.z > 138) || hash2((w.x * 3) | 0, (w.z * 3) | 0) > 0.35 || d2Min(w.x, w.z) > 2100) continue;
 wn++;
 const flk = 0.82 + 0.18 * Math.sin(time * 8.5 + i * 3.1);
-P(w.x + w.nx * 0.18, w.y - 0.12, w.z + w.nz * 0.18, 0.38, 1, 0.78 * flk, 0.38 * flk, 0.78 * xm * lit);
-holidays.n = [boxN, glowN, hn, C.houses.length];
+P(w.x + w.nx * 0.18, w.y - 0.12, w.z + w.nz * 0.18, 0.42, 1, 0.78 * flk, 0.38 * flk, 0.8 * xm * lit);
 }
 }
 }
@@ -1211,6 +1439,123 @@ _A = { dr:dr, gs:gs, rb:rb, sq:sq, cw:cw, hr:hr, trk:trk, ti:0 };
 
 LF.anim = function () { return _A; };   // for tests
 // --- MAIN PER-FRAME ENTRY POINT ---
+// ---------- Celery Bog Prairie Links: the tallgrass near the camera (designed by Gemini Neon)
+// ---------- C3: PRAIRIE seasonal colour table (0=Mar .. 11=Feb) & dynamic wind-swayed tufts (<= 58 boxes)
+const PRAIRIE_COL = [
+C(0x7a6b4e), // 0 Mar: dormant brown stubble
+C(0x6e7844), // 1 Apr: waking olive-brown
+C(0x628c42), // 2 May: warm spring meadow green
+C(0x5b8940), // 3 Jun: sage-tinted lush prairie green (distinct from lawn)
+C(0x708e3e), // 4 Jul: tall sun-warmed summer green
+C(0x8e9240), // 5 Aug: tall gold-green with seed heads
+C(0xa68b3c), // 6 Sep: early-autumn amber-gold (monarch season)
+C(0xb26a2e), // 7 Oct: Indiana russet and burnished gold
+C(0x8c6238), // 8 Nov: muted copper-ochre dry grass
+C(0xa4946e), // 9 Dec: pale winter straw
+C(0xb5aa8e), // 10 Jan: bleached frost-straw under snow
+C(0x988a68) // 11 Feb: weathered late-winter straw
+];
+// Smooth seasonal colour helper (blend current month -> next, and pale toward snow E.S)
+function prairieCol(out) {
+const m0 = Math.floor(E.m) % 12, m1 = (m0 + 1) % 12, f = E.p || 0;
+const a = PRAIRIE_COL[m0], b = PRAIRIE_COL[m1], s = (E.S || 0) * 0.65;
+out[0] = lerp(lerp(a[0], b[0], f), 0.90, s);
+out[1] = lerp(lerp(a[1], b[1], f), 0.91, s);
+out[2] = lerp(lerp(a[2], b[2], f), 0.93, s);
+return out;
+}
+
+// Per-frame culled prairie tufts around camera target (strictly <= 58 M.box calls, zero allocations)
+const _pCol = [0, 0, 0], _pDark = [0, 0, 0], _pLite = [0, 0, 0];
+const _sCol = [0.94, 0.87, 0.60], _flP = [0.76, 0.36, 0.68], _flY = [0.94, 0.76, 0.14], _flC = [0.24, 0.14, 0.08];
+function prairieTufts(time, target) {
+const PR = K.PRAIRIE != null ? K.PRAIRIE : 17;
+const tx = target.x != null ? target.x : target[0];
+const tz = target.z != null ? target.z : target[2];
+if (tx < -4 || tx > 106 || tz < -8 || tz > 70) return;
+
+const col = prairieCol(_pCol);
+for (let k = 0; k < 3; k++) {
+_pDark[k] = col[k] * 0.76;
+_pLite[k] = Math.min(1, col[k] * 1.16 + 0.03);
+}
+const m = (E.m + (E.p || 0)) % 12;
+const grow = m < 5 ? lerp(0.20, 0.64, sst(0, 5, m)) : (m < 8 ? 0.64 : lerp(0.64, 0.32, sst(8, 11, m)));
+const hBase = grow * (1 - (E.S || 0) * 0.38);
+const hasBloom = m >= 2.6 && m < 5.0; // late May–Jul: coneflowers & black-eyed Susans
+const hasSeed = m >= 5.0 && m <= 8.2; // Aug–Oct: bluestem/switchgrass seed plumes
+const swayAmp = 0.07 + (E.wind || 0) * 0.24;
+const wSpd = 1.9 + (E.wind || 0) * 2.5;
+const ci = Math.floor(tx), cj = Math.floor(tz), R = 14;
+let used = 0;
+
+for (let r = 0; r <= R && used <= 86; r++) {
+const close = r <= 7, thresh = close ? 0.24 : 0.13, nBlades = close ? 5 : 3;
+for (let di = -r; di <= r && used <= 86; di++) {
+for (let dj = -r; dj <= r && used <= 86; dj++) {
+if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+const i = ci + di, j = cj + dj;
+if (i < 7 || i > 93 || j < 4 || j > 57) continue;
+const c = I(i, j);
+if (kind[c] !== PR) continue;
+const rnd = hash2(i, j);
+if (rnd > thresh) continue;
+if (used + nBlades > 90) return;
+
+const cx0 = i + 0.20 + hash2(i + 17, j) * 0.60;
+const cz0 = j + 0.20 + hash2(i, j + 31) * 0.60;
+const y0 = LF.h[c];   // (integration)
+const baseAng = rnd * 26.0;
+const ph = time * wSpd + i * 0.72 + j * 0.54;
+const sway = Math.sin(ph) * swayAmp;
+
+// Track tallest blade tip for optional seed plume / prairie flower
+let tipX = cx0, tipY = y0 + hBase, tipZ = cz0, tipRy = 0, tipLean = 0.2;
+
+for (let b = 0; b < nBlades; b++) {
+const ang = baseAng + b * (6.283 / nBlades) + (hash2(i + b * 7, j) - 0.5) * 0.45;
+const ca = Math.cos(ang), sa = Math.sin(ang);
+const rad = b === 0 ? 0.02 : 0.06 + (b % 2) * 0.06;
+const bx = cx0 + ca * rad, bz = cz0 + sa * rad;
+const bh = hBase * (b === 0 ? 1.08 : 0.62 + hash2(i, j + b * 11) * 0.42);
+const lean = Math.max(0.08, (b === 0 ? 0.18 : 0.28 + (b % 3) * 0.11) + sway * (0.7 + b * 0.12));
+const sl = Math.sin(lean), cln = Math.cos(lean);
+const ry = 1.5708 - ang; // rx > 0 tips top toward (cos ang, sin ang)
+const bCol = b === 0 ? _pLite : (b % 2 ? _pCol : _pDark);
+
+M.box(bx + ca * bh * 0.5 * sl, y0 + bh * 0.5 * cln, bz + sa * bh * 0.5 * sl,
+0.026, bh, 0.032, bCol, ry, lean, 0);
+used++;
+
+if (b === 0) {
+tipX = bx + ca * bh * sl;
+tipY = y0 + bh * cln;
+tipZ = bz + sa * bh * sl;
+tipRy = ry; tipLean = lean;
+}
+}
+
+// Seasonal top accents on close clumps
+if (close && hasSeed && rnd < 0.14 && used + 1 <= 90) {
+M.box(tipX, tipY + 0.04, tipZ, 0.038, 0.13, 0.038, _sCol, tipRy, tipLean + 0.35, 0);
+used++;
+} else if (close && hasBloom && rnd < 0.095 && used + 2 <= 90) {
+const petal = hash2(i + 5, j + 9) > 0.45 ? _flP : _flY;
+M.box(tipX, tipY + 0.015, tipZ, 0.09, 0.032, 0.09, petal, tipRy, tipLean * 0.4, 0);
+M.box(tipX, tipY + 0.038, tipZ, 0.042, 0.032, 0.042, _flC, tipRy, tipLean * 0.4, 0);
+used += 2;
+}
+}
+}
+}
+}
+
+// ---------- the nine pin flags (the golf scene takes the flag out of the hole in play and draws its own)
+const PIN_W = [.94, .94, .9], PIN_R = C(0xd43d2f);
+function golfFlags(time, target) { const P9 = LF.greens; if (!P9 || Math.abs(target.x - 50) > 70 || target.z > 90) return; const A = LF.act, skip = A && A.m === 6 && A.g ? A.g.hi : -1;
+  for (let k = 0; k < P9.length; k++) { if (k === skip) continue; const p = P9[k], y = gy(p[0], p[1]), fl = Math.sin(time * 2.6 + k * 1.7) * (.08 + .1 * (E.wind || 0));
+    M.box(p[0], y + .72, p[1], .04, 1.44, .04, PIN_W); M.box(p[0] + .2, y + 1.32, p[1], .36, .22, .025, PIN_R, fl); } }
+
 function animals(time, target) {
 if (!_A) { _initAnimals(); _anT = time; }
 LF.roadAnimals = LF.roadAnimals || []; LF.roadAnimals.length = 0;
@@ -1218,7 +1563,8 @@ var dt = cl(time - _anT, 0, 0.1); _anT = time; _anB = 0; _anG = 0;
 var fx = LF.fp ? LF.fp[0] : (LF.rider ? LF.rider.x : (target.x != null ? target.x : target[0]));
 var fz = LF.fp ? LF.fp[2] : (LF.rider ? LF.rider.z : (target.z != null ? target.z : target[2]));
 var m = E.m, T = E.T, hr = E.clock, dawnDusk = (hr < 9 || (hr > 16.5 && hr < 21.8));
-var cold = m >= 8 || m === 11 || E.S > 0.15, storm = E.S > 0.35 || E.rain > 0.5;
+var cold = m >= 8 || m === 11 || E.S > 0.15;
+var storm = E.rain > 0.5 || (E.S > 0.35 && (E.wind > 0.45 || E.oc > 0.65)); // active bad weather only
 var i, a, d, nx, nz, y, sp, k;
 
 // Dynamic winter round hay bales + localized trampled snow/mud feeding rings
@@ -1235,7 +1581,7 @@ M.box(hb[i][0], y + 0.014, hb[i][1], 2.0, 0.025, 1.85, _cMud, 0.4 + i, 0, 0);
 _anB += 2;
 }
 }
-if (E.S > 0.25) { // trampled shelter doorway patches
+if (E.S > 0.25) {
 M.box(162.1, gy(162.1, 125.1) + 0.014, 125.1, 2.6, 0.025, 1.2, _cMud, 0, 0, 0);
 M.box(160.8, gy(160.8, 153.0) + 0.014, 153.0, 1.2, 0.025, 2.6, _cMud, 0, 0, 0);
 _anB += 2;
@@ -1270,7 +1616,7 @@ else if (!dawnDusk && E.night < 0.3 && !(rut && a.buck) && !cold && i >= 4 && ha
 a.st = 4; a.tm = 10;
 } else {
 a.st = (a.st === 1 || a.st === 5) ? 0 : 1; a.tm = 5 + hash2(i + 7, (time * 0.2) | 0) * 8;
-a.hd = Math.atan2(a.hz - a.z, a.hx - a.x) + (hash2(i, (time * 0.3)|0) - 0.5) * 2.1;
+a.hd = Math.atan2(a.hz - a.z, a.hx - a.x) + (hash2(i, (time * 0.3) | 0) - 0.5) * 2.1;
 }
 }
 sp = a.st === 3 ? 6.4 : (a.st === 5 ? 2.1 : (a.st === 1 ? (rut && a.buck ? 1.8 : 1.25) : 0));
@@ -1284,16 +1630,16 @@ var tk = _A.trk[_A.ti++ % 20]; tk.x = a.x; tk.z = a.z; tk.y = gy(a.x, a.z); tk.a
 }
 if (a.st === 5 || _cell(a.x, a.z) === 5) _pushRoad(a.x, a.z, 'deer');
 y = gy(a.x, a.z);
-// Scooter headlight-only twin deer eyeshine
+// Scooter headlight-only twin deer eyeshine (crisp pinpricks inside +-28 deg cone)
 if (E.night > 0.30 && LF.rider && _anG < 140) {
 var rdx = a.x - LF.rider.x, rdz = a.z - LF.rider.z, dR = Math.hypot(rdx, rdz);
-if (dR > 3 && dR < 42 && (rdx * Math.cos(LF.rider.hd) + rdz * Math.sin(LF.rider.hd)) / dR > 0.84) {
+if (dR > 3 && dR < 40 && (rdx * Math.cos(LF.rider.hd) + rdz * Math.sin(LF.rider.hd)) / dR > 0.88) {
 if (dR < 26 && a.st !== 3) { a.st = 2; a.tm = 1.6; a.hd = Math.atan2(-rdz, -rdx); }
 var scE = a.buck ? 1.08 : 1, eyH = y + (a.st === 4 ? 0.50 : 0.80) * scE;
-var eA = 0.95 * E.night * sst(42, 10, dR), ux = -rdx / dR, uz = -rdz / dR;
+var eA = 0.95 * E.night * sst(40, 10, dR), ux = -rdx / dR, uz = -rdz / dR;
 var ex0 = a.x + Math.cos(a.hd)*0.36*scE + ux*0.18, ez0 = a.z + Math.sin(a.hd)*0.36*scE + uz*0.18;
-G.pt(ex0 - uz*0.065, eyH, ez0 + ux*0.065, 0.22, 0.78, 1.0, 0.45, eA);
-G.pt(ex0 + uz*0.065, eyH, ez0 - ux*0.065, 0.22, 0.78, 1.0, 0.45, eA);
+G.pt(ex0 - uz*0.075, eyH, ez0 + ux*0.075, 0.12, 0.78, 1.0, 0.45, eA);
+G.pt(ex0 + uz*0.075, eyH, ez0 - ux*0.075, 0.12, 0.78, 1.0, 0.45, eA);
 _anG += 2;
 }
 }
@@ -1305,7 +1651,7 @@ var fx0 = a.x - Math.cos(a.hd)*0.95, fz0 = a.z - Math.sin(a.hd)*0.95;
 deer(fx0, gy(fx0, fz0), fz0, a.hd, a.st, a.ph + 1.1, _cTmp, 0, antCol, 0.58, d > 48);
 }
 }
-// 2. CANADA GEESE (buoyant swimmers + campus crosswalk + migrating V-flock)
+// 2. CANADA GEESE (buoyant swimmers with smooth V-wake + campus crosswalk + migrating V-flock)
 var gosOn = T >= 1.8 && T < 3.6, frozenBog = (m === 10 || m === 11) && E.S > 0.35;
 for (i = 0; i < _A.gs.length; i++) {
 a = _A.gs[i];
@@ -1325,7 +1671,7 @@ if (a.st !== 3) _say(0, 'gooseHonk', 0.85 * (1 - d / 36), time, 2.5);
 a.st = 3; a.tm = 1.2; a.hd = Math.atan2(_th.z - a.z, _th.x - a.x); a.ph += dt * 7;
 } else if (a.tm <= 0) {
 if (a.cr && E.dayl > 0.3 && hash2(i, (time * 0.08) | 0) < 0.45) {
-a.st = 1; a.tm = 6.0; a.hd = a.x > 68.5 ? Math.PI : 0; // waddle across campus road
+a.st = 1; a.tm = 6.0; a.hd = a.x > 68.5 ? Math.PI : 0;
 } else {
 a.st = E.night > 0.5 ? 2 : (a.st === 1 ? 0 : 1);
 a.tm = 4 + hash2(i + 3, (time * 0.25) | 0) * 6;
@@ -1343,8 +1689,12 @@ if (k === 5 || k === 14) _pushRoad(a.x, a.z, 'goose');
 var sw = (k === 1 || k === 2 || k === 3) && a.st < 4;
 y = (sw ? _watY(a.x, a.z, k) : gy(a.x, a.z)) + a.fy;
 goose(a.x, y, a.z, a.hd, a.st === 4 ? 4 : (sw ? 2 : a.st), a.ph);
-if (sw && a.st === 1 && d < 46 && fr(time * 3 + i) < 0.14)
-Sm.pt(a.x - Math.cos(a.hd)*0.32, y + 0.03, a.z - Math.sin(a.hd)*0.32, 0.26, 0.78, 0.86, 0.90, 0.22);
+if (sw && a.st === 1 && d < 48) { // smooth trailing V-wake on water
+var wp = fr(time * 1.1 + i * 0.37), wc = Math.cos(a.hd), ws = Math.sin(a.hd);
+var wL = 0.28 + wp * 0.55, wS = 0.09 + wp * 0.24, wA = (1 - wp) * 0.22;
+Sm.pt(a.x - wc*wL - ws*wS, y + 0.03, a.z - ws*wL + wc*wS, 0.16 + wp*0.14, 0.80, 0.88, 0.92, wA);
+Sm.pt(a.x - wc*wL + ws*wS, y + 0.03, a.z - ws*wL - wc*wS, 0.16 + wp*0.14, 0.80, 0.88, 0.92, wA);
+}
 if (gosOn && a.mom && a.st < 4 && d < 48) for (var g = 1; g <= 4; g++) {
 nx = a.x - Math.cos(a.hd)*g*0.46; nz = a.z - Math.sin(a.hd)*g*0.46;
 var gk = _cell(nx, nz), gsw = gk === 1 || gk === 2 || gk === 3;
@@ -1364,7 +1714,7 @@ vz - Math.sin(vhd)*rk*1.55 + Math.cos(vhd)*arm*rk*1.25, vhd, 5, time * 13 + i * 
 }
 }
 }
-// 3. EASTERN COTTONTAIL RABBITS (active dawn/dusk/night; loaf at edges midday & flush on scooter)
+// 3. EASTERN COTTONTAIL RABBITS
 _cRb[0] = lerp(0.50, 0.47, E.S); _cRb[1] = lerp(0.40, 0.44, E.S); _cRb[2] = lerp(0.30, 0.40, E.S);
 var rbAct = dawnDusk || E.night > 0.35;
 for (i = 0; i < _A.rb.length; i++) {
@@ -1375,9 +1725,9 @@ if (a.st !== 3) { a.st = 3; a.tm = 3.0; a.hd = Math.atan2(a.z - _th.z, a.x - _th
 if (fr(time * 2.2 + i) < dt * 2.2) { a.zig = -a.zig; a.hd += a.zig * 0.55; }
 } else if (_th.d < 10 && a.st !== 3) { a.st = 2; a.tm = 1.2; }
 else if (a.tm <= 0) {
-if (!rbAct) { a.st = 4; a.tm = 8; } // visible loafing at lawn edge midday
+if (!rbAct) { a.st = 4; a.tm = 8; }
 else { a.st = a.st === 1 ? 0 : 1; a.tm = a.st ? 2.4 : 5.0;
-a.hd = Math.atan2(a.hz - a.z, a.hx - a.x) + (hash2(i, (time*0.5)|0) - 0.5) * 2.4; }
+a.hd = Math.atan2(a.hz - a.z, a.hx - a.x) + (hash2(i, (time * 0.5) | 0) - 0.5) * 2.4; }
 }
 sp = a.st === 3 ? 5.4 : (a.st === 1 ? 1.5 : 0);
 if (sp > 0) {
@@ -1387,7 +1737,7 @@ a.ph += dt * (a.st === 3 ? 16 : 9);
 }
 rabbit(a.x, gy(a.x, a.z), a.z, a.hd, a.st, a.ph, _cRb);
 }
-// 4. SQUIRRELS (all-campus fox squirrels + woodland grey; wide-trunk offset)
+// 4. SQUIRRELS
 if (E.dayl > 0.22 && E.rain < 0.65) for (i = 0; i < _A.sq.length; i++) {
 a = _A.sq[i]; d = Math.hypot(a.x - fx, a.z - fz); if (d > 44) continue;
 _threat(a.x, a.z); a.tm -= dt; a.ph += dt * 4;
@@ -1406,16 +1756,16 @@ a.x += Math.cos(a.hd)*3.8*dt; a.z += Math.sin(a.hd)*3.8*dt;
 if (dTr < tRad + 0.35) { a.st = 2; a.dir = 1; a.cy = 0.25; a.tm = 3.5; }
 } else if (a.tm <= 0) {
 var aut = m >= 6 && m <= 8;
-a.st = aut && hash2(i, (time*0.4)|0) < 0.35 ? 3 : (a.st === 1 ? 0 : 1);
+a.st = aut && hash2(i, (time * 0.4) | 0) < 0.35 ? 3 : (a.st === 1 ? 0 : 1);
 a.tm = a.st === 1 ? 2.2 : 3.2;
-a.hd = dTr > 6.5 ? Math.atan2(tr.z - a.z, tr.x - a.x) : hash2(i+5, (time*0.7)|0) * 6.28;
+a.hd = dTr > 6.5 ? Math.atan2(tr.z - a.z, tr.x - a.x) : hash2(i + 5, (time * 0.7) | 0) * 6.28;
 } else if (a.st === 1) {
 nx = a.x + Math.cos(a.hd)*2.5*dt; nz = a.z + Math.sin(a.hd)*2.5*dt;
 if (_okLand(nx, nz, gy(a.x, a.z))) { a.x = nx; a.z = nz; }
 }
 squirrel(a.x, gy(a.x, a.z), a.z, a.hd, a.ph, a.fox, 0, a.st === 3);
 }
-// 5. BEEF CATTLE (south pasture x 158..171, z 147..157)
+// 5. BEEF CATTLE
 var hot = m >= 3 && m <= 5 && hr > 12 && hr < 16, calfOn = T >= 1.1 && T < 4.5;
 for (i = 0; i < _A.cw.length; i++) {
 a = _A.cw[i]; d = Math.hypot(a.x - fx, a.z - fz); if (d > 98) continue;
@@ -1439,14 +1789,14 @@ if (d < 34) _breath(a.x, y, a.z, a.hd, 0.72, a.st === 0 ? 0.24 : 0.52, time, i *
 if (calfOn && a.mom && d < 66)
 cow(a.x - Math.cos(a.hd)*1.05, y, a.z - Math.sin(a.hd)*1.05, a.hd, a.st, a.ph + 1, _cCow[0], 0.52, d > 54);
 }
-// 6. HORSES (north paddock x 159..172, z 122..132)
+// 6. HORSES
 var blOn = m >= 9 || E.S > 0.25, foalOn = T >= 1.1 && T < 5.5;
 for (i = 0; i < _A.hr.length; i++) {
 a = _A.hr[i]; d = Math.hypot(a.x - fx, a.z - fz); if (d > 98) continue;
 _threat(a.x, a.z); a.tm -= dt;
 if (_th.d < 20 && a.st !== 2 && !storm && E.night < 0.6) {
 a.st = 2; a.tm = 4.2;
-a.hd = _th.x < 161 ? (a.z > 127 ? -1.57 : 1.57) : (a.x > 165 ? Math.PI : 0); // trot along nearest fence
+a.hd = _th.x < 161 ? (a.z > 127 ? -1.57 : 1.57) : (a.x > 165 ? Math.PI : 0);
 _say(1, i === 0 ? 'horseWhinny' : 'horseSnort', 1 - d / 44, time, 6);
 } else if (_th.d < 16 && E.night >= 0.6) {
 _say(1, 'horseSnort', 1 - d / 36, time, 7);
@@ -1520,7 +1870,7 @@ LF.life = function (time, target) {
     if (S.mine && !riding) LF.scooter(S.mine.x, S.mine.y, S.mine.z, S.mine.hd, -.16, .18);
     const ck = E.clock % 24; if (ck > 7 && ck < 21 && E.rain < .3 && E.S < .3) for (let k = 0; k < 4; k++) { const R2 = NPCR[[0, 7, 1, 8][k]], len = Math.hypot(R2[2] - R2[0], R2[3] - R2[1]), f = fr(time * 2.4 / len * .5 + k * .37) * 2, u = f < 1 ? f : 2 - f, dir = f < 1 ? 1 : -1, tx = (R2[2] - R2[0]) / len, tz = (R2[3] - R2[1]) / len, x = lerp(R2[0], R2[2], u) - tz * .45 * dir, z = lerp(R2[1], R2[3], u) + tx * .45 * dir, hd = Math.atan2(tz * dir, tx * dir), y = LF.roadY && Math.abs(z - 89) < 1.2 ? roadY(x) : gy(x, z);
       if (Math.hypot(x - target.x, z - target.z) > 80) continue; LF.scooter(x, y, z, hd, 0); person(x - Math.cos(hd) * .02, z - Math.sin(hd) * .02, SHIRT[(k * 3 + 1) % 8], 1.05, y + .13, hd, true); } }
-  animals(time, target);
+  animals(time, target); prairieTufts(time, target); golfFlags(time, target);
   plant(time, target);
   droneShow(time, target); holidays(time, target);
   // --- every month: traffic, lamps, the signal whose green is short

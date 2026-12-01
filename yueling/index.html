@@ -80,6 +80,7 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
 #help{font-size:13px;opacity:.8;margin-left:4px;white-space:nowrap}
 @media(max-width:600px){#cap{font-size:16px}.seal{width:46px;height:46px;font:30px/46px "Ma Shan Zheng","Noto Serif SC",serif}#bar span{font-size:13px}#help{display:none}.btn{padding:0 12px}}
 @media(prefers-reduced-motion:reduce){#cap,#load{transition:none}}
+#gymVeil{position:fixed;inset:0;background:#141210;opacity:0;pointer-events:none;z-index:40;transition:none}#gymBtn{background:#2c6b57;color:#fff}#cgym{position:absolute;left:12px;top:12px;z-index:2;background:#2c6b57;color:#fff}
 </style>
 </head>
 <body>
@@ -103,22 +104,24 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
     <button class="btn" id="rec" aria-pressed="false">朗诵</button>
     <button class="btn" id="act" aria-pressed="false">惊鸟</button>
     <button class="btn" id="ride" aria-label="骑共享滑板车，第一人称穿城而过">滑板车</button>
+    <button class="btn" id="gymBtn" hidden aria-label="进攀岩馆">进馆</button>
     <button class="btn" id="sty" aria-pressed="false">画风</button>
     <span id="help">拖动转视角，滚轮或双指缩放</span>
     <button id="chip" hidden><img alt=""><span></span></button>
   </div>
   <div id="bar" role="slider" tabindex="0" aria-label="月份" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0"><div id="thumb"></div></div>
 </div>
-<div class="sheet" id="card" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="cname"><button class="x" id="cx" aria-label="关闭">×</button><img id="cimg" alt=""><div class="tx"><h2 id="cname"></h2><p class="sub" id="csub"></p><p class="full" id="cfull"></p></div></div></div>
+<div class="sheet" id="card" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="cname"><button class="x" id="cx" aria-label="关闭">×</button><button class="btn" id="cgym" hidden aria-label="进攀岩馆，看她">进馆</button><img id="cimg" alt=""><div class="tx"><h2 id="cname"></h2><p class="sub" id="csub"></p><p class="full" id="cfull"></p></div></div></div>
 <div class="sheet" id="list" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="lname"><button class="x" id="lx" aria-label="关闭">×</button><h2 id="lname">赋中十一人</h2><p class="sub" style="padding:0 20px">点一位，去看他们出现的那个月、那个时辰。</p><div class="who" id="wholist"></div></div></div>
 <script src="three.min.js"></script>
 <script>if(!window.THREE)document.getElementById("load").textContent="图形库没有加载出来，请刷新再试。";</script>
 <script src="data.js?v=d08a8b97"></script>
-<script src="core.js?v=2dbfa465"></script>
-<script src="scene.js?v=77265fa5"></script>
-<script src="sky.js?v=b5de4cf7"></script>
-<script src="life.js?v=d9ff713b"></script>
-<script src="acts.js?v=22fd4123"></script>
-<script src="ui.js?v=ebf1be9d"></script>
+<script src="core.js?v=49a3c9dd"></script>
+<script src="scene.js?v=3160ced6"></script>
+<script src="sky.js?v=c189a54e"></script>
+<script src="life.js?v=e3a374a5"></script>
+<script src="acts.js?v=ef3530cd"></script>
+<script src="ui.js?v=8698c0d6"></script>
+<div id="gymVeil" aria-hidden="true"></div>
 </body>
 </html>

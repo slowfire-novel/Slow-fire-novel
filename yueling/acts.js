@@ -286,55 +286,885 @@ function mushrooms() {
     M.box(x, y + .1 + hop, z, .26, .14, .12, [.5, .48, .45]); M.box(x - .16, y + .16 + hop + b, z, .1, .1, .1, [.5, .48, .45]); M.box(x + .14, y + .22 + hop, z, .07, .24, .07, [.6, .58, .55]); }
 }
 
-// ---------- 九月 挥杆: the eighteenth, alone, eighty-eight strokes already on the card
-function golf() {
-  const T0 = [64.5, 27.5], CUP = [49.25, 31.2], y = gy(T0[0], T0[1]), t = A.t, dt = A.dt, GREY = [.24, .24, .26];
-  const yaw0 = Math.atan2(CUP[1] - T0[1], CUP[0] - T0[0]), kd = (x, z) => kind[I(cl(Math.floor(x), 0, LF.N - 1), cl(Math.floor(z), 0, LF.N - 1))];
-  if (first('i')) { A.hint = '向后拉，松手挥杆'; A.look = false; A.n = 88; A.hud = '第十八穴　已八十八击'; A.b = [T0[0], y + .1, T0[1]]; A.aim = 0; A.pw = 0; A.cic = 1; A.mon = -1; A.lk = [T0[0] + Math.cos(yaw0) * 7, y + .3, T0[1] + Math.sin(yaw0) * 7]; A.ep = null; }
-  const dirOf = a => [Math.cos(yaw0 + a), Math.sin(yaw0 + a)], d0 = dirOf(A.aim), rt = [-d0[1], d0[0]];
-  let swing = 0;   // 0..1 how far the club is taken back
-  if (A.s === 0) { if (GS.down && GS.dy > .01) { A.pw += (cl(GS.dy / .3, 0, 1) - A.pw) * Math.min(1, dt * 12); A.aim += (cl(-GS.dx * 1.1, -.4, .4) - A.aim) * Math.min(1, dt * 12); } else if (!GS.down) A.pw *= Math.exp(-dt * 6);
-    let sw = null; if (REL && REL.dy > .05) sw = [cl(-REL.dx * 1.1, -.4, .4), cl(REL.dy / .3, .15, 1)]; else if (st > 8 && !GS.down) sw = [.012, .71];
-    if (sw) { A.aim = sw[0]; A.pw = sw[1]; go(1); A.hint = ''; sfx('swish'); } swing = A.pw; }
-  else if (A.s === 1) { swing = A.pw * (1 - st / .14); if (st >= .14) { const d = dirOf(A.aim), carry = 4 + 15 * A.pw, L = [T0[0] + d[0] * carry, T0[1] + d[1] * carry], kL = kd(L[0], L[1]); A.d = d; A.L = L; A.tf = 1.7 + 1.1 * A.pw; A.apex = 3 + 4.5 * A.pw;
-      if (kL === K.SAND) { A.res = 'sand'; A.rest = L; } else { const roll = kL === K.GREEN ? 1.2 : .7, Rr = [L[0] + d[0] * roll, L[1] + d[1] * roll], dc = Math.hypot(Rr[0] - CUP[0], Rr[1] - CUP[1]);
-        if (dc < 2.3 || kd(Rr[0], Rr[1]) === K.GREEN) { A.res = 'green'; const l = Math.hypot(L[0] - CUP[0], L[1] - CUP[1]) || 1; A.rest = [CUP[0] + (L[0] - CUP[0]) / l * .19 - (L[1] - CUP[1]) / l * .1, CUP[1] + (L[1] - CUP[1]) / l * .19 + (L[0] - CUP[0]) / l * .1]; } else { A.res = 'off'; A.rest = Rr; } }
-      go(2); sfx('tock'); A.shk = .05; A.cic = 0; A.mon = t; A.n = 89; A.hud = '第八十九击'; } }
-  else if (A.s === 2) { const u = Math.min(1, st / A.tf); A.b = [lerp(T0[0], A.L[0], u), y + .1 + Math.sin(u * Math.PI) * A.apex, lerp(T0[1], A.L[1], u)]; if (st > 2) A.cic = Math.min(1, (st - 2) * .5);
-    if (u >= 1) { go(3); if (A.res === 'sand') { sfx('puff'); sfx('thud', .5); } else sfx('thud', .7); A.ep = EYE.slice(); } }
-  else if (A.s === 3) { A.cic = 1; const L = A.L, Rr = A.rest; let p;   // two hops, then the roll; on the green it runs to the lip, turns round it and stays out
-    if (A.res === 'sand') { p = [L[0], y + .04, L[1]]; for (let k = 0; k < 7; k++) Sm.pt(L[0] + Math.cos(k) * st * .8, y + .2 + st * .5, L[1] + Math.sin(k) * st * .8, .8 + st, .93, .9, .8, Math.max(0, .5 - st * .5)); }
-    else { const v = st < .4 ? st / .4 * .22 : st < .7 ? .22 + (st - .4) / .3 * .14 : .36 + .64 * (1 - Math.pow(1 - cl((st - .7) / 2.3, 0, 1), 2.4)), hop = st < .4 ? Math.sin(st / .4 * Math.PI) * .5 : st < .7 ? Math.sin((st - .4) / .3 * Math.PI) * .18 : 0; if (st > .4 && first('b2')) sfx('thud', .35);
-      p = [lerp(L[0], Rr[0], v), y + .06 + hop, lerp(L[1], Rr[1], v)];
-      if (A.res === 'green' && st > 2.3) { const w = ease((st - 2.3) / .9), a0 = Math.atan2(Rr[1] - CUP[1], Rr[0] - CUP[0]), a = a0 - 2.4 * (1 - w); p = [CUP[0] + Math.cos(a) * (.19 + .1 * (1 - w)), y + .06, CUP[1] + Math.sin(a) * (.19 + .1 * (1 - w))]; if (st > 2.6 && first('lip')) sfx('tick'); } }
-    A.b = p; if (st > 3.5) { go(4); A.hint = A.res === 'green' ? '点一下：推杆' : A.res === 'sand' ? '点一下：沙坑救球' : '点一下：切杆'; } }
-  else if (A.s === 4) { if (TAP || REL || st > 4.5) { A.hint = ''; if (A.res === 'green') { go(6); A.n++; sfx('tick'); A.from = A.b.slice(); } else { go(5); A.n++; A.hud = '第' + cn(A.n) + '击'; sfx('tock', .6); if (A.res === 'sand') sfx('puff'); A.from = A.b.slice(); A.to = [CUP[0] + .2, CUP[1] + .09]; } } }
-  else if (A.s === 5) { const u = Math.min(1, st / 1.5), v = u < .75 ? u / .75 * .86 : .86 + (u - .75) / .25 * .14; A.b = [lerp(A.from[0], A.to[0], v), y + .06 + (u < .75 ? Math.sin(u / .75 * Math.PI) * 1.3 : 0), lerp(A.from[2], A.to[1], v)];
-    if (A.res === 'sand' && st < .8) for (let k = 0; k < 8; k++) Sm.pt(A.from[0] + Math.cos(k * .8) * st * 1.2, y + .2 + st * 1.2 * hash2(k, 291), A.from[2] + Math.sin(k * .8) * st * 1.2, .7 + st, .93, .9, .8, .5 * (1 - st / .8)); if (u > .75 && first('ch2')) sfx('thud', .4); if (u >= 1) { A.res = 'green'; go(4); A.hint = '点一下：推杆'; } }
-  else if (A.s === 6) { const a0 = Math.atan2(A.from[2] - CUP[1], A.from[0] - CUP[0]), u = Math.min(1, st / 1.25), rr = .19 * (1 - u * u * .75), an = a0 + u * u * 5.2;   // the putt takes the rim, goes most of the way round, and only then falls
-    A.b = [CUP[0] + Math.cos(an) * rr, y + .06 - (st > 1.25 ? Math.min(.16, (st - 1.25) * 1) : 0), CUP[1] + Math.sin(an) * rr]; if (st > .3 && first('rm')) sfx('tick'); if (st > 1.33 && first('in')) { sfx('plop'); sfx('ting'); A.hud = cn(A.n) + '击。'; } if (st > 2.7) { go(7); A.look = true; end(7); } }
-  else { if (st > .9) A.hud = '独行十八穴，犹未能减于九十击焉。'; }
-  // the eye: behind the ball down the line; then it follows the shot, and goes forward to stand by the green
-  const eb = [T0[0] - d0[0] * 1.75 + rt[0] * .34, y + 1.05, T0[1] - d0[1] * 1.75 + rt[1] * .34];
-  if (A.s < 2) { const want = [T0[0] + d0[0] * 7, y + .3, T0[1] + d0[1] * 7]; for (let k = 0; k < 3; k++) A.lk[k] += (want[k] - A.lk[k]) * Math.min(1, dt * 8); eye(eb[0], eb[1], eb[2], A.lk[0], A.lk[1], A.lk[2]); }
-  else if (A.s === 2) { for (let k = 0; k < 3; k++) A.lk[k] += (A.b[k] - A.lk[k]) * Math.min(1, dt * 7); eye(eb[0], eb[1], eb[2], A.lk[0], A.lk[1], A.lk[2]); }
-  else { const d = A.d, r2 = [-d[1], d[0]], g = A.s >= 7 ? ease(st / 5) : 0, near = [A.rest[0] - d[0] * (3.3 + 4 * g) + r2[0] * 1.1, y + .58 + 2.7 * g, A.rest[1] - d[1] * (3.3 + 4 * g) + r2[1] * 1.1], v = A.s === 3 ? ease(st / 2.1) : 1, tg = A.s >= 7 ? [CUP[0], y + 1.2 + 2.5 * g, CUP[1]] : A.b;
-    for (let k = 0; k < 3; k++) A.lk[k] += (tg[k] - A.lk[k]) * Math.min(1, dt * 6); eye(lerp(A.ep[0], near[0], v), lerp(A.ep[1], near[1], v), lerp(A.ep[2], near[2], v), A.lk[0], A.lk[1], A.lk[2]); }
-  // ball, tee peg, cup; the club in your hands for as long as you stand over the ball
-  M.box(A.b[0], y + .012, A.b[2], .12, .016, .12, SHADOW); if (!(A.s === 6 && st > .7) && A.s !== 7) M.box(A.b[0], A.b[1] + .02, A.b[2], .15, .15, .15, WHITE); if (A.s < 2) M.box(T0[0], y + .03, T0[1], .03, .06, .03, [.8, .2, .15]);
-  M.box(CUP[0], y + .006, CUP[1], .2, .012, .2, [.04, .06, .04]);
-  if (A.s < 2 || (A.s === 2 && st < .35)) { const fol = A.s === 2 ? st / .35 : 0, b = Math.max(0, swing), hh = vs(.24, -.3 + fol * .1, .5), hd = [T0[0] - d0[0] * (.14 + 1.0 * b) + d0[0] * fol * 1.1 + rt[0] * (.55 * b + .02), y + .04 + 1.0 * b * b + fol * .9, T0[1] - d0[1] * (.14 + 1.0 * b) + d0[1] * fol * 1.1 + rt[1] * (.55 * b + .02)];
-    stick(hh, hd, .035, GREY); M.box(hd[0], hd[1], hd[2], .15, .07, .09, [.1, .1, .12], -yaw0 - A.aim); const h2 = vs(.19, -.34 + fol * .1, .46); M.box(hh[0], hh[1], hh[2], .085, .1, .085, [.96, .96, .94]); M.box(h2[0], h2[1], h2[2], .085, .1, .085, SKIN); }
-  if (A.s === 0 && GS.down && A.pw > .03) for (let k = 1; k < 6; k++) { const hot = k / 5 <= A.pw + .01; G.pt(T0[0] + d0[0] * k * 1.3, y + .08, T0[1] + d0[1] * k * 1.3, .5, 1, hot ? .7 : 1, hot ? .25 : 1, hot ? .95 : .45); }
-  if (A.s === 2 && st < .4) for (let k = 0; k < 5; k++) M.box(T0[0] + d0[0] * st * 2.5 * hash2(k, 292) + rt[0] * (hash2(k, 293) - .5) * st, y + .08 + st * 2.6 * hash2(k, 294) - st * st * 5, T0[1] + d0[1] * st * 2.5 * hash2(k, 292) + rt[1] * (hash2(k, 293) - .5) * st, .06, .03, .06, [.3, .6, .24]);
-  if (A.s === 2 && st > .2) for (let k = 1; k < 5; k++) { const u = Math.max(0, st - k * .05) / A.tf; if (u < 1) G.pt(lerp(T0[0], A.L[0], u), y + .1 + Math.sin(u * Math.PI) * A.apex, lerp(T0[1], A.L[1], u), .5, 1, 1, 1, .35 * (1 - k / 5)); }
-  // monarchs resting on the mown grass, on their way south; the stroke puts them up
-  const MC = [T0[0] + Math.cos(yaw0) * 5 + .4, T0[1] + Math.sin(yaw0) * 5 + 1.5], OR = [.96, .46, .08];
-  const fly = (x, yy, z, hd, w, s) => { s = s || 1; M.box(x, yy, z, .12 * s, .02 * s, .025 * s, BLK, -hd); for (const d of [-1, 1]) { M.box(x - Math.sin(hd) * .07 * s * d * Math.cos(w), yy + .07 * s * Math.sin(Math.abs(w)), z + Math.cos(hd) * .07 * s * d * Math.cos(w), .11 * s, .012 * s, .14 * s, OR, -hd, d * w); } };
-  for (let k = 0; k < 14; k++) { const mx = MC[0] + (hash2(k, 295) - .5) * 2.6, mz = MC[1] + (hash2(k, 296) - .5) * 2.2, tau = A.mon < 0 ? -1 : t - A.mon - hash2(k, 297) * .4;
-    if (tau < 0) fly(mx, y + .06, mz, k * 1.3, 1.0 + .35 * Math.sin(t * 1.4 + k)); else { const r = .5 + tau * .45; fly(mx + Math.cos(k + tau * 2) * r, y + .06 + Math.min(tau * 1.5, 3 + 3 * hash2(k, 298)), mz + Math.sin(k + tau * 2) * r + Math.max(0, tau - 1.2) * 1.7, tau * 2 + k, Math.sin(t * 19 + k) * 1.1); } }
-  if (A.s >= 6) for (let k = 0; k < 18; k++) { const v = fr(t * .06 + k / 18), x = EYE[0] + F[0] * (2.5 + 4 * hash2(k, 299)) + (hash2(k, 301) - .5) * 5, z = EYE[2] - 9 + v * 18; fly(x + Math.sin(t + k) * .5, EYE[1] + 1.4 + 2.2 * hash2(k, 300) + Math.sin(t * .8 + k) * .3, z, 1.57, Math.sin(t * 16 + k) * 1.1, 2.2); }
+// ---------- 九月 挥杆: the closing three of a nine-hole course threaded through the prairie and the Celery Bog, seventy-seven strokes already on the card
+// (designed and written by Gemini Neon: physics GOLF_PHYS, the on-screen club strip and swing pad LF.golfUI, the state machine golf(), the drawing golfDraw())
+// ---------- B1: GOLF_PHYS (pure deterministic physics, zero DOM/Three.js; shared with headless Node)
+const GOLF_PHYS = (() => {
+const G = 6.2, CD = 0.016, CL = 0.28, CS = 0.34, G_PUTT = 5.8, BOG_Y = 21.72, DT = 1 / 60;
+// Clubs: 0 Wood(木), 1 Iron(铁), 2 Wedge(切), 3 Putter(推)
+const CLUBS = [
+{ id: 0, nm: '木', deg: 27, vMax: 14.0, sb: 0.35, ss: 1.00, teeOnly: true },
+{ id: 1, nm: '铁', deg: 38, vMax: 10.7, sb: 0.65, ss: 0.65, teeOnly: false },
+{ id: 2, nm: '切', deg: 50, vMax: 8.2, sb: 1.05, ss: 0.30, teeOnly: false },
+{ id: 3, nm: '推', deg: 0, vMax: 4.2, sb: 0.00, ss: 0.00, teeOnly: false }
+];
+// Lie properties by ground kind: e=bounce, mu=roll friction, pwr=max outgoing factor, loftAdd=deg, sbMul=spin
+function lieOf(k, K) {
+const PR = K.PRAIRIE != null ? K.PRAIRIE : 17;
+if (k === K.GREEN) return { nm: 'green', e: 0.34, mu: 1.15, pwr: 1.00, loftAdd: 0, sbMul: 1.0, water: false, noWood: false };
+if (k === K.TURF) return { nm: 'fairway', e: 0.42, mu: 1.75, pwr: 1.00, loftAdd: 0, sbMul: 1.0, water: false, noWood: false };
+if (k === K.SAND) return { nm: 'sand', e: 0.08, mu: 9.20, pwr: 0.66, loftAdd: 5, sbMul: 0.65, water: false, noWood: true };
+if (k === K.REED) return { nm: 'reed', e: 0.12, mu: 7.50, pwr: 0.56, loftAdd: 6, sbMul: 0.35, water: false, noWood: true };
+if (k === PR) return { nm: 'prairie', e: 0.20, mu: 4.80, pwr: 0.78, loftAdd: 2, sbMul: 0.55, water: false, noWood: true };
+if (k === K.BOG || k === K.WATER) return { nm: 'water', e: 0, mu: 99, pwr: 0, loftAdd: 0, sbMul: 0, water: true, noWood: true };
+if (k === K.TRAIL) return { nm: 'trail', e: 0.50, mu: 2.20, pwr: 0.92, loftAdd: 0, sbMul: 0.75, water: false, noWood: true };
+return { nm: 'rough', e: 0.26, mu: 3.90, pwr: 0.85, loftAdd: 1, sbMul: 0.65, water: false, noWood: true };
 }
+function windVec(Ewind, ET) {
+const th = -0.35 + 0.9 * Math.sin((ET || 0) * 3.1), spd = (Ewind || 0) * 2.2;
+return [Math.cos(th) * spd, Math.sin(th) * spd, th, spd];
+}
+// Sub-voxel analytic green relief & gradient (clamped so slope < MU_GREEN everywhere)
+function greenDz(x, z, hole) {
+if (!hole || !hole.slope) return 0;
+const du = x - hole.green[0], dv = z - hole.green[1], s = hole.slope;
+if (du * du + dv * dv > 12.25) return 0;
+return Math.max(-0.22, Math.min(0.22, s[0] * du + s[1] * dv + (s[2] || 0) * (du * du + dv * dv)));
+}
+function greenGrad(x, z, hole) {
+if (!hole || !hole.slope) return [0, 0];
+const du = x - hole.green[0], dv = z - hole.green[1], s = hole.slope;
+if (du * du + dv * dv > 12.25) return [0, 0];
+return [s[0] + 2 * (s[2] || 0) * du, s[1] + 2 * (s[2] || 0) * dv];
+}
+function surfY(x, z, k, env) {
+if (k === env.K.BOG) return BOG_Y;
+let y = env.gy(x, z);
+if (k === env.K.GREEN) y += greenDz(x, z, env.hole);
+return y;
+}
+function autoClub(dist, k, isTee, K) {
+if (k === K.GREEN) return 3;
+if (k === K.SAND || k === K.REED) return 2;
+if (dist <= 6.2 && k === K.TURF && !isTee) return 3;
+if (isTee && dist > 16.5) return 0;
+if (dist > 9.5) return 1;
+return 2;
+}
+function allowedClub(cid, k, isTee, K) {
+if (cid === 0) return isTee;
+if ((k === K.SAND || k === K.REED) && cid !== 2) return false;
+return true;
+}
+function sweetTime(power) { return 0.52 + 0.36 * power; }
+// Create initial ball physics state from player input
+function launch(pos, yaw, clubId, power, dx, holdT, kLie, isTee, K) {
+const c = CLUBS[clubId], lie = lieOf(kLie, K);
+const p = Math.max(0.10, Math.min(1, power));
+let q = 'sweet', spd, deg, sb, ss = 0, aimOff = 0;
+if (clubId === 3) {
+// Putting: pure ground roll, no fat/thin penalty, gentle curve for fine short-putt touch
+spd = (0.55 + 3.65 * Math.pow(p, 1.15)) * (kLie === K.GREEN ? 1.0 : 1.18);
+aimOff = Math.max(-0.12, Math.min(0.12, dx)) * 0.35;
+const th = yaw + aimOff;
+return {
+x: pos[0], y: pos[1], z: pos[2], vx: Math.cos(th) * spd, vy: 0, vz: Math.sin(th) * spd,
+sb: 0, ss: 0, mode: 'roll', club: 3, quality: 'putt', done: false, holed: false,
+water: false, t: 0, bounces: 0, crownCD: 0, lipCD: 0, entry: null, lastDry: [pos[0], pos[2]],
+from: [pos[0], pos[2]]
+};
+}
+const dtT = holdT - sweetTime(p);
+let pMul = 1, lMul = 1, sbMul = lie.sbMul;
+if (dtT < -0.16) {
+const e = Math.min(1, (-dtT - 0.16) / 0.25);
+pMul = 1 - 0.10 * e; lMul = 1 - 0.32 * e; sbMul *= (1 - 0.65 * e); q = 'thin';
+} else if (dtT > 0.16) {
+const e = Math.min(1, (dtT - 0.16) / 0.35);
+pMul = 1 - 0.26 * e; lMul = 1 - 0.12 * e; q = 'fat';
+}
+const dead = 0.025, adx = Math.abs(dx);
+const bend = adx > dead ? (dx > 0 ? 1 : -1) * Math.min(1, (adx - dead) / 0.15) : 0;
+ss = bend * c.ss;
+aimOff = bend * 0.06;
+const pCurve = 0.28 + 0.72 * p;
+spd = c.vMax * pCurve * (isTee ? 1.0 : lie.pwr) * pMul;
+deg = Math.max(8, (c.deg + (isTee ? 0 : lie.loftAdd)) * lMul);
+sb = c.sb * p * sbMul;
+const rad = deg * Math.PI / 180, th = yaw + aimOff, vh = Math.cos(rad) * spd;
+return {
+x: pos[0], y: pos[1] + 0.04, z: pos[2], vx: Math.cos(th) * vh, vy: Math.sin(rad) * spd, vz: Math.sin(th) * vh,
+sb, ss, mode: 'air', club: clubId, quality: q, done: false, holed: false,
+water: false, t: 0, bounces: 0, crownCD: 0, lipCD: 0, entry: null, lastDry: [pos[0], pos[2]],
+from: [pos[0], pos[2]]
+};
+}
+// Advance ball by one fixed step DT; writes event flags into ev (reused by caller, zero alloc)
+function step(b, wind, env, ev) {
+ev.bounce = 0; ev.sand = 0; ev.water = 0; ev.trunk = 0; ev.leaves = 0; ev.lip = 0; ev.hole = 0;
+if (b.done) return;
+b.t += DT;
+if (b.crownCD > 0) b.crownCD -= DT;
+if (b.lipCD > 0) b.lipCD -= DT;
+const K = env.K, pin = env.pin;
+if (b.mode === 'air') {
+const rvx = b.vx - wind[0], rvz = b.vz - wind[1], rvy = b.vy;
+const spd = Math.hypot(rvx, rvy, rvz) || 1e-4, vh = Math.hypot(rvx, rvz) || 1e-4;
+const drag = CD * spd;
+const lift = CL * b.sb * vh;
+// Right-hand perpendicular of heading in (+x east, +z south) is (-vz, vx)
+const side = CS * b.ss * vh, rx = -rvz / vh, rz = rvx / vh;
+b.vx += (-drag * rvx + side * rx) * DT;
+b.vz += (-drag * rvz + side * rz) * DT;
+b.vy += (-G - drag * rvy + lift) * DT;
+b.sb *= (1 - 0.18 * DT);
+b.ss *= (1 - 0.14 * DT);
+b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
+// Tree trunk & crown collisions
+const trees = env.trees;
+if (trees && b.t > 0.08) {
+for (let i = 0; i < trees.length; i++) {
+const tr = trees[i], dx = b.x - tr.x, dz = b.z - tr.z;
+if (Math.abs(dx) > tr.r + 0.4 || Math.abs(dz) > tr.r + 0.4) continue;
+const d2 = dx * dx + dz * dz;
+if (b.y >= tr.y && b.y <= tr.y + tr.th && d2 < 0.062) {
+const d = Math.sqrt(d2) || 0.01, nx = dx / d, nz = dz / d, dot = b.vx * nx + b.vz * nz;
+if (dot < 0) {
+b.vx = (b.vx - 2 * dot * nx) * 0.55;
+b.vz = (b.vz - 2 * dot * nz) * 0.55;
+b.vy *= 0.6;
+b.x = tr.x + nx * 0.27; b.z = tr.z + nz * 0.27;
+ev.trunk = 1;
+}
+} else if (b.crownCD <= 0) {
+const cy = tr.y + tr.th + tr.r * 0.55, dy = b.y - cy, cr = tr.r * 0.92;
+if (d2 + dy * dy < cr * cr) {
+b.vx *= 0.46; b.vz *= 0.46; b.vy = Math.min(b.vy * 0.35, 0.5);
+b.sb *= 0.2; b.ss *= 0.2; b.crownCD = 0.26;
+ev.leaves = 1;
+}
+}
+}
+}
+// Map bounds clamp
+const N = env.N || 176;
+if (b.x < 1 || b.x > N - 2 || b.z < 1 || b.z > N - 2) { b.vx *= -0.3; b.vz *= -0.3; b.x = Math.max(1, Math.min(N - 2, b.x)); b.z = Math.max(1, Math.min(N - 2, b.z)); }
+// Ground impact check
+const k = env.kindAt(b.x, b.z), lie = lieOf(k, K), sy = surfY(b.x, b.z, k, env);
+if (b.y <= sy + 0.02) {
+if (lie.water) {
+b.y = sy; b.vx = b.vy = b.vz = 0; b.water = true; b.done = true; b.entry = [b.x, b.z]; ev.water = 1; return;
+}
+b.y = sy + 0.02; b.lastDry[0] = b.x; b.lastDry[1] = b.z;
+const vyIn = -b.vy;
+if (vyIn > 0.75 && b.bounces < 4 && lie.e > 0.05) {
+b.bounces++;
+b.vy = vyIn * lie.e;
+const hKeep = k === K.GREEN ? Math.max(0.32, 0.78 - 0.36 * b.sb) : (k === K.SAND ? 0.22 : 0.68);
+b.vx *= hKeep; b.vz *= hKeep; b.sb *= 0.45;
+ev.bounce = Math.min(1, vyIn / 7);
+if (k === K.SAND) ev.sand = 1;
+} else {
+b.vy = 0; b.mode = 'roll';
+if (k === K.SAND) { b.vx *= 0.25; b.vz *= 0.25; ev.sand = 1; }
+else if (k === K.GREEN) { b.vx *= (1 - 0.28 * b.sb); b.vz *= (1 - 0.28 * b.sb); }
+ev.bounce = 0.25;
+}
+}
+} else {
+// Rolling mode
+const k = env.kindAt(b.x, b.z), lie = lieOf(k, K);
+if (lie.water) { b.vx = b.vy = b.vz = 0; b.water = true; b.done = true; b.entry = [b.x, b.z]; ev.water = 1; return; }
+const y0 = surfY(b.x, b.z, k, env);
+let ax = 0, az = 0;
+if (k === K.GREEN) {
+const g = greenGrad(b.x, b.z, env.hole);
+ax -= G_PUTT * g[0]; az -= G_PUTT * g[1];
+}
+const sp = Math.hypot(b.vx, b.vz);
+if (sp > 1e-4) {
+const dec = Math.min(sp / DT, lie.mu);
+ax -= (b.vx / sp) * dec; az -= (b.vz / sp) * dec;
+}
+b.vx += ax * DT; b.vz += az * DT;
+const nx = b.x + b.vx * DT, nz = b.z + b.vz * DT;
+const kn = env.kindAt(nx, nz), yn = surfY(nx, nz, kn, env);
+// Handle voxel terrace steps cleanly
+if (yn > y0 + 0.38 && kn !== K.BOG && kn !== K.WATER) {
+// Bounced off an upward terrace riser (round 4: a 1-unit step damps softer, a cliff still kicks back)
+const damp = yn > y0 + 1.25 ? -0.32 : -0.16;
+b.vx *= damp; b.vz *= damp; ev.bounce = 0.2;
+} else if (yn < y0 - 0.38 && kn !== K.BOG && kn !== K.WATER) {
+// Rolled off a downward terrace step -> brief drop in air
+b.x = nx; b.z = nz; b.y = y0 + 0.02; b.vy = -0.2; b.mode = 'air';
+} else {
+b.x = nx; b.z = nz; b.y = yn + 0.02;
+if (!lieOf(kn, K).water) { b.lastDry[0] = b.x; b.lastDry[1] = b.z; }
+}
+// Cup capture & lip-out check
+if (pin) {
+const dc = Math.hypot(b.x - pin[0], b.z - pin[1]), sp2 = Math.hypot(b.vx, b.vz);
+if (dc < 0.135 && sp2 < 1.85) {
+b.x = pin[0]; b.z = pin[1]; b.vx = b.vz = 0; b.holed = true; b.done = true; ev.hole = 1; return;
+} else if (dc < 0.165 && sp2 >= 1.85 && sp2 < 2.65 && b.lipCD <= 0) {
+const rx = (b.x - pin[0]) / (dc || 0.01), rz = (b.z - pin[1]) / (dc || 0.01);
+b.vx = (b.vx * 0.55 - rz * 0.65); b.vz = (b.vz * 0.55 + rx * 0.65);
+b.lipCD = 0.35; ev.lip = 1;
+}
+}
+if (Math.hypot(b.vx, b.vz) < 0.045 && (k !== K.GREEN || Math.hypot(ax, az) < 0.25)) {
+b.vx = b.vz = 0; b.done = true;
+}
+}
+if (b.t > 12) { b.vx = b.vy = b.vz = 0; b.done = true; }
+}
+// Find dry drop point stepping back from water entry toward stroke origin
+function waterDrop(entry, from, env) {
+const dx = from[0] - entry[0], dz = from[1] - entry[1], d = Math.hypot(dx, dz) || 1;
+const ux = dx / d, uz = dz / d;
+for (let s = 0.6; s < d; s += 0.5) {
+const px = entry[0] + ux * s, pz = entry[1] + uz * s;
+if (!lieOf(env.kindAt(px, pz), env.K).water) {
+// Step one more unit back if still dry, so player isn't standing in the edge
+const qx = px + ux * 0.9, qz = pz + uz * 0.9;
+return !lieOf(env.kindAt(qx, qz), env.K).water ? [qx, qz] : [px, pz];
+}
+}
+return [from[0], from[1]];
+}
+// Partial bending putt preview (writes up to maxPts [x,y,z] into out, covering ~45% of roll)
+function puttPreview(pos, yaw, power, env, out, maxPts) {
+const k = env.kindAt(pos[0], pos[2]);
+const sim = launch(pos, yaw, 3, power, 0, 0, k, false, env.K);
+const ev = { bounce: 0, sand: 0, water: 0, trunk: 0, leaves: 0, lip: 0, hole: 0 };
+const noPinEnv = { gy: env.gy, kindAt: env.kindAt, trees: null, hole: env.hole, pin: null, K: env.K, N: env.N };
+const total = Math.max(12, Math.floor((0.45 + 1.55 * power) * 60 * 0.45));
+const stride = Math.max(2, Math.floor(total / maxPts));
+let n = 0;
+for (let i = 1; i <= total && !sim.done && n < maxPts; i++) {
+step(sim, [0, 0], noPinEnv, ev);
+if (i % stride === 0) { out[n][0] = sim.x; out[n][1] = sim.y + 0.04; out[n][2] = sim.z; n++; }
+}
+return n;
+}
+return { CLUBS, BOG_Y, DT, lieOf, windVec, greenDz, greenGrad, surfY, autoClub, allowedClub, sweetTime, launch, step, waterDrop, puttPreview };
+})();
+
+
+// ---------- B2: LF.golfUI (minimal translucent phone/desktop overlay; self-hides if golf() stops)
+LF.golfUI = (() => {
+let root = null, lastTick = 0, raf = 0, cb = {};
+const pad = { down: false, id: -1, x0: 0, y0: 0, dx: 0, dy: 0, t0: 0, t: 0, rel: null };
+let scoutHeld = false, clubEls = [], ringEl = null, dotEl = null, pickerEl = null, gridEl = null;
+
+function mount() {
+if (root) return;
+const st = document.createElement('style');
+st.textContent = `
+#gUI{position:fixed;inset:0;pointer-events:none;z-index:20;display:none;font-family:serif;user-select:none;-webkit-user-select:none}
+#gUI .btn{pointer-events:auto;background:rgba(16,24,18,.62);color:#eef2e6;border:1px solid rgba(255,255,255,.26);border-radius:18px;padding:6px 11px;font-size:14px;backdrop-filter:blur(4px);cursor:pointer}
+#gUI .btn.on{background:rgba(232,188,78,.88);color:#181a14;border-color:#fff5c2;font-weight:700}
+#gUI .btn.dis{opacity:.32;pointer-events:none}
+#gClubs{position:absolute;left:12px;bottom:20px;display:flex;flex-direction:column;gap:7px}
+#gPad{pointer-events:auto;position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 38% 35%,#fff,#d8dcd4 68%,#9ea59a);box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 2px rgba(255,255,255,.6);touch-action:none}
+#gRing{position:absolute;inset:-10px;border-radius:50%;border:3px solid rgba(255,255,255,.35);transform:scale(.85);opacity:0;transition:border-color .06s}
+#gDot{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#f2b632;opacity:0}
+#gScout{position:absolute;right:14px;bottom:28px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0;font-size:15px}
+#gPickBtn{position:absolute;right:12px;top:52px}
+#gPick{pointer-events:auto;position:absolute;right:12px;top:92px;background:rgba(14,20,16,.84);border:1px solid rgba(255,255,255,.24);border-radius:12px;padding:10px;display:none;flex-direction:column;gap:6px;width:168px}
+#gGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+#gGrid .btn{padding:6px 0;text-align:center;border-radius:8px;font-size:13px}`;
+document.head.appendChild(st);
+root = document.createElement('div');
+root.id = 'gUI';
+root.innerHTML = `<div id="gClubs"></div><div id="gPad"><div id="gRing"></div><div id="gDot"></div></div><button id="gScout" class="btn">眺</button><button id="gPickBtn" class="btn">选穴</button><div id="gPick"><button id="gClose3" class="btn">收官三穴 (77击)</button><div id="gGrid"></div></div>`;
+document.body.appendChild(root);
+
+const clubsBox = root.querySelector('#gClubs');
+clubEls = GOLF_PHYS.CLUBS.map(c => {
+const b = document.createElement('button'); b.className = 'btn'; b.textContent = c.nm;
+b.addEventListener('pointerdown', e => { e.stopPropagation(); cb.club && cb.club(c.id); });
+clubsBox.appendChild(b); return b;
+});
+const padEl = root.querySelector('#gPad');
+ringEl = root.querySelector('#gRing'); dotEl = root.querySelector('#gDot');
+const shortSide = () => Math.min(window.innerWidth || 390, window.innerHeight || 760);
+padEl.addEventListener('pointerdown', e => {
+e.stopPropagation(); e.preventDefault(); padEl.setPointerCapture(e.pointerId);
+pad.down = true; pad.id = e.pointerId; pad.x0 = e.clientX; pad.y0 = e.clientY;
+pad.dx = 0; pad.dy = 0; pad.t0 = performance.now() * 0.001; pad.t = 0; pad.rel = null;
+});
+padEl.addEventListener('pointermove', e => {
+if (!pad.down || e.pointerId !== pad.id) return;
+e.stopPropagation(); const s = shortSide();
+pad.dx = (e.clientX - pad.x0) / s; pad.dy = (e.clientY - pad.y0) / s;
+pad.t = performance.now() * 0.001 - pad.t0;
+});
+const endPad = e => {
+if (!pad.down || e.pointerId !== pad.id) return;
+e.stopPropagation(); pad.down = false; pad.t = performance.now() * 0.001 - pad.t0;
+pad.rel = { dx: pad.dx, dy: pad.dy, t: pad.t };
+};
+padEl.addEventListener('pointerup', endPad); padEl.addEventListener('pointercancel', endPad);
+
+const sc = root.querySelector('#gScout');
+sc.addEventListener('pointerdown', e => { e.stopPropagation(); scoutHeld = true; sc.classList.add('on'); });
+const scUp = e => { e.stopPropagation(); scoutHeld = false; sc.classList.remove('on'); };
+sc.addEventListener('pointerup', scUp); sc.addEventListener('pointercancel', scUp); sc.addEventListener('pointerleave', scUp);
+
+pickerEl = root.querySelector('#gPick'); gridEl = root.querySelector('#gGrid');
+root.querySelector('#gPickBtn').addEventListener('pointerdown', e => {
+e.stopPropagation(); pickerEl.style.display = pickerEl.style.display === 'flex' ? 'none' : 'flex';
+});
+root.querySelector('#gClose3').addEventListener('pointerdown', e => {
+e.stopPropagation(); pickerEl.style.display = 'none'; cb.mode3 && cb.mode3();
+});
+}
+function setHoles(holes) {
+mount(); gridEl.innerHTML = '';
+holes.forEach((h, idx) => {
+const b = document.createElement('button'); b.className = 'btn'; b.textContent = (h.n || idx + 1) + '穴';
+b.addEventListener('pointerdown', e => { e.stopPropagation(); pickerEl.style.display = 'none'; cb.pick && cb.pick(idx); });
+gridEl.appendChild(b);
+});
+}
+function watch() {
+if (!root || root.style.display === 'none') { raf = 0; return; }
+if (performance.now() - lastTick > 260) { hide(); raf = 0; return; }
+raf = requestAnimationFrame(watch);
+}
+function sync(state) {
+mount(); lastTick = performance.now();
+root.style.display = state.visible ? 'block' : 'none';
+if (!raf && state.visible) raf = requestAnimationFrame(watch);
+clubEls.forEach((el, i) => {
+el.classList.toggle('on', i === state.club);
+el.classList.toggle('dis', !state.allowed[i]);
+});
+// Tempo ring & lateral dot visual feedback during pullback
+if (state.pulling) {
+const sc = 0.85 + 0.55 * state.pw;
+ringEl.style.opacity = '1'; ringEl.style.transform = `scale(${sc.toFixed(2)})`;
+ringEl.style.borderColor = state.sweet ? '#ffd95e' : (state.late ? '#e26a4b' : 'rgba(255,255,255,.55)');
+dotEl.style.opacity = '1';
+dotEl.style.transform = `translate(${(Math.max(-1, Math.min(1, state.dx * 7)) * 22).toFixed(1)}px,${(state.pw * 18).toFixed(1)}px)`;
+} else { ringEl.style.opacity = '0'; dotEl.style.opacity = '0'; }
+}
+function consumeRel() { const r = pad.rel; pad.rel = null; return r; }
+function hide() { if (root) { root.style.display = 'none'; pickerEl.style.display = 'none'; } scoutHeld = false; pad.down = false; pad.rel = null; }
+function bind(handlers) { cb = handlers || {}; }
+return { bind, setHoles, sync, hide, pad, consumeRel, get scout() { return scoutHeld; } };
+})();
+
+
+// ---------- B3: function golf() — state machine, input, physics loop, camera & unseen-hand finale
+function golf() {
+const P = GOLF_PHYS, N = LF.N || 176, dt = Math.min(A.dt || 0.016, 0.05), t = A.t, st = A.st;
+const kindAt = (x, z) => kind[I(cl(Math.floor(x), 0, N - 1), cl(Math.floor(z), 0, N - 1))];
+// Fallback 3-hole set if LF.holes has not yet been populated by core.js
+const HOLES = (LF.holes && LF.holes.length) ? LF.holes : [
+{ n: 16, par: 5, tee: [11, 38], green: [34, 54], pins: [[34, 54]], slope: [0.018, -0.012, 0.005], len: 33 },
+{ n: 17, par: 3, tee: [46, 48], green: [34, 42], pins: [[34, 42]], slope: [-0.020, 0.015, -0.006], len: 13 },
+{ n: 18, par: 4, tee: [47, 45], green: [62, 26], pins: [[62, 26]], slope: [0.022, 0.014, -0.004], len: 24 }
+];
+const start3Idx = Math.max(0, HOLES.length - 3);
+const env = { gy, kindAt, trees: LF.trees, hole: null, pin: null, K, N };
+const ev = { bounce: 0, sand: 0, water: 0, trunk: 0, leaves: 0, lip: 0, hole: 0 };
+
+function loadHole(g, idx, resetCard, freePlay) {
+g.hi = cl(idx, 0, HOLES.length - 1);
+const h = HOLES[g.hi];
+g.pin = (h.pins && h.pins.length) ? h.pins[Math.floor(hash2(g.hi, 41) * h.pins.length)] : h.green;
+g.free = !!freePlay;
+if (resetCard) { g.total = freePlay ? 0 : 77; g.scores = []; }
+g.holeStr = 0; g.isTee = true;
+const ty = gy(h.tee[0], h.tee[1]);
+g.b = [h.tee[0], ty + 0.06, h.tee[1]];
+g.yaw0 = Math.atan2(g.pin[1] - h.tee[1], g.pin[0] - h.tee[0]);
+g.aim = 0; g.aim0 = 0; g.aimDrag = false; g.pw = 0; g.dx = 0; g.holdT = 0;
+g.club = P.autoClub(Math.hypot(g.pin[0] - g.b[0], g.pin[1] - g.b[2]), K.TURF, true, K);
+g.phys = null; g.trails = 0; g.fxT = -9; g.fxType = ''; g.fxPos = [0, 0, 0];
+g.monT = -1; g.demoShot = 0; g.penBeat = 0;
+const d0 = [Math.cos(g.yaw0), Math.sin(g.yaw0)], rt = [-d0[1], d0[0]];
+g.cam = [g.b[0] - d0[0] * 1.7 + rt[0] * 0.28, g.b[1] + 1.05, g.b[2] - d0[1] * 1.7 + rt[1] * 0.28];
+g.lk = [g.b[0] + d0[0] * 7, g.b[1] + 0.3, g.b[2] + d0[1] * 7];
+updateHud(g); go(0);
+}
+function updateHud(g) {
+const h = HOLES[g.hi], num = h.n || (g.hi + 1);
+A.hud = g.free
+? `第${cn(num)}穴 ${cn(h.par)}杆 第${cn(g.holeStr + 1)}击`
+: `第${cn(num)}穴 ${cn(h.par)}杆 已${cn(g.total)}击`;
+}
+if (first('i')) {
+A.look = false; A.hint = '拖白球下拉挥杆，划屏瞄准';
+const g = A.g = {
+engaged: false, demo: false, hi: start3Idx, total: 77, holeStr: 0, free: false, scores: [],
+b: [0, 0, 0], pin: [0, 0], yaw0: 0, aim: 0, aim0: 0, aimDrag: false, pw: 0, dx: 0, holdT: 0,
+club: 0, isTee: true, phys: null, cam: [0, 0, 0], lk: [0, 0, 0], walkFrom: [0, 0, 0], walkTo: [0, 0, 0],
+trail: Array.from({ length: 10 }, () => [0, 0, 0]), trailN: 0,
+prevPts: Array.from({ length: 6 }, () => [0, 0, 0]), prevN: 0,
+fxT: -9, fxType: '', fxPos: [0, 0, 0], monT: -1, demoShot: 0, simAcc: 0, penBeat: 0
+};
+LF.golfUI.setHoles(HOLES);
+LF.golfUI.bind({
+club: cid => {
+g.engaged = true; g.demo = false;
+const k = kindAt(g.b[0], g.b[2]);
+if (A.s === 0 && P.allowedClub(cid, k, g.isTee, K)) g.club = cid;
+},
+pick: idx => { g.engaged = true; g.demo = false; loadHole(g, idx, true, true); A.hint = '选穴试打'; },
+mode3: () => { g.engaged = true; g.demo = false; loadHole(g, start3Idx, true, false); A.hint = '收官三穴，七十七击起'; }
+});
+loadHole(g, start3Idx, true, false);
+}
+
+const g = A.g, h = HOLES[g.hi];
+env.hole = h; env.pin = g.pin;
+const wind = P.windVec(E.wind, E.T);
+const kNow = kindAt(g.b[0], g.b[2]);
+const distPin = Math.hypot(g.pin[0] - g.b[0], g.pin[1] - g.b[2]);
+const yaw = g.yaw0 + g.aim, d0 = [Math.cos(yaw), Math.sin(yaw)], rt = [-d0[1], d0[0]];
+let swingPose = 0; // 0..1 backswing visual
+
+// Unseen hand trigger: untouched viewer gets a 40s 18th-hole vignette after 5.5s
+const padRel = LF.golfUI.consumeRel();
+const userInput = LF.golfUI.pad.down || !!padRel || GS.down || !!REL || !!TAP;
+if (userInput && !g.engaged) {
+g.engaged = true;
+if (g.demo) { g.demo = false; loadHole(g, start3Idx, true, false); A.hint = '拖白球下拉挥杆'; }
+}
+if (!g.engaged && !g.demo && A.s === 0 && st > 5.5) {
+g.demo = true; A.hint = '';
+loadHole(g, HOLES.length - 1, false, false);
+g.total = 86; updateHud(g);
+}
+
+// ---- STATE 0: ADDRESS (aim, scout, pullback) ----
+let pulling = false, isSweet = false, isLate = false;
+if (A.s === 0) {
+// (round 4, Gemini) the unseen hand: seeded, wind-aware, never under ninety
+if (g.demo) {
+// Seeded, wind-aware 18th-hole choreography guaranteed to finish >= 90
+const useWp = g.demoShot === 0 && h.wp && Math.hypot(g.b[0] - h.wp[0], g.b[2] - h.wp[1]) > 5;
+const tgt = useWp ? h.wp : g.pin;
+const dxT = tgt[0] - g.b[0] - (g.club < 3 ? wind[0] * 0.75 : 0);
+const dzT = tgt[1] - g.b[2] - (g.club < 3 ? wind[1] * 0.75 : 0);
+const dTgt = Math.hypot(dxT, dzT);
+let wantAim = Math.atan2(dzT, dxT) - g.yaw0;
+while (wantAim > Math.PI) wantAim -= 6.283185;
+while (wantAim < -Math.PI) wantAim += 6.283185;
+
+let targetP, demoDx = 0;
+if (g.club === 3) {
+const gr = P.greenGrad((g.b[0] + g.pin[0]) * 0.5, (g.b[2] + g.pin[1]) * 0.5, h);
+const ax = g.pin[0] - g.b[0] + gr[0] * dTgt * 1.25;
+const az = g.pin[1] - g.b[2] + gr[1] * dTgt * 1.25;
+wantAim = Math.atan2(az, ax) - g.yaw0;
+while (wantAim > Math.PI) wantAim -= 6.283185;
+while (wantAim < -Math.PI) wantAim += 6.283185;
+// If holing this putt would finish under 90 (total+1 <= 89), shade aim for a heartbreak lip-out
+const wouldBreak90 = (g.total + 1) < 90;
+if (wouldBreak90) wantAim += (dTgt < 1.5 ? 0.14 : 0.065);
+const vNeed = Math.sqrt(Math.max(0.08, 2 * 1.15 * Math.max(0.2, Math.hypot(ax, az))));
+targetP = cl(Math.pow(Math.max(0.06, (vNeed - 0.55) / 3.65), 1 / 1.15), 0.16, 0.94);
+if (wouldBreak90 && dTgt > 1.2) targetP = cl(targetP * 0.92, 0.16, 0.88);
+} else {
+const lieMul = g.isTee ? 1.0 : P.lieOf(kNow, K).pwr;
+const maxC = g.club === 0 ? 20.5 : (g.club === 1 ? 14.5 : 8.8);
+const dNeed = dTgt / Math.max(0.5, lieMul);
+targetP = cl(((dNeed / maxC) - 0.28) / 0.72, 0.30, 0.92);
+// Gentle seeded fade off the 18th tee & conservative miss-side on approach so it won't dunk for 88
+demoDx = g.demoShot === 0 ? 0.04 : ((g.total + 1 < 90) ? 0.035 : 0);
+if (g.demoShot === 1 && (g.total + 1) < 90) wantAim += 0.04;
+}
+
+g.aim += (cl(wantAim, -0.78, 0.78) - g.aim) * Math.min(1, dt * 5);
+if (st > 0.95) {
+const u = cl((st - 0.95) / 0.82, 0, 1);
+g.pw = targetP * ease(u); g.dx = demoDx; g.holdT = P.sweetTime(g.pw);
+swingPose = g.pw;
+if (u >= 1) { g.demoShot++; go(1); sfx('swish', g.club === 3 ? 0.35 : 0.8); }
+}
+} else {
+const pyN = GS.py0 > 1.5 ? GS.py0 / (window.innerHeight || 760) : GS.py0;
+const onPad = LF.golfUI.pad.down;
+const lowCanvas = !onPad && GS.down && pyN > 0.58;
+if (onPad || lowCanvas) {
+pulling = true; g.aimDrag = false;
+const dy = onPad ? LF.golfUI.pad.dy : GS.dy, dx = onPad ? LF.golfUI.pad.dx : GS.dx;
+g.holdT = onPad ? LF.golfUI.pad.t : GS.t;
+const wantP = cl(dy / 0.32, 0, 1);
+g.pw += (wantP - g.pw) * Math.min(1, dt * 16);
+g.dx += (cl(dx, -0.22, 0.22) - g.dx) * Math.min(1, dt * 16);
+const dtT = g.holdT - P.sweetTime(g.pw);
+isSweet = g.club === 3 || Math.abs(dtT) <= 0.16;
+isLate = g.club < 3 && dtT > 0.16;
+} else if (GS.down && pyN <= 0.58) {
+// Upper screen: horizontal drag aims, upward drag scouts
+if (!g.aimDrag) { g.aimDrag = true; g.aim0 = g.aim; }
+g.aim = cl(g.aim0 - GS.dx * 1.15, -0.78, 0.78);
+g.pw *= Math.exp(-dt * 8);
+} else {
+g.aimDrag = false; g.pw *= Math.exp(-dt * 8);
+}
+swingPose = g.pw;
+const rel = padRel || (REL && pyN > 0.58 ? { dx: REL.dx, dy: REL.dy, t: g.holdT } : null);
+if (rel && rel.dy > 0.045) {
+g.pw = cl(rel.dy / 0.32, 0.12, 1); g.dx = cl(rel.dx, -0.22, 0.22); g.holdT = rel.t || g.holdT;
+A.hint = ''; go(1); sfx('swish', g.club === 3 ? 0.35 : 0.8);
+}
+}
+// Partial curved putt preview while pulling back the putter
+g.prevN = (g.club === 3 && (pulling || g.demo) && g.pw > 0.05)
+? P.puttPreview(g.b, yaw, g.pw, env, g.prevPts, 6) : 0;
+}
+
+// ---- STATE 1: DOWNSWING & STRIKE ----
+else if (A.s === 1) {
+const dur = g.club === 3 ? 0.11 : 0.14;
+swingPose = g.pw * (1 - cl(st / dur, 0, 1));
+if (st >= dur) {
+g.phys = P.launch(g.b, yaw, g.club, g.pw, g.dx, g.holdT, kNow, g.isTee, K);
+g.total++; g.holeStr++; g.isTee = false; g.trailN = 0; g.simAcc = 0;
+if (g.hi === HOLES.length - 1 && g.holeStr === 1) g.monT = t; // flush monarchs on 18th tee
+updateHud(g);
+if (g.club === 3) sfx('tick', 0.85);
+else if (g.phys.quality === 'thin') sfx('thin', 0.85);
+else if (g.phys.quality === 'fat') { sfx('fat', 0.9); A.shk = 0.06; }
+else { sfx('tock', 0.9); A.shk = g.club === 0 ? 0.05 : 0.03; }
+if (kNow === K.SAND) { sfx('puff', 0.85); g.fxT = t; g.fxType = 'sand'; g.fxPos = g.b.slice(); }
+else if (kNow === K.REED || kNow === (K.PRAIRIE || 17)) { sfx('rustle', 0.7); g.fxT = t; g.fxType = 'reed'; g.fxPos = g.b.slice(); }
+else if (g.club < 3) { g.fxT = t; g.fxType = 'divot'; g.fxPos = g.b.slice(); }
+go(2);
+}
+}
+
+// ---- STATE 2: BALL FLIGHT & ROLL (fixed 60 Hz integration) ----
+else if (A.s === 2) {
+g.simAcc += dt;
+while (g.simAcc >= P.DT && !g.phys.done) {
+g.simAcc -= P.DT;
+P.step(g.phys, wind, env, ev);
+if (ev.bounce > 0.15) sfx('thud', cl(ev.bounce * 0.75, 0.2, 0.8));
+if (ev.sand) { sfx('puff', 0.7); g.fxT = t; g.fxType = 'sand'; g.fxPos = [g.phys.x, g.phys.y, g.phys.z]; }
+if (ev.trunk) { sfx('wood', 0.85); A.shk = 0.04; }
+if (ev.leaves) { sfx('rustle', 0.75); g.fxT = t; g.fxType = 'leaf'; g.fxPos = [g.phys.x, g.phys.y, g.phys.z]; }
+if (ev.lip) sfx('tick', 0.75);
+if (ev.water) { sfx('plop', 0.9); sfx('splash', 0.9); g.fxT = t; g.fxType = 'water'; g.fxPos = [g.phys.x, g.phys.y, g.phys.z]; }
+if (ev.hole) { sfx('plop', 0.85); sfx('ting', 0.9); }
+}
+g.b[0] = g.phys.x; g.b[1] = g.phys.y; g.b[2] = g.phys.z;
+// Record short white flight trail
+if (g.phys.mode === 'air' && Math.floor(g.phys.t * 22) > g.trailN && g.trailN < 10) {
+g.trail[g.trailN][0] = g.b[0]; g.trail[g.trailN][1] = g.b[1]; g.trail[g.trailN][2] = g.b[2]; g.trailN++;
+}
+if (g.phys.done) {
+if (g.phys.holed) {
+if (g.demo && g.total < 90) g.total = 90; // idle viewer never contradicts the poem
+g.scores.push(g.holeStr);
+const relPar = g.holeStr - h.par;
+const tag = relPar <= -2 ? '老鹰！' : relPar === -1 ? '小鸟！' : relPar === 0 ? '标准杆。' : relPar === 1 ? '柏忌。' : `＋${relPar}。`;
+A.hud = g.free ? `${cn(g.holeStr)}击 ${tag}` : `第${cn(h.n || g.hi + 1)}穴${cn(g.holeStr)}击 共${cn(g.total)}击`;
+go(5);
+} else if (g.phys.water) {
+g.total++; g.holeStr++; g.penBeat = 1;
+A.hud = `落水罚一杆 已${cn(g.total)}击`;
+go(3);
+} else {
+g.penBeat = 0; go(3);
+}
+}
+}
+
+// ---- STATE 3: SETTLE / WATER DROP ----
+else if (A.s === 3) {
+if (st > (g.penBeat ? 1.45 : 0.65)) {
+if (g.penBeat) {
+const dp = P.waterDrop(g.phys.entry || [g.b[0], g.b[2]], g.phys.from, env);
+g.b = [dp[0], gy(dp[0], dp[1]) + 0.04, dp[1]];
+g.penBeat = 0;
+}
+// 9-stroke mercy cap per hole
+if (g.holeStr >= 9) { g.scores.push(g.holeStr); A.hud = `九击封顶 共${cn(g.total)}击`; go(5); }
+else {
+const nk = kindAt(g.b[0], g.b[2]), nd = Math.hypot(g.pin[0] - g.b[0], g.pin[1] - g.b[2]);
+g.yaw0 = Math.atan2(g.pin[1] - g.b[2], g.pin[0] - g.b[0]); g.aim = 0; g.pw = 0; g.dx = 0;
+g.club = P.autoClub(nd, nk, false, K);
+const d1 = [Math.cos(g.yaw0), Math.sin(g.yaw0)], r1 = [-d1[1], d1[0]];
+const back = g.club === 3 ? 1.3 : 1.7, up = g.club === 3 ? 0.74 : 1.05;
+g.walkFrom = g.cam.slice();
+g.walkTo = [g.b[0] - d1[0] * back + r1[0] * 0.28, g.b[1] + up, g.b[2] - d1[1] * back + r1[1] * 0.28];
+g.walkDist = Math.hypot(g.walkTo[0] - g.walkFrom[0], g.walkTo[2] - g.walkFrom[2]);
+updateHud(g); go(4);
+}
+}
+}
+
+// ---- STATE 4: SMOOTH WALK GLIDE TO BALL ----
+else if (A.s === 4) {
+const wDur = g.walkDist < 6 ? 0.95 : 1.35, u = cl(st / wDur, 0, 1), w = ease(u);
+const lift = g.walkDist >= 6 ? Math.sin(u * Math.PI) * 2.1 : Math.sin(u * Math.PI) * 0.2;
+g.cam[0] = lerp(g.walkFrom[0], g.walkTo[0], w);
+g.cam[1] = lerp(g.walkFrom[1], g.walkTo[1], w) + lift;
+g.cam[2] = lerp(g.walkFrom[2], g.walkTo[2], w);
+if (u >= 1) go(0);
+}
+
+// ---- STATE 5: HOLE-OUT BEAT ----
+else if (A.s === 5) {
+if (st > 2.3) {
+if (g.free) { loadHole(g, (g.hi + 1) % HOLES.length, true, true); }
+else if (g.hi < HOLES.length - 1) { loadHole(g, g.hi + 1, false, false); }
+else {
+// Closing 18th finished! Short sub-90 beat if under 90, then the poem's line
+if (g.total < 90) { A.hud = `${cn(g.total)}击——竟减于九十！`; sfx('ting', 1); }
+else { A.hud = `${cn(g.total)}击。`; }
+go(6);
+}
+}
+}
+
+// ---- STATE 6: ROUND FINALE & POEM VERSE ----
+else if (A.s === 6) {
+if (st > 2.4 && first('poem')) {
+A.hud = '独行十八穴，犹未能减于九十击焉。';
+A.look = true; end(7);
+}
+}
+
+// ---- CAMERA CHOREOGRAPHY ----
+const scout = A.s === 0 && !g.demo && (LF.golfUI.scout || (g.aimDrag && GS.dy < -0.05));
+if (A.s <= 1) {
+const back = g.club === 3 ? 1.3 : 1.7, up = (g.club === 3 ? 0.74 : 1.05) + (scout ? 3.4 : 0);
+const wantC = [g.b[0] - d0[0] * (back + (scout ? 1.5 : 0)) + rt[0] * 0.28, g.b[1] + up, g.b[2] - d0[1] * (back + (scout ? 1.5 : 0)) + rt[1] * 0.28];
+const wantL = scout ? [g.pin[0], gy(g.pin[0], g.pin[1]) + 0.4, g.pin[1]] : [g.b[0] + d0[0] * 7, g.b[1] + (g.club === 3 ? -0.05 : 0.35), g.b[2] + d0[1] * 7];
+for (let i = 0; i < 3; i++) { g.cam[i] += (wantC[i] - g.cam[i]) * Math.min(1, dt * 9); g.lk[i] += (wantL[i] - g.lk[i]) * Math.min(1, dt * 9); }
+} else if (A.s === 2 || A.s === 3) {
+// Hold 0.45s behind strike, then glide into trailing chase & low landing angle
+if (A.s === 2 && st > 0.45) {
+const sp = Math.hypot(g.phys.vx, g.phys.vz);
+const fx = sp > 0.4 ? g.phys.vx / sp : d0[0], fz = sp > 0.4 ? g.phys.vz / sp : d0[1];
+const byG = gy(g.b[0], g.b[2]), low = g.b[1] < byG + 1.4;
+const wantC = [g.b[0] - fx * (low ? 3.2 : 2.8) + rt[0] * 0.55, Math.max(byG + 0.85, g.b[1] + (low ? 0.95 : 1.1)), g.b[2] - fz * (low ? 3.2 : 2.8) + rt[1] * 0.55];
+for (let i = 0; i < 3; i++) g.cam[i] += (wantC[i] - g.cam[i]) * Math.min(1, dt * 4.5);
+}
+for (let i = 0; i < 3; i++) g.lk[i] += (g.b[i] - g.lk[i]) * Math.min(1, dt * 8);
+} else if (A.s === 4) {
+const wantL = [g.b[0] + d0[0] * 4, g.b[1] + 0.3, g.b[2] + d0[1] * 4];
+for (let i = 0; i < 3; i++) g.lk[i] += (wantL[i] - g.lk[i]) * Math.min(1, dt * 7);
+} else if (A.s >= 5) {
+const lift = A.s === 6 ? ease(cl(st / 4.5, 0, 1)) : 0;
+const py = gy(g.pin[0], g.pin[1]);
+const wantC = [g.pin[0] - d0[0] * (3.2 + 4.5 * lift) + rt[0] * 1.1, py + 0.85 + 2.8 * lift, g.pin[1] - d0[1] * (3.2 + 4.5 * lift) + rt[1] * 1.1];
+const wantL = [g.pin[0], py + 0.2 + 2.4 * lift, g.pin[1]];
+for (let i = 0; i < 3; i++) { g.cam[i] += (wantC[i] - g.cam[i]) * Math.min(1, dt * 4); g.lk[i] += (wantL[i] - g.lk[i]) * Math.min(1, dt * 5); }
+}
+eye(g.cam[0], g.cam[1], g.cam[2], g.lk[0], g.lk[1], g.lk[2]);
+
+// Sync minimal DOM UI
+LF.golfUI.sync({
+visible: A.s < 6,
+club: g.club,
+allowed: [0, 1, 2, 3].map(id => P.allowedClub(id, kNow, g.isTee, K)),
+pulling: pulling && g.pw > 0.03, pw: g.pw, dx: g.dx, sweet: isSweet, late: isLate
+});
+
+// Render scene geometry (Part B4)
+golfDraw(g, h, HOLES, wind, yaw, d0, rt, swingPose, pulling, distPin, t, st);
+}
+
+
+// ---------- B4: golfDraw() — voxel course props, hands/clubs, slope motes, twosome, wildlife, monarchs
+function golfDraw(g, h, HOLES, wind, yaw, d0, rt, swingPose, pulling, distPin, t, st) {
+const P = GOLF_PHYS;
+const WHT = [1, 1, 1], BLK = [.08, .08, .1], SHD = [.07, .1, .07], SKIN = [.88, .72, .58],
+GREY = [.32, .34, .37], RED = [.82, .16, .14], WOOD = [.38, .25, .14], OR = [.96, .46, .08];
+const byG = gy(g.b[0], g.b[2]), py = gy(g.pin[0], g.pin[1]) + P.greenDz(g.pin[0], g.pin[1], h);
+
+// 1. Ball, shadow, tee peg (3 boxes)
+if (A.s < 5 && !(g.phys && g.phys.water)) {
+M.box(g.b[0], byG + 0.014, g.b[2], 0.12, 0.015, 0.12, SHD);
+M.box(g.b[0], g.b[1] + 0.03, g.b[2], 0.13, 0.13, 0.13, WHT);
+}
+if (g.isTee && A.s < 2) M.box(g.b[0], byG + 0.03, g.b[2], 0.03, 0.06, 0.03, RED);
+
+// 2. Cup with crisp white rim slivers (5 boxes) + fluttering/tended flagstick (3 boxes)
+M.box(g.pin[0], py + 0.008, g.pin[1], 0.20, 0.016, 0.20, [.03, .05, .03]);
+M.box(g.pin[0] + 0.105, py + 0.01, g.pin[1], 0.02, 0.016, 0.22, WHT);
+M.box(g.pin[0] - 0.105, py + 0.01, g.pin[1], 0.02, 0.016, 0.22, WHT);
+M.box(g.pin[0], py + 0.01, g.pin[1] + 0.105, 0.22, 0.016, 0.02, WHT);
+M.box(g.pin[0], py + 0.01, g.pin[1] - 0.105, 0.22, 0.016, 0.02, WHT);
+const flagOut = g.club === 3 && distPin < 3.5;
+const wTh = wind[2], flut = Math.sin(t * (5 + wind[3] * 4)) * (0.06 + wind[3] * 0.08);
+if (flagOut) {
+// Flagstick resting neatly on the green fringe
+const fx = h.green[0] + 2.4, fz = h.green[1] + 1.8, fy = gy(fx, fz) + 0.04;
+M.box(fx, fy, fz, 1.3, 0.035, 0.035, WHT, 0.4);
+M.box(fx + 0.55, fy + 0.01, fz - 0.1, 0.34, 0.02, 0.22, RED, 0.4);
+} else {
+M.box(g.pin[0], py + 0.72, g.pin[1], 0.035, 1.44, 0.035, [.92, .92, .88]);
+const wx = Math.cos(wTh), wz = Math.sin(wTh);
+M.box(g.pin[0] + wx * 0.16, py + 1.32, g.pin[1] + wz * 0.16, 0.26, 0.22, 0.025, RED, -wTh + flut);
+M.box(g.pin[0] + wx * 0.34, py + 1.31, g.pin[1] + wz * 0.34, 0.18, 0.20, 0.025, [.9, .24, .18], -wTh + flut * 1.9);
+}
+
+// 3. Active tee markers, bench & wordless rough yardage stakes (8 boxes)
+const ty = gy(h.tee[0], h.tee[1]), tYaw = Math.atan2(g.pin[1] - h.tee[1], g.pin[0] - h.tee[0]);
+const tr = [-Math.sin(tYaw), Math.cos(tYaw)], mCol = h.par === 5 ? [.9, .75, .2] : (h.par === 3 ? RED : WHT);
+M.box(h.tee[0] + tr[0] * 0.9, ty + 0.07, h.tee[1] + tr[1] * 0.9, 0.12, 0.12, 0.12, mCol);
+M.box(h.tee[0] - tr[0] * 0.9, ty + 0.07, h.tee[1] - tr[1] * 0.9, 0.12, 0.12, 0.12, mCol);
+const bx = h.tee[0] - Math.cos(tYaw) * 1.4 + tr[0] * 1.3, bz = h.tee[1] - Math.sin(tYaw) * 1.4 + tr[1] * 1.3, bny = gy(bx, bz);
+M.box(bx, bny + 0.26, bz, 0.85, 0.07, 0.28, WOOD, -tYaw);
+M.box(bx + tr[0] * 0.32, bny + 0.13, bz + tr[1] * 0.32, 0.08, 0.26, 0.24, WOOD, -tYaw);
+M.box(bx - tr[0] * 0.32, bny + 0.13, bz - tr[1] * 0.32, 0.08, 0.26, 0.24, WOOD, -tYaw);
+// Red (6u), White (11u), Blue (16u) yardage stakes along fairway edge
+const stakes = [[6, RED], [11, WHT], [16, [.2, .42, .85]]];
+for (let i = 0; i < stakes.length; i++) {
+if (h.len < stakes[i][0] + 4) continue;
+const u = 1 - stakes[i][0] / h.len;
+const sx = lerp(h.tee[0], h.green[0], u) + tr[0] * 2.6, sz = lerp(h.tee[1], h.green[1], u) + tr[1] * 2.6;
+M.box(sx, gy(sx, sz) + 0.24, sz, 0.06, 0.46, 0.06, stakes[i][1]);
+}
+
+// 4. Nearby other hole flags (culled within 42u, up to 12 boxes)
+for (let i = 0; i < HOLES.length; i++) {
+if (i === g.hi) continue;
+const oh = HOLES[i], op = oh.green;
+if (Math.hypot(op[0] - g.cam[0], op[1] - g.cam[2]) > 42) continue;
+const oy = gy(op[0], op[1]);
+M.box(op[0], oy + 0.65, op[1], 0.03, 1.3, 0.03, [.85, .85, .82]);
+M.box(op[0] + Math.cos(wTh) * 0.18, oy + 1.2, op[1] + Math.sin(wTh) * 0.18, 0.28, 0.2, 0.025, [.86, .68, .18], -wTh + flut);
+}
+
+// 5. Green slope dew/grain motes + aim / partial bending putt preview (G.pt, 0 boxes)
+if (distPin < 10 && A.s <= 1) {
+const gr = P.greenGrad(h.green[0], h.green[1], h), gmag = Math.hypot(gr[0], gr[1]);
+if (gmag > 0.004) {
+const gx = -gr[0] / gmag, gz = -gr[1] / gmag, spd = 0.28 + gmag * 14;
+for (let k = 0; k < 14; k++) {
+const phase = fr(t * spd * 0.35 + hash2(k, 81));
+const ox = (hash2(k, 82) - 0.5) * 4.2 + gx * (phase - 0.5) * 1.4;
+const oz = (hash2(k, 83) - 0.5) * 4.2 + gz * (phase - 0.5) * 1.4;
+const mx = h.green[0] + ox, mz = h.green[1] + oz;
+const a = Math.sin(phase * Math.PI) * 0.42;
+G.pt(mx, gy(mx, mz) + P.greenDz(mx, mz, h) + 0.06, mz, 0.28, 0.85, 1.0, 0.82, a);
+}
+}
+}
+if (A.s === 0 && (pulling || g.demo) && g.pw > 0.04) {
+if (g.club === 3) {
+for (let k = 0; k < g.prevN; k++) {
+const pt = g.prevPts[k], a = 0.85 * (1 - k / (g.prevN + 1));
+G.pt(pt[0], pt[1], pt[2], 0.34, 1, 0.92, 0.45, a);
+}
+} else {
+for (let k = 1; k <= 5; k++) {
+const hot = k / 5 <= g.pw + 0.02;
+G.pt(g.b[0] + d0[0] * k * 1.25, byG + 0.1, g.b[2] + d0[1] * k * 1.25, 0.42, 1, hot ? 0.76 : 1, hot ? 0.28 : 1, hot ? 0.9 : 0.4);
+}
+}
+}
+// Flight trail & ambient wind motes
+if (A.s === 2) for (let k = 0; k < g.trailN; k++) G.pt(g.trail[k][0], g.trail[k][1], g.trail[k][2], 0.38, 1, 1, 1, 0.28 * (k + 1) / g.trailN);
+if (wind[3] > 0.15) {
+for (let k = 0; k < 6; k++) {
+const ph = fr(t * 0.22 + hash2(k, 91));
+const lx = g.cam[0] + d0[0] * 5 + (hash2(k, 92) - 0.5) * 8 + wind[0] * ph * 2.5;
+const lz = g.cam[2] + d0[1] * 5 + (hash2(k, 93) - 0.5) * 8 + wind[1] * ph * 2.5;
+Sm.pt(lx, g.cam[1] + 0.4 + Math.sin(t + k) * 0.5, lz, 0.24, 0.92, 0.72, 0.28, Math.sin(ph * Math.PI) * 0.45);
+}
+}
+
+// 6. First-person hands & 4 distinct club heads (~9 boxes)
+if (A.s < 2 || (A.s === 2 && st < 0.38)) {
+const fol = A.s === 2 ? cl(st / 0.38, 0, 1) : 0, b = Math.max(0, swingPose), isPutt = g.club === 3;
+const hh = vs(0.22, -0.29 + fol * (isPutt ? 0.03 : 0.12), 0.48);
+const h2 = vs(0.18, -0.33 + fol * (isPutt ? 0.03 : 0.12), 0.44);
+const hd = [
+g.b[0] - d0[0] * (0.14 + (isPutt ? 0.45 : 1.05) * b) + d0[0] * fol * (isPutt ? 0.48 : 1.15) + rt[0] * (isPutt ? 0.04 : 0.52 * b + 0.03),
+g.b[1] + 0.04 + (isPutt ? 0.12 * b * b : 0.95 * b * b + fol * 0.92),
+g.b[2] - d0[1] * (0.14 + (isPutt ? 0.45 : 1.05) * b) + d0[1] * fol * (isPutt ? 0.48 : 1.15) + rt[1] * (isPutt ? 0.04 : 0.52 * b + 0.03)
+];
+stick(hh, hd, 0.032, g.club === 0 ? [.16, .16, .18] : GREY);
+if (g.club === 0) M.box(hd[0], hd[1] + 0.02, hd[2], 0.17, 0.09, 0.12, [.1, .1, .13], -yaw); // oversized matte wood
+else if (g.club === 1) M.box(hd[0], hd[1], hd[2], 0.13, 0.07, 0.045, [.75, .78, .82], -yaw, 0, 0.45); // chrome iron blade
+else if (g.club === 2) M.box(hd[0], hd[1], hd[2], 0.14, 0.08, 0.055, [.68, .66, .62], -yaw, 0, 0.65); // wide lofted wedge
+else { // mallet putter with tiny white alignment line
+M.box(hd[0], hd[1], hd[2], 0.12, 0.055, 0.16, [.18, .19, .22], -yaw);
+M.box(hd[0], hd[1] + 0.03, hd[2], 0.09, 0.01, 0.02, WHT, -yaw);
+}
+M.box(hh[0], hh[1], hh[2], 0.082, 0.095, 0.082, [.96, .96, .94]); // gloved left hand
+M.box(h2[0], h2[1], h2[2], 0.082, 0.095, 0.082, SKIN); // bare right hand
+}
+
+// 7. Impact VFX: divots, sand puffs, reeds, leaves, water splash (up to 6 boxes)
+const ft = t - g.fxT;
+if (ft >= 0 && ft < 0.75) {
+const p = g.fxPos;
+if (g.fxType === 'sand') {
+for (let k = 0; k < 6; k++) Sm.pt(p[0] + Math.cos(k * 1.1) * ft * 1.1, p[1] + 0.2 + ft * 0.9, p[2] + Math.sin(k * 1.1) * ft * 1.1, 0.7 + ft, 0.93, 0.89, 0.78, Math.max(0, 0.55 - ft * 0.7));
+} else if (g.fxType === 'water') {
+for (let k = 0; k < 8; k++) Sm.pt(p[0] + Math.cos(k * 0.78) * ft * 1.5, p[1] + 0.15 + Math.sin(ft * 4) * 0.6, p[2] + Math.sin(k * 0.78) * ft * 1.5, 0.55 + ft * 0.8, 0.88, 0.94, 0.98, Math.max(0, 0.6 - ft * 0.8));
+} else {
+const col = g.fxType === 'leaf' ? [.86, .52, .14] : g.fxType === 'reed' ? [.68, .62, .32] : [.28, .54, .22];
+for (let k = 0; k < 5; k++) M.box(p[0] + d0[0] * ft * 2.2 * hash2(k, 211) + rt[0] * (hash2(k, 212) - 0.5) * ft * 1.4, p[1] + 0.08 + ft * 2.3 * hash2(k, 213) - ft * ft * 4.5, p[2] + d0[1] * ft * 2.2 * hash2(k, 211) + rt[1] * (hash2(k, 212) - 0.5) * ft * 1.4, 0.07, 0.03, 0.07, col);
+}
+}
+
+// 8. Distant twosome ahead on the next hole (~26 boxes, distance-culled)
+if (g.hi < HOLES.length - 1) {
+const nh = HOLES[g.hi + 1], gx = lerp(nh.tee[0], nh.green[0], 0.65), gz = lerp(nh.tee[1], nh.green[1], 0.65);
+if (Math.hypot(gx - g.cam[0], gz - g.cam[2]) < 46) {
+const walk = Math.sin(t * 0.18) * 1.4, g1x = gx + walk, g1z = gz + 0.8, g2x = gx - 1.2 + walk, g2z = gz - 0.6;
+person(g1x, g1z, [.22, .42, .62], 0.95, gy(g1x, g1z), 0.4);
+person(g2x, g2z, [.72, .32, .26], 0.95, gy(g2x, g2z), -0.5);
+M.box(g1x + 0.25, gy(g1x, g1z) + 0.42, g1z, 0.14, 0.55, 0.14, [.2, .24, .22], 0, 0.18);
+M.box(g2x - 0.25, gy(g2x, g2z) + 0.42, g2z, 0.14, 0.55, 0.14, [.55, .2, .18], 0, -0.18);
+}
+}
+
+// 9. Shared ground with wildlife: 3 Canada geese near bog holes / 2 deer near woods edge (12-14 boxes)
+const nearBog = Math.hypot(h.green[0] - 32, h.green[1] - 44) < 22;
+if (nearBog) {
+for (let k = 0; k < 3; k++) {
+const wx = lerp(h.tee[0], h.green[0], 0.45) + (k - 1) * 1.4 + Math.sin(t * 0.5 + k) * 0.5;
+const wz = lerp(h.tee[1], h.green[1], 0.45) + 2.4 + Math.cos(t * 0.4 + k) * 0.4;
+const wy = gy(wx, wz), hd = Math.sin(t * 0.3 + k);
+M.box(wx, wy + 0.16, wz, 0.28, 0.16, 0.16, [.46, .4, .34], hd);
+M.box(wx + Math.cos(hd) * 0.16, wy + 0.28, wz - Math.sin(hd) * 0.16, 0.06, 0.22, 0.06, BLK, hd);
+M.box(wx + Math.cos(hd) * 0.19, wy + 0.38, wz - Math.sin(hd) * 0.19, 0.1, 0.07, 0.07, BLK, hd);
+}
+} else {
+for (let k = 0; k < 2; k++) {
+const dx = lerp(h.tee[0], h.green[0], 0.55) - rt[0] * (3.8 + k * 1.1), dz = lerp(h.tee[1], h.green[1], 0.55) - rt[1] * (3.8 + k * 1.1);
+const dy = gy(dx, dz), hd = yaw + 1.2 + k * 0.6;
+M.box(dx, dy + 0.56, dz, 0.55, 0.26, 0.22, [.58, .42, .26], -hd);
+M.box(dx + Math.cos(hd) * 0.28, dy + 0.78, dz + Math.sin(hd) * 0.28, 0.12, 0.26, 0.12, [.58, .42, .26], -hd);
+M.box(dx + Math.cos(hd) * 0.34, dy + 0.90, dz + Math.sin(hd) * 0.34, 0.18, 0.12, 0.12, [.52, .38, .22], -hd);
+M.box(dx - 0.16, dy + 0.24, dz - 0.06, 0.06, 0.44, 0.06, [.48, .34, .2]);
+M.box(dx + 0.16, dy + 0.24, dz + 0.06, 0.06, 0.44, 0.06, [.48, .34, .2]);
+}
+}
+
+// 10. September monarchs resting on the 18th prairie & lifting on the drive (42-54 boxes)
+const fly = (x, yy, z, hd, w, s) => {
+s = s || 1;
+M.box(x, yy, z, 0.12 * s, 0.02 * s, 0.025 * s, BLK, -hd);
+for (const d of [-1, 1]) M.box(x - Math.sin(hd) * 0.07 * s * d * Math.cos(w), yy + 0.07 * s * Math.sin(Math.abs(w)), z + Math.cos(hd) * 0.07 * s * d * Math.cos(w), 0.11 * s, 0.012 * s, 0.14 * s, OR, -hd, d * w);
+};
+if (g.hi === HOLES.length - 1) {
+const mcX = lerp(h.tee[0], h.green[0], 0.32) + 0.6, mcZ = lerp(h.tee[1], h.green[1], 0.32) + 1.2;
+for (let k = 0; k < 14; k++) {
+const mx = mcX + (hash2(k, 295) - 0.5) * 2.8, mz = mcZ + (hash2(k, 296) - 0.5) * 2.4, my = gy(mx, mz);
+const tau = g.monT < 0 ? -1 : t - g.monT - hash2(k, 297) * 0.4;
+if (tau < 0) fly(mx, my + 0.06, mz, k * 1.3, 1.0 + 0.35 * Math.sin(t * 1.4 + k));
+else { const r = 0.5 + tau * 0.45; fly(mx + Math.cos(k + tau * 2) * r, my + 0.06 + Math.min(tau * 1.5, 3 + 3 * hash2(k, 298)), mz + Math.sin(k + tau * 2) * r + Math.max(0, tau - 1.2) * 1.7, tau * 2 + k, Math.sin(t * 19 + k) * 1.1); }
+}
+}
+if (A.s === 6) {
+const fl = Math.hypot(g.lk[0] - g.cam[0], g.lk[2] - g.cam[2]) || 1;
+const fx = (g.lk[0] - g.cam[0]) / fl, fz = (g.lk[2] - g.cam[2]) / fl;
+for (let k = 0; k < 16; k++) {
+const v = fr(t * 0.06 + k / 16);
+const x = g.cam[0] + fx * (2.5 + 4 * hash2(k, 299)) + (hash2(k, 301) - 0.5) * 5;
+const z = g.cam[2] + fz * 2 - 9 + v * 18;
+fly(x + Math.sin(t + k) * 0.5, g.cam[1] + 1.3 + 2.1 * hash2(k, 300) + Math.sin(t * 0.8 + k) * 0.3, z, 1.57, Math.sin(t * 16 + k) * 1.1, 2.1);
+}
+}
+}
+
+
 
 // ---------- 十月 生火: at the fort by the river, with flint and steel, the way it was done three hundred years ago
 function campfire() {
@@ -473,7 +1303,7 @@ let RM = null;
 function rideMap() {
   if (RM) return RM;
   const { N, h, flag, rnd, B, bridge: b, trees, F } = LF, NN = N * N, top = new Float32Array(NN), ok = new Uint8Array(NN), rg = new Float32Array(NN), solid = new Uint8Array(NN), obs = new Map(), RO = [];
-  RO[K.ROAD] = 0; RO[K.COURT] = 0; RO[K.PAVE] = .02; RO[K.TRACK] = .05; RO[K.TRAIL] = .25; RO[K.GREEN] = .25; RO[K.TURF] = .35; RO[K.GRASS] = .45; RO[K.SAND] = .8; RO[K.WOODS] = .65;
+  RO[K.ROAD] = 0; RO[K.COURT] = 0; RO[K.PAVE] = .02; RO[K.TRACK] = .05; RO[K.TRAIL] = .25; RO[K.GREEN] = .25; RO[K.TURF] = .35; RO[K.GRASS] = .45; RO[K.SAND] = .8; RO[K.WOODS] = .65; RO[K.PRAIRIE] = .6;
   for (let c = 0; c < NN; c++) { top[c] = h[c]; const r = RO[kind[c]]; if (r !== undefined) { ok[c] = 1; rg[c] = kind[c] === K.GRASS && (flag[c] & (F.TOWN | F.LAWN)) ? .32 : r; } }
   const decks = [{ x0: b.i0, x1: b.i1, z0: b.j + .08, z1: b.j + 1.92, y: x => b.yAt(x) + .04 }];
   const r = B.rec;   // houses, halls, walls and stands: whatever stands across most of a cell at a rider's height
@@ -806,20 +1636,83 @@ function ride() {
   wp(_p0, .21, .14, -.02); M.box(_p0[0], _p0[1], _p0[2], .16, .052, .064, shoeC, ry + .15, A.lean, A.pit);
   wp(_p0, .03, .14, .025); M.box(_p0[0], _p0[1], _p0[2], .16, .052, .064, shoeC, ry - .25, A.lean, A.pit);
 
-  // Night lights, unlock scan glint, rain/snow spray
+  // Night lights, unlock scan glint, rain/snow spray (round 4, Gemini: one soft pool on the road, <= 88 G.pt, zero allocations)
   var lit = cl(E.night * 1.15 + E.fog * .4 + E.oc * .25, 0, 1);
   if (A.s === 0 && !A.gOn) {
-    bp(_p0, .004, .034, lerp(-.024, .024, cl(A.st / .42, 0, 1)));
-    G.pt(_p0[0], _p0[1], _p0[2], .05, .15, .95, .88, .75);
+  bp(_p0, .004, .034, lerp(-.024, .024, cl(A.st / .42, 0, 1)));
+  G.pt(_p0[0], _p0[1], _p0[2], .05, .15, .95, .88, .75);
   }
-  if (A.gOn) G.pt(A.gauge[0], A.gauge[1], A.gauge[2], .026, .10, .88, .80, .05 + .13 * lit);   // (round 2) a small dash glow, not a halo
+  if (A.gOn) G.pt(A.gauge[0], A.gauge[1], A.gauge[2], .026, .10, .88, .80, .05 + .13 * lit);
   if (lit > .05) {
-    bp(_p0, .072, -.024, 0); G.pt(_p0[0], _p0[1], _p0[2], .09, .98, .98, .90, .28 + .42 * lit);
-    var bhd = A.hd + A.str * .65, bch = Math.cos(bhd), bsh = Math.sin(bhd), brx = -bsh, brz = bch;
-    var bm = [[2.2, 0, .24, 1.8, .68], [3.5, -.42, .28, 2.2, .52], [3.5, .42, .28, 2.2, .52], [5.2, -.72, .32, 2.8, .36], [5.2, .72, .32, 2.8, .36], [7.2, 0, .38, 3.4, .22]];   // (round 2) a six-sprite cone on the road ahead
-    for (var k = 0; k < 6; k++) { var b = bm[k], lx = A.x + bch * b[0] + brx * b[1], lz = A.z + bsh * b[0] + brz * b[1]; G.pt(lx, surf(lx, lz) + b[2], lz, b[3], 1.0, .98, .88, b[4] * lit); }
-    if (E.fog > .2 || E.rain > .3) { wp(_p0, 1.1, .64, 0); Sm.pt(_p0[0], _p0[1], _p0[2], .75, .85, .9, .9, .14 * lit * Math.max(E.fog, E.rain)); }
-    if (brk > .1) { wp(_p0, -.55, .14, 0); G.pt(_p0[0], _p0[1], _p0[2], .7, 1, .12, .08, .25 * lit); }
+  var bhd = A.hd + A.str * .65, bch = Math.cos(bhd), bsh = Math.sin(bhd);
+  var brx = -bsh, brz = bch, pitC = Math.max(.72, Math.cos(A.pit));
+  var inv0 = 1 / 1.45, inv1 = 1 / 9.2, BEAM_A = .22;
+
+  // 70-sprite harmonic-spaced, column-staggered beam carpet: uniform screen-space
+  // row overlap + lift h sized to keep the Z-buffer clip in the invisible outer tail
+  for (var i = 0; i < 14; i++) {
+  for (var c = 0; c < 5; c++) {
+  var t = (i + ((c * 2) % 5) * .2) / 13.8;
+  var d = 1 / (inv0 + (inv1 - inv0) * t);
+  var cx = A.x + bch * d, cz = A.z + bsh * d, yCen = surf(cx, cz);
+  var sz = Math.min(.18 * d, .14 + .095 * d);
+  var u = (c - 2) * .5, hw = .78 * sz;
+  var lx = cx + brx * (u * hw), lz = cz + brz * (u * hw), ly = surf(lx, lz);
+  if (Math.abs(ly - yCen) > .75) continue;
+  var cosB = d / Math.sqrt(d * d + SC.EYE_H * SC.EYE_H);
+  var h = Math.min(.38, (.42 * sz) / (cosB * pitC));
+  var df = cl((d - 1.45) / 7.75, 0, 1);
+  var nearF = .22 + .78 * sst(0, .28, t), farF = Math.pow(1 - df * .84, 1.6);
+  var latF = Math.pow(Math.cos(u * 1.24), 2);
+  var a = BEAM_A * lit * nearF * farF * latF / (1 + .9 * (1 - t));
+  G.pt(lx, ly + h, lz, sz, 1.0, .95, .83, a);
+  }
+  }
+
+  // 6-sprite faint near-scooter spill beside the front wheel so the road has ground context
+  for (var s = 0; s < 3; s++) {
+  var sd = .88 + s * .54, scx = A.x + bch * sd, scz = A.z + bsh * sd, sy0 = surf(scx, scz);
+  var ssz = Math.min(.17 * sd, .20 + .09 * sd), slat = .56 + s * .22;
+  var scos = sd / Math.sqrt(sd * sd + SC.EYE_H * SC.EYE_H);
+  var sh = Math.min(.30, (.42 * ssz) / (scos * pitC));
+  for (var sg = -1; sg <= 1; sg += 2) {
+  var slx = scx + brx * (sg * slat), slz = scz + brz * (sg * slat), sly = surf(slx, slz);
+  if (sly < sy0 - .75) continue;
+  var srg = rough(slx, slz);
+  G.pt(slx, sly + sh, slz, ssz, srg > .15 ? .78 : .96, srg > .15 ? .88 : .93, srg > .15 ? .62 : .84, .048 * lit * (1 - s * .18));
+  }
+  }
+
+  // 10-sprite roadside context bounce: lightly kisses bridge parapets, curbs, and grass verges
+  for (var k = 0; k < 5; k++) {
+  var kd = 2.4 + k * 1.45, kcx = A.x + bch * kd, kcz = A.z + bsh * kd, ky0 = surf(kcx, kcz);
+  var ksz = Math.min(.17 * kd, .26 + .08 * kd), khw = .78 * Math.min(.18 * kd, .14 + .095 * kd);
+  var klat = khw + .44, kcos = kd / Math.sqrt(kd * kd + SC.EYE_H * SC.EYE_H);
+  var kh = Math.min(.36, (.40 * ksz) / (kcos * pitC)), ka = .072 * lit * (1 - k * .15);
+  for (var kg = -1; kg <= 1; kg += 2) {
+  var klx = kcx + brx * (kg * klat), klz = kcz + brz * (kg * klat), kly = surf(klx, klz);
+  var kdy = kly - ky0, krg = rough(klx, klz);
+  if (kdy < -.65) {
+  // Bridge parapet edge catch
+  var pl = kg * Math.min(khw + .08, .92);
+  G.pt(kcx + brx * pl, ky0 + .34, kcz + brz * pl, ksz * .85, .94, .91, .80, ka * .95);
+  } else if (kdy > .12) {
+  // Rising curb, bank, or wall face
+  G.pt(klx, ky0 + Math.min(kdy, .55) + .16, klz, ksz, .92, .90, .80, ka * .9);
+  } else if (krg > .12) {
+  // Grass, turf, or woods verge framing dark asphalt
+  G.pt(klx, kly + kh, klz, ksz, .76, .88, .58, ka);
+  } else {
+  // Wide pavement / intersection soft feather
+  G.pt(klx, kly + kh, klz, ksz, .96, .93, .84, ka * .55);
+  }
+  }
+  }
+
+  if (E.fog > .2 || E.rain > .3) {
+  wp(_p0, 1.1, .64, 0); Sm.pt(_p0[0], _p0[1], _p0[2], .75, .85, .9, .9, .14 * lit * Math.max(E.fog, E.rain));
+  }
+  if (brk > .1) { wp(_p0, -.55, .14, 0); G.pt(_p0[0], _p0[1], _p0[2], .7, 1, .12, .08, .25 * lit); }
   }
   if (Math.abs(A.v) > .6 && (E.rain > .2 || snow > .15)) {
     var sd = (A.t * 30 & 1) ? .11 : -.11;
@@ -829,5 +1722,1818 @@ function ride() {
 }
 
 const ACTS = [reedbirds, kick, capsUp, gather, float, mushrooms, golf, campfire, stargaze, breath, rake, sled];
-LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; if (A.ride) ride(); else { LF.rider = null; ACTS[A.m](); } if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
+// ---------- the climbing gym in the rec centre, where 攀壁之女 works (designed and written by Gemini Neon): entry, scene switch, the room, her, climbing, sounds
+var time = 0;   // (integration) the gym's own running clock, for flicker, sway and breath
+var pulse = function (p, a, b, r) { return sst(a, a + r, p) * (1 - sst(b - r, b, p)); };
+// Shared gym state and module constants (no per-frame allocations)
+(function (LF) {
+'use strict';
+
+var GYM = LF.gymState = {
+phase: 'idle', // 'idle' | 'enter' | 'inside' | 'exit'
+pt: 0, // phase timer (seconds)
+fade: 0, // 0..1 full-screen dim veil drawn by ui.js
+doorAng: 0, // 0..1.35 rad door leaf swing
+from: null, // { ride, rx, rz, rhd, tx, ty, tz }
+mode: 'walk', // 'walk' | 'climb'
+spot: 0, // current walk vantage index
+camX: 5.0, camY: 0.88, camZ: 1.05,
+yaw: 0, pitch: 0.08, // yaw 0 = south (+z), +yaw = right (-x/west)
+tx: 5.0, ty: 0.88, tz: 1.05,
+insideT: 0, // seconds spent inside this visit
+hudT: 0, // temporary HUD message timer
+hudMsg: '',
+closedMsgT: 0,
+npcFellOnce: false,
+npcToppedOnce: false,
+playerTopped: false // persists across visits; also mirrored to LF.gymTopped
+};
+
+LF.gym = false;
+LF.gymFade = 0;
+LF.gymTopped = false;
+
+// Open 08:00-22:00 every month (E.clock runs 5..29)
+LF.gymIsOpen = function () {
+return E.clock >= 8 && E.clock < 22;
+};
+
+// Peak poem hour: August (E.m === 5), 13:00-16:00
+LF.gymIsPeak = function () {
+return E.m === 5 && E.clock >= 13 && E.clock <= 16;
+};
+
+// Called by ui.js each frame to decide whether to show the floating "进馆" pill.
+// Returns { show, open, label }
+LF.gymEntryPrompt = function (target) {
+if (GYM.phase !== 'idle') return { show: false, open: false, label: '' };
+var near = false;
+if (LF.act && LF.act.ride && LF.rider) {
+var dx = LF.rider.x - 76.0, dz = LF.rider.z - 91.0;
+if (dx * dx + dz * dz < 9.0 && Math.abs(LF.rider.v || 0) < 1.8) near = true;
+} else if (!LF.act && target) {
+var ox = target.x - 76.0, oz = target.z - 95.0;
+if (ox * ox + oz * oz < 144.0) near = true; // within 12 units of (76, 95)
+}
+var open = LF.gymIsOpen();
+return { show: near, open: open, label: open ? '进馆' : '馆已闭' };
+};
+
+// Call from exterior LF.life() (only when !LF.gym) to draw the two north door
+// leaves and warm porch glow during open hours, culled by distance.
+var C_LEAF = [0.22, 0.25, 0.28], C_GLASS_OUT = [0.34, 0.44, 0.50];
+var C_LEAF_OUT = [0.22, 0.24, 0.26], C_BAR_OUT = [0.76, 0.76, 0.74];
+function drawOutDoorLeaf(hx, hz, dir, a, w, h) {
+// dir = +1 (west hinge, closed along +x) or -1 (east hinge, closed along -x); swings outward (-z)
+var ca = Math.cos(a), sa = Math.sin(a), ry = dir > 0 ? a : -a;
+var cx, cz;
+// Outer stile (at hinge)
+cx = hx + dir * 0.035 * ca; cz = hz - 0.035 * sa;
+M.box(cx, 24.72, cz, 0.07, h, 0.045, C_LEAF_OUT, ry, 0, 0);
+// Meeting stile (at tip)
+cx = hx + dir * (w - 0.03) * ca; cz = hz - (w - 0.03) * sa;
+M.box(cx, 24.72, cz, 0.06, h, 0.045, C_LEAF_OUT, ry, 0, 0);
+// Top rail, bottom kick-plate, and push-bar (open glass in between reveals lit vestibule)
+cx = hx + dir * (w * 0.5) * ca; cz = hz - (w * 0.5) * sa;
+M.box(cx, 24.04 + h - 0.04, cz, w, 0.08, 0.045, C_LEAF_OUT, ry, 0, 0);
+M.box(cx, 24.14, cz, w, 0.20, 0.045, C_LEAF_OUT, ry, 0, 0);
+M.box(cx, 24.68, cz, w * 0.76, 0.04, 0.065, C_BAR_OUT, ry, 0, 0);
+}
+LF.gymDrawOutsideDoor = function (target) {
+var dx = target.x - 76.0, dz = target.z - 91.6;
+if (dx * dx + dz * dz > 1600) return;
+
+var a = GYM.phase === 'enter' ? GYM.doorAng : 0;
+drawOutDoorLeaf(75.24, 91.50, 1, a, 0.74, 1.34);
+drawOutDoorLeaf(76.76, 91.50, -1, a, 0.74, 1.34);
+
+if (LF.gymIsOpen()) {
+var g = 0.28 + 0.52 * (1 - E.dayl);
+G.pt(74.92, 25.10, 91.78, 0.55, 1.0, 0.86, 0.62, g);
+G.pt(77.08, 25.10, 91.78, 0.55, 1.0, 0.86, 0.62, g);
+var vg = 0.36 + 0.34 * (1 - E.dayl);
+G.pt(76.00, 25.24, 91.70, 0.68, 1.0, 0.89, 0.68, vg * 0.78);
+G.pt(76.00, 24.64, 91.76, 1.45, 1.0, 0.86, 0.62, vg * 0.16);
+}
+};
+
+// Triggered by the floating "进馆" pill OR her August medallion card's "进馆" button.
+// src: 'scooter' | 'overview' | 'medallion'
+LF.enterGym = function (src) {
+if (GYM.phase !== 'idle') return false;
+if (!LF.gymIsOpen()) {
+GYM.closedMsgT = 2.6;
+if (LF.toast) LF.toast('馆已闭（八时至廿二时开）');
+return false;
+}
+
+var fromRide = !!(LF.act && LF.act.ride && LF.rider);
+GYM.from = {
+src: src || (fromRide ? 'scooter' : 'overview'),
+ride: fromRide,
+rx: fromRide ? LF.rider.x : 76.0,
+rz: fromRide ? LF.rider.z : 89.4,
+rhd: fromRide ? LF.rider.hd : -Math.PI * 0.5,
+tx: LF.target ? LF.target.x : 76.0,
+ty: LF.target ? LF.target.y : 24.5,
+tz: LF.target ? LF.target.z : 94.0
+};
+
+GYM.phase = 'enter';
+GYM.pt = 0;
+GYM.doorAng = 0;
+GYM.mode = 'walk';
+GYM.spot = 0;
+GYM.camX = 5.0; GYM.camY = 0.88; GYM.camZ = 0.45;
+GYM.tx = 5.0; GYM.ty = 0.88; GYM.tz = 1.15;
+GYM.yaw = 0; GYM.pitch = 0.06;
+GYM.wasDown = false;
+GYM.insideT = 0;
+GYM.npcFellOnce = false;
+GYM.npcToppedOnce = false;
+GYM.hudT = 0;
+GYM.hudMsg = '';
+LF.fpFov = 0;
+
+LF.act = {
+gym: true,
+m: E.m,
+t: 0, dt: 0.016, s: 0, st: 0, dur: 99999,
+look: 0,
+hint: '拖：环顾 · 点地：移步 · 点岩点：攀石',
+hud: ''
+};
+if (LF.gymResetActors) LF.gymResetActors();
+if (LF.gymAudio) LF.gymAudio.sfx('gym_door', 0.72);
+return true;
+};
+
+// Smooth exit (called when tapping the interior north door, X button, or Escape)
+// Pass immediate=true as a safety fallback if tearing down forcibly.
+LF.exitGym = function (immediate) {
+if (GYM.phase === 'idle') return;
+LF.fpFov = 0;
+GYM.hudT = 0;
+GYM.hudMsg = '';
+if (LF.act) LF.act.hud = '';
+if (immediate) {
+if (LF.gym) LF.gymExitScene();
+GYM.phase = 'idle';
+GYM.fade = 0;
+LF.gymFade = 0;
+restoreReturnLocation();
+return;
+}
+if (GYM.phase === 'exit') return;
+GYM.phase = 'exit';
+GYM.pt = 0;
+GYM.mode = 'walk';
+if (LF.gymAudio) {
+LF.gymAudio.sfx('gym_door', 0.65);
+LF.gymAudio.setDoorOpen(1.0);
+}
+};
+
+// Restores scooter ride or overview after switching back to world scene
+function restoreReturnLocation() {
+var f = GYM.from;
+LF.act = null;
+LF.fp = null;
+LF.fpFov = 0;
+if (LF.afterGym) LF.afterGym(f);   // (integration) ui.js restores its overview controls
+if (f && f.ride && LF.startRide) {
+LF.startRide(76.0, 89.4, -Math.PI * 0.5);
+if (LF.rider) LF.rider.v = 0;
+} else if (f && LF.target) {
+LF.target.set(f.tx, f.ty, f.tz);
+}
+}
+
+// Called once per frame by ui.js even after exit switches back to world scene,
+// so the final 0.35s fade-out completes smoothly in the outdoor world.
+LF.gymStepFade = function (dt) {
+if (GYM.phase === 'idle' && GYM.fade > 0) {
+GYM.fade = Math.max(0, GYM.fade - dt * 2.8);
+LF.gymFade = GYM.fade;
+}
+if (GYM.closedMsgT > 0) GYM.closedMsgT = Math.max(0, GYM.closedMsgT - dt);
+};
+
+// Handles enter/exit camera glides, door swing, fade veil, and cicada filter sweep.
+// Returns true while transitioning (caller skips normal walk/climb input).
+LF.gymStepTransition = function (dt) {
+if (GYM.phase === 'enter') {
+GYM.pt += dt;
+if (GYM.pt < 0.48) {
+var u = cl(GYM.pt / 0.48, 0, 1);
+GYM.doorAng = sst(0.0, 0.72, u) * 1.28;
+GYM.fade = sst(0.55, 1.0, u);
+LF.gymFade = GYM.fade;
+var ez = lerp(89.55, 91.38, u);
+var ey = lerp(23.95, 24.92, sst(0.1, 0.9, u));
+LF.fp = [76.0, ey, ez, 76.0, ey + 0.04, 93.6];
+if (LF.gymAudio) LF.gymAudio.setDoorOpen(0.5 + 0.5 * u);
+return true;
+}
+if (!LF.gym) {
+LF.gymEnterScene();
+if (LF.gymAudio) LF.gymAudio.setDoorOpen(0.0);
+}
+var v = cl((GYM.pt - 0.48) / 0.42, 0, 1);
+GYM.doorAng = (1 - sst(0.0, 0.85, v)) * 1.28;
+GYM.fade = 1 - sst(0.0, 0.85, v);
+LF.gymFade = GYM.fade;
+GYM.camZ = lerp(0.42, 1.15, sst(0, 1, v));
+LF.fp = [GYM.camX, GYM.camY, GYM.camZ, GYM.camX, 1.35, 5.5];
+if (v >= 1) {
+GYM.phase = 'inside';
+GYM.doorAng = 0;
+GYM.fade = 0;
+LF.gymFade = 0;
+}
+return true;
+}
+
+if (GYM.phase === 'exit') {
+GYM.pt += dt;
+var w = cl(GYM.pt / 0.42, 0, 1);
+GYM.doorAng = sst(0.0, 0.72, w) * 1.28;
+GYM.fade = sst(0.42, 1.0, w);
+LF.gymFade = GYM.fade;
+var cx = lerp(GYM.camX, 5.0, w), cz = lerp(GYM.camZ, 0.25, w);
+LF.fp = [cx, 0.88, cz, 5.0, 0.68, -4.0];
+if (w >= 1) {
+LF.gymExitScene();
+GYM.phase = 'idle';
+GYM.doorAng = 0;
+restoreReturnLocation();
+}
+return true;
+}
+return false;
+};
+})(window.LF = window.LF || {});
+
+(function (LF) {
+'use strict';
+
+var gymScene = null, gymHemi = null, gymKey = null, gymFill = null;
+var bgCol = new THREE.Color();
+
+// Lazily builds the dedicated interior THREE.Scene with tight 14x14 shadow frustum
+function ensureGymScene() {
+if (gymScene) return gymScene;
+gymScene = new THREE.Scene();
+gymScene.fog = null; // no outdoor fog inside the hall
+
+// Cool stone ceiling bounce + warm charcoal mat bounce
+gymHemi = new THREE.HemisphereLight(0xdbe3ee, 0x3b342d, 0.68);
+gymScene.add(gymHemi);
+
+// Key DirectionalLight: tight 14x14 ortho frustum gives crisp shadows on holds & overhangs
+gymKey = new THREE.DirectionalLight(0xfff1dc, 0.92);
+gymKey.position.set(1.8, 8.5, -1.5);
+gymKey.target.position.set(5.0, 1.5, 3.8);
+gymKey.castShadow = true;
+gymKey.shadow.mapSize.width = 1024;
+gymKey.shadow.mapSize.height = 1024;
+gymKey.shadow.camera.left = -7;
+gymKey.shadow.camera.right = 7;
+gymKey.shadow.camera.top = 7;
+gymKey.shadow.camera.bottom = -7;
+gymKey.shadow.camera.near = 1.0;
+gymKey.shadow.camera.far = 22.0;
+gymKey.shadow.bias = -0.0014;
+gymKey.shadow.normalBias = 0.018;
+gymScene.add(gymKey);
+gymScene.add(gymKey.target);
+
+// Local warm lamp light kept permanently in scene (intensity 0 normally so shaders never recompile)
+// Illuminates the stone and mats during her smile ("若暗室之忽明一灯")
+gymFill = new THREE.PointLight(0xffcb84, 0.0, 8.0, 1.5);
+gymFill.position.set(3.3, 1.15, 2.0);
+gymScene.add(gymFill);
+
+LF.gymScene = gymScene;
+LF.gymLights = { hemi: gymHemi, key: gymKey, fill: gymFill };
+return gymScene;
+}
+
+// Exact switch-in order: create scene -> detach shared layers from world -> attach to gymScene -> flip flag
+LF.gymEnterScene = function () {
+var gs = ensureGymScene();
+var ws = LF.scene;
+if (ws) {
+ws.remove(LF.mobs);
+ws.remove(LF.G.m);
+ws.remove(LF.Sm.m);
+}
+gs.add(LF.mobs);
+gs.add(LF.G.m);
+gs.add(LF.Sm.m);
+LF.gym = true;
+};
+
+// Exact switch-out order: flip flag -> detach from gymScene -> re-attach to world scene
+LF.gymExitScene = function () {
+LF.gym = false;
+var gs = gymScene, ws = LF.scene;
+if (gs) {
+gs.remove(LF.mobs);
+gs.remove(LF.G.m);
+gs.remove(LF.Sm.m);
+}
+if (ws) {
+ws.add(LF.mobs);
+ws.add(LF.G.m);
+ws.add(LF.Sm.m);
+}
+};
+
+// Replaces LF.applyEnv while inside: updates sky outside clerestory windows,
+// indoor daylight/lamp balance, and sprite uPx scale.
+LF.gymApplyEnv = function (pxScale) {
+if (!gymScene) return;
+
+if (LF.G && LF.G.m.material.uniforms && LF.G.m.material.uniforms.uPx) {
+LF.G.m.material.uniforms.uPx.value = pxScale;
+}
+if (LF.Sm && LF.Sm.m.material.uniforms && LF.Sm.m.material.uniforms.uPx) {
+LF.Sm.m.material.uniforms.uPx.value = pxScale;
+}
+
+var dl = E.dayl, oc = E.oc || 0, peak = LF.gymIsPeak();
+var sr = lerp(0.07, peak ? 0.60 : 0.46, dl) * (1 - 0.18 * oc);
+var sg = lerp(0.10, peak ? 0.77 : 0.66, dl) * (1 - 0.14 * oc);
+var sb = lerp(0.19, peak ? 0.94 : 0.88, dl) * (1 - 0.10 * oc);
+bgCol.setRGB(sr, sg, sb);
+gymScene.background = bgCol;
+
+gymHemi.intensity = lerp(0.50, 0.76, dl);
+gymHemi.color.setRGB(lerp(0.88, 0.88, dl), lerp(0.80, 0.90, dl), lerp(0.68, 0.95, dl));
+gymKey.intensity = lerp(0.66, peak ? 1.12 : 0.92, dl) * (1 - 0.15 * oc);
+gymKey.color.setRGB(1.0, lerp(0.87, peak ? 0.91 : 0.96, dl), lerp(0.70, peak ? 0.73 : 0.90, dl));
+
+if (peak) {
+// Slanting afternoon sun through the west clerestory windows onto the mats
+gymKey.position.set(-4.2, 7.6, 1.5);
+} else {
+var sunAng = cl((E.clock - 8) / 14, 0, 1);
+gymKey.position.set(lerp(6.4, -2.8, sunAng), lerp(7.2, 8.6, dl), lerp(-1.8, 1.2, sunAng));
+}
+};
+})(window.LF = window.LF || {});
+
+(function (LF) {
+'use strict';
+
+var GYM = LF.gymState;
+
+// Palette constants (flat untextured voxel look matching world art style)
+var C_FLOOR = [0.46, 0.44, 0.41], C_CEIL = [0.34, 0.34, 0.35];
+var C_TRUSS = [0.22, 0.23, 0.25], C_WALL = [0.64, 0.61, 0.56];
+var C_TRIM = [0.24, 0.25, 0.27], C_MULL = [0.26, 0.27, 0.29];
+var C_SLAB = [0.60, 0.56, 0.50], C_VERT = [0.53, 0.52, 0.50];
+var C_OVER = [0.44, 0.43, 0.44], C_VOL = [0.47, 0.46, 0.44];
+var C_MAT = [0.21, 0.24, 0.29], C_SEAM = [0.15, 0.17, 0.21];
+var C_WOOD = [0.62, 0.49, 0.35], C_WOOD_D = [0.34, 0.25, 0.18];
+var C_SLATE = [0.27, 0.28, 0.30], C_CHALK = [0.92, 0.91, 0.88];
+var C_BUCK = [0.30, 0.33, 0.36], C_LAMP = [0.20, 0.21, 0.22];
+var C_LAMP_IN = [0.96, 0.89, 0.72], C_VOTIVE = [0.48, 0.34, 0.22];
+var C_TEAL_V = [0.30, 0.54, 0.58], C_VOT_OFF= [0.28, 0.26, 0.24];
+var C_SHOE_A = [0.26, 0.34, 0.48], C_SHOE_B = [0.52, 0.28, 0.24];
+var C_TOWEL = [0.56, 0.74, 0.80];
+
+// Five colour-coded bouldering problems (grades by colour only; no text/numbers)
+// sec: 0 south-slab, 1 south-vert, 2 south-overhang, 3 east-boulder
+// Each hold: [u (x on south, z on east), y, size]
+var ROUTES = LF.gymRoutes = [
+{ // 0: Yellow — Slab
+col: [0.92, 0.78, 0.18], east: false, snap: 0.22, pumpRate: 0.055,
+holds: [
+[2.75, 0.58, 0.12], [3.22, 0.62, 0.12], [2.88, 0.98, 0.12],
+[3.42, 1.24, 0.11], [2.95, 1.56, 0.11], [3.50, 1.84, 0.11],
+[3.12, 2.16, 0.11], [3.60, 2.46, 0.12], [3.28, 2.74, 0.14]
+]
+},
+{ // 1: Green — Vertical + volume
+col: [0.24, 0.68, 0.34], east: false, snap: 0.19, pumpRate: 0.080,
+holds: [
+[4.65, 0.60, 0.11], [5.15, 0.64, 0.11], [4.82, 1.02, 0.10],
+[5.36, 1.32, 0.10], [4.90, 1.64, 0.10], [5.52, 1.92, 0.09],
+[5.12, 2.24, 0.10], [5.62, 2.52, 0.10], [5.28, 2.78, 0.13]
+]
+},
+{ // 2: Coral-Red — Vertical into overhang corner
+col: [0.86, 0.31, 0.24], east: false, snap: 0.16, pumpRate: 0.110,
+holds: [
+[5.78, 0.62, 0.10], [6.22, 0.66, 0.10], [5.95, 1.04, 0.09],
+[6.44, 1.32, 0.09], [6.08, 1.62, 0.09], [6.62, 1.90, 0.09],
+[6.32, 2.22, 0.09], [6.78, 2.52, 0.10], [6.48, 2.78, 0.12]
+]
+},
+{ // 3: Cobalt Blue — Overhang + roof lip
+col: [0.18, 0.44, 0.86], east: false, snap: 0.135, pumpRate: 0.150,
+holds: [
+[7.05, 0.64, 0.09], [7.58, 0.68, 0.09], [7.22, 1.04, 0.08],
+[7.78, 1.34, 0.08], [7.34, 1.66, 0.08], [7.90, 1.96, 0.08],
+[7.46, 2.26, 0.09], [7.72, 2.56, 0.09], [7.42, 2.80, 0.12]
+]
+},
+{ // 4: Bone White — East boulder wall
+col: [0.91, 0.89, 0.84], east: true, snap: 0.17, pumpRate: 0.095,
+holds: [
+[2.65, 0.60, 0.10], [3.22, 0.64, 0.10], [2.85, 1.02, 0.10],
+[3.48, 1.32, 0.10], [3.02, 1.64, 0.09], [3.68, 1.96, 0.09],
+[3.24, 2.26, 0.10], [3.82, 2.52, 0.10], [3.46, 2.76, 0.13]
+]
+}
+];
+
+// Exact surface projection so holds, NPCs, and climbing hands sit flush on slab/vert/overhang
+var _surf = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: -1 };
+LF.gymSurf = function (east, u, y) {
+if (east) {
+// East wall leans slightly west (-x) into the room by 8 deg
+_surf.x = 9.52 - (y - 0.24) * 0.14;
+_surf.y = y;
+_surf.z = u;
+_surf.nx = -0.99; _surf.ny = -0.14; _surf.nz = 0;
+return _surf;
+}
+_surf.x = u; _surf.y = y;
+if (u < 4.2) {
+// Slab tilted +12 deg away (+z)
+_surf.z = 5.25 + (y - 0.24) * 0.2126;
+_surf.nx = 0; _surf.ny = 0.208; _surf.nz = -0.978;
+} else if (u < 6.2) {
+// Plumb vertical
+_surf.z = 5.55;
+_surf.nx = 0; _surf.ny = 0; _surf.nz = -1;
+} else {
+// Kickboard -> 23 deg overhang -> vertical headwall over roof lip
+if (y < 0.74) {
+_surf.z = 5.75;
+_surf.nx = 0; _surf.ny = 0; _surf.nz = -1;
+} else if (y <= 2.48) {
+_surf.z = 5.75 - (y - 0.74) * 0.431;
+_surf.nx = 0; _surf.ny = -0.396; _surf.nz = -0.918;
+} else {
+_surf.z = 4.66;
+_surf.nx = 0; _surf.ny = 0; _surf.nz = -1;
+}
+}
+return _surf;
+};
+
+// Walkable vantage spots for one-finger tap movement
+var SPOTS = [
+{ x: 5.0, y: 0.88, z: 1.15, yaw: 0.00 }, // 0: Entrance looking south at wall
+{ x: 3.1, y: 0.88, z: 1.85, yaw: 0.45 }, // 1: Near front desk & nine lamps
+{ x: 3.3, y: 1.12, z: 3.25, yaw: 0.00 }, // 2: Mat edge — Slab
+{ x: 5.2, y: 1.12, z: 3.25, yaw: 0.00 }, // 3: Mat edge — Vertical
+{ x: 7.3, y: 1.12, z: 3.15, yaw: -0.08 }, // 4: Mat edge — Overhang
+{ x: 7.5, y: 1.12, z: 3.25, yaw: -1.45 }, // 5: Facing East boulder wall
+{ x: 1.4, y: 0.82, z: 3.55, yaw: -1.25 } // 6: Beside west resting bench
+];
+LF.gymSpots = SPOTS;
+
+// NPC climbers & resters (3 regular gym-goers)
+var NPCS = [
+{ // NPC 0: climbs Green Vertical, occasionally slips onto mat (~18s) for her to steady
+role: 'climb', route: 1, h: 1, nextH: 2, prog: 0, state: 'climb', st: 0,
+x: 5.0, y: 0.24, z: 4.5, fallY: 1.6, skin: [0.80, 0.65, 0.54],
+shirt: [0.34, 0.44, 0.58], pants: [0.18, 0.19, 0.22], hair: [0.22, 0.16, 0.11]
+},
+{ // NPC 1: climbs Yellow Slab; completes a first top-out around t~52s for idle viewers
+role: 'climb', route: 0, h: 0, nextH: 1, prog: 0, state: 'rest', st: 6.0,
+x: 3.1, y: 0.24, z: 3.9, fallY: 1.2, skin: [0.86, 0.72, 0.60],
+shirt: [0.68, 0.36, 0.28], pants: [0.20, 0.22, 0.24], hair: [0.10, 0.09, 0.08]
+},
+{ // NPC 2: resting on the west bench, rubbing chalk, watching the wall
+role: 'bench', x: 0.62, y: 0.34, z: 2.85,
+skin: [0.76, 0.60, 0.46], shirt: [0.32, 0.46, 0.36],
+pants: [0.22, 0.21, 0.20], hair: [0.16, 0.13, 0.10]
+}
+];
+
+// Reset actors cleanly on each gym entry
+LF.gymResetActors = function () {
+NPCS[0].state = 'climb'; NPCS[0].h = 1; NPCS[0].nextH = 2; NPCS[0].prog = 0; NPCS[0].st = 0;
+NPCS[1].state = 'rest'; NPCS[1].h = 0; NPCS[1].nextH = 1; NPCS[1].prog = 0; NPCS[1].st = 4.0;
+if (LF.gymResetHer) LF.gymResetHer();
+if (LF.gymResetClimb) LF.gymResetClimb();
+};
+
+// --- Draw Room Static Shell + Clerestory Window Trees (~37 boxes) ---
+var C_TRUNK = [0.28, 0.20, 0.14], C_CROWN = [0.22, 0.44, 0.19];
+var C_OUT_PAVE = [0.56, 0.54, 0.51], C_OUT_ROAD = [0.24, 0.25, 0.27];
+var C_OUT_GRASS = [0.28, 0.48, 0.22], C_OUT_HALL = [0.50, 0.30, 0.24];
+var C_OUT_WIN = [0.24, 0.30, 0.36], C_OUT_POST = [0.16, 0.17, 0.19];
+var C_BAR_IN = [0.76, 0.76, 0.74], C_SUN_MAT = [0.43, 0.42, 0.38];
+var C_SUN_FLR = [0.66, 0.61, 0.51];
+var OUT_TREES = [
+[3.6, -7.2, 1.6], [5.8, -8.8, 1.7], [1.6, -5.8, 1.5],
+[-4.2, 1.8, 1.8], [-4.5, 4.5, 1.7]
+];
+function drawInDoorLeaf(hx, hz, dir, a, w, h) {
+var ca = Math.cos(a), sa = Math.sin(a), ry = dir > 0 ? a : -a;
+var cx, cz;
+// Outer stile (hinge), meeting stile (tip), top rail, kick rail, push-bar
+cx = hx + dir * 0.032 * ca; cz = hz - 0.032 * sa;
+M.box(cx, h * 0.5, cz, 0.065, h, 0.045, C_TRIM, ry, 0, 0);
+cx = hx + dir * (w - 0.028) * ca; cz = hz - (w - 0.028) * sa;
+M.box(cx, h * 0.5, cz, 0.055, h, 0.045, C_TRIM, ry, 0, 0);
+cx = hx + dir * (w * 0.5) * ca; cz = hz - (w * 0.5) * sa;
+M.box(cx, h - 0.04, cz, w, 0.08, 0.045, C_TRIM, ry, 0, 0);
+M.box(cx, 0.09, cz, w, 0.18, 0.045, C_TRIM, ry, 0, 0);
+M.box(cx, 0.60, cz, w * 0.76, 0.035, 0.065, C_BAR_IN, ry, 0, 0);
+}
+function drawOutsideBackdrop() {
+var dl = E.dayl, sn = E.S || 0;
+var autumn = E.m >= 7 && E.m <= 8, winter = E.m >= 9;
+var lit = lerp(0.32, 1.0, dl);
+
+C_OUT_GRASS[0] = lerp(0.28, 0.86, sn) * lit;
+C_OUT_GRASS[1] = lerp(0.49, 0.88, sn) * lit;
+C_OUT_GRASS[2] = lerp(0.21, 0.90, sn) * lit;
+C_OUT_PAVE[0] = 0.56 * lit; C_OUT_PAVE[1] = 0.54 * lit; C_OUT_PAVE[2] = 0.51 * lit;
+C_OUT_ROAD[0] = 0.24 * lit; C_OUT_ROAD[1] = 0.25 * lit; C_OUT_ROAD[2] = 0.27 * lit;
+C_OUT_HALL[0] = 0.50 * lit; C_OUT_HALL[1] = 0.30 * lit; C_OUT_HALL[2] = 0.24 * lit;
+C_OUT_BELL[0] = 0.54 * lit; C_OUT_BELL[1] = 0.24 * lit; C_OUT_BELL[2] = 0.19 * lit;
+C_OUT_STONE[0] = 0.74 * lit; C_OUT_STONE[1] = 0.72 * lit; C_OUT_STONE[2] = 0.68 * lit;
+C_OUT_COPPER[0] = 0.28 * lit; C_OUT_COPPER[1] = 0.52 * lit; C_OUT_COPPER[2] = 0.46 * lit;
+C_CROWN[0] = (winter ? 0.36 : autumn ? 0.72 : 0.22) * lit;
+C_CROWN[1] = (winter ? 0.35 : autumn ? 0.46 : 0.47) * lit;
+C_CROWN[2] = (winter ? 0.34 : autumn ? 0.14 : 0.18) * lit;
+C_OUT_WIN[0] = dl < 0.45 ? 0.82 : 0.24 * lit;
+C_OUT_WIN[1] = dl < 0.45 ? 0.68 : 0.34 * lit;
+C_OUT_WIN[2] = dl < 0.45 ? 0.42 : 0.42 * lit;
+
+// Exterior landing apron and three steps down to street verge (y -1.0)
+M.box(5.0, -0.50, -0.50, 3.00, 1.00, 1.00, C_OUT_PAVE);
+M.box(5.0, -0.50, -1.165, 3.00, 1.00, 0.34, C_OUT_PAVE);
+M.box(5.0, -0.665, -1.50, 3.00, 0.67, 0.34, C_OUT_PAVE);
+M.box(5.0, -0.83, -1.835, 3.00, 0.34, 0.34, C_OUT_PAVE);
+
+// Open green lawn across Third Street, west verge, Third Street, and campus road
+M.box(4.5, -1.10, -11.0, 28.0, 0.16, 22.0, C_OUT_GRASS);
+M.box(-6.0, -1.10, 2.5, 12.0, 0.16, 12.0, C_OUT_GRASS);
+M.box(4.5, -1.01, -3.5, 28.0, 0.06, 2.2, C_OUT_ROAD); // Third Street
+M.box(-2.4, -1.01, 2.0, 2.2, 0.06, 14.0, C_OUT_ROAD); // Campus road (west)
+
+// Campus Bell Tower on the right edge of the lawn (world 79, 86 -> local 8.0, -6.2)
+M.box(8.0, -0.55, -6.2, 1.50, 0.90, 1.50, C_OUT_STONE);
+M.box(8.0, 2.10, -6.2, 1.15, 4.40, 1.15, C_OUT_BELL);
+M.box(8.0, 4.70, -6.2, 1.10, 0.85, 1.10, C_OUT_STONE);
+M.box(8.0, 5.55, -6.2, 0.78, 0.85, 0.78, C_OUT_COPPER);
+
+// Brick hall to the north-west of the lawn (world x 71-73, z 80-84 -> local x 0.8, z -10.5)
+M.box(0.4, 1.10, -10.6, 3.8, 4.2, 3.2, C_OUT_HALL);
+M.box(0.0, 1.10, -8.96, 0.75, 1.10, 0.08, C_OUT_WIN);
+M.box(1.5, 1.10, -8.96, 0.75, 1.10, 0.08, C_OUT_WIN);
+
+// Distant hall on the far north side of the lawn (keeps center lawn open and green)
+M.box(6.5, 1.00, -18.5, 9.0, 4.0, 2.2, C_OUT_HALL);
+
+// Two streetlamps along Third Street
+for (var li = 0; li < 2; li++) {
+var lx = li === 0 ? 2.1 : 7.3;
+M.box(lx, 0.55, -2.45, 0.10, 3.10, 0.10, C_OUT_POST);
+M.box(lx, 2.08, -2.62, 0.18, 0.10, 0.34, C_OUT_POST);
+if (dl < 0.55) {
+G.pt(lx, 2.00, -2.74, 1.15, 1.0, 0.86, 0.58, (1 - dl) * 0.72);
+}
+}
+
+// Swaying campus trees on the lawn and along the west road
+var sw = Math.sin(time * 1.35) * (0.04 + 0.14 * (E.wind || 0));
+for (var ti = 0; ti < OUT_TREES.length; ti++) {
+var tr = OUT_TREES[ti], tx = tr[0], tz = tr[1], cr = tr[2];
+var sOff = sw * (ti & 1 ? 1 : -1);
+M.box(tx, 0.85, tz, 0.30, 3.7, 0.30, C_TRUNK);
+M.box(tx + sOff, 3.05, tz, cr * 1.15, cr * 0.88, cr * 1.15, C_CROWN);
+M.box(tx + sOff * 1.2, 4.00, tz, cr * 0.75, cr * 0.65, cr * 0.75, C_CROWN);
+}
+}
+var C_OUT_BELL = [0.54, 0.24, 0.19], C_OUT_STONE = [0.74, 0.72, 0.68];
+var C_OUT_COPPER = [0.28, 0.52, 0.46];
+var C_SUN_MAT_OUT = [0.265, 0.290, 0.325], C_SUN_MAT_IN = [0.330, 0.350, 0.365];
+var C_SUN_FLR_OUT = [0.520, 0.490, 0.445], C_SUN_FLR_IN = [0.585, 0.545, 0.480];
+function drawRoomShell() {
+drawOutsideBackdrop();
+
+// Floor & ceiling + 4 dark steel roof trusses
+M.box(5.0, -0.05, 3.0, 10.2, 0.10, 6.2, C_FLOOR);
+M.box(5.0, 4.55, 3.0, 10.2, 0.10, 6.2, C_CEIL);
+for (var i = 0; i < 4; i++) {
+M.box(1.4 + i * 2.4, 4.22, 3.0, 0.14, 0.22, 5.9, C_TRUSS);
+}
+
+// North wall (z = 0): proportional doorway x 4.30-5.70, y 0-1.28; clerestory windows y 2.6-4.0
+M.box(2.15, 1.30, -0.06, 4.30, 2.60, 0.12, C_WALL); // west-north lower
+M.box(7.85, 1.30, -0.06, 4.30, 2.60, 0.12, C_WALL); // east-north lower
+M.box(5.00, 1.94, -0.06, 1.40, 1.32, 0.12, C_WALL); // above door (y 1.28-2.60)
+M.box(5.00, 4.25, -0.06, 10.0, 0.50, 0.12, C_WALL); // top header
+M.box(0.30, 3.30, -0.06, 0.60, 1.40, 0.12, C_WALL); // piers
+M.box(5.00, 3.30, -0.06, 1.40, 1.40, 0.12, C_WALL);
+M.box(9.70, 3.30, -0.06, 0.60, 1.40, 0.12, C_WALL);
+M.box(2.35, 3.30, -0.04, 0.08, 1.40, 0.08, C_MULL); // window mullions
+M.box(7.65, 3.30, -0.04, 0.08, 1.40, 0.08, C_MULL);
+
+// Door jambs, header, and open-frame glass leaves (swing outward toward -z)
+M.box(4.28, 0.64, -0.02, 0.06, 1.28, 0.14, C_TRIM);
+M.box(5.72, 0.64, -0.02, 0.06, 1.28, 0.14, C_TRIM);
+M.box(5.00, 1.30, -0.02, 1.50, 0.06, 0.14, C_TRIM);
+drawInDoorLeaf(4.31, -0.01, 1, GYM.doorAng, 0.68, 1.26);
+drawInDoorLeaf(5.69, -0.01, -1, GYM.doorAng, 0.68, 1.26);
+
+// West wall (x = 0): lower wall + clerestory windows y 2.6-4.0
+M.box(-0.06, 1.30, 3.0, 0.12, 2.60, 6.0, C_WALL);
+M.box(-0.06, 4.25, 3.0, 0.12, 0.50, 6.0, C_WALL);
+M.box(-0.06, 3.30, 0.4, 0.12, 1.40, 0.8, C_WALL);
+M.box(-0.06, 3.30, 5.6, 0.12, 1.40, 0.8, C_WALL);
+M.box(-0.04, 3.30, 3.0, 0.08, 1.40, 0.08, C_MULL);
+
+// South and East back shells
+M.box(5.0, 2.25, 6.06, 10.0, 4.50, 0.12, C_WALL);
+M.box(10.06, 2.25, 3.0, 0.12, 4.50, 6.0, C_WALL);
+}
+
+// --- Draw Bouldering Walls & Volumes (R1 Pure Bouldering, ~15 boxes) ---
+function drawWalls() {
+// Slab (x 2.2-4.2, +12 deg away)
+M.box(3.2, 1.59, 5.56, 2.0, 2.76, 0.08, C_SLAB, 0, 0.21, 0);
+M.box(3.2, 2.95, 5.91, 2.0, 0.08, 0.22, C_TRIM);
+
+// Vertical (x 4.2-6.2, plumb) + 2 low-profile geometric volumes (flush, never block climb camera)
+M.box(5.2, 1.59, 5.59, 2.0, 2.70, 0.08, C_VERT);
+M.box(5.2, 2.95, 5.79, 2.0, 0.08, 0.44, C_TRIM);
+M.box(4.78, 1.36, 5.52, 0.36, 0.36, 0.11, C_VOL, 0, 0.16, 0.32);
+M.box(5.68, 2.04, 5.52, 0.34, 0.36, 0.11, C_VOL, 0, -0.14, -0.28);
+
+// Overhang + Roof Lip (x 6.2-8.4)
+M.box(7.3, 0.49, 5.79, 2.2, 0.50, 0.08, C_OVER);
+M.box(7.3, 1.61, 5.41, 2.2, 1.91, 0.08, C_OVER, 0, -0.41, 0);
+M.box(7.3, 2.48, 4.86, 2.2, 0.08, 0.46, C_OVER);
+M.box(7.3, 2.71, 4.70, 2.2, 0.46, 0.08, C_VERT);
+M.box(7.3, 2.95, 5.34, 2.2, 0.08, 1.36, C_TRIM);
+M.box(6.2, 1.60, 5.40, 0.08, 2.72, 0.90, C_OVER);
+M.box(8.4, 1.60, 5.40, 0.08, 2.72, 0.90, C_OVER);
+
+// East bouldering face (x ~9.45, z 1.5-5.2, gentle 8 deg lean) + flush volume
+M.box(9.38, 1.59, 3.35, 0.08, 2.74, 3.70, C_SLAB, 0, 0, 0.14);
+M.box(9.62, 2.95, 3.35, 0.72, 0.08, 3.70, C_TRIM);
+M.box(9.31, 1.62, 3.55, 0.14, 0.42, 0.46, C_VOL, 0.08, 0.22, 0.14);
+}
+
+// --- Draw Holds for all 5 routes (45 boxes) ---
+function drawHolds() {
+var climbing = GYM.mode === 'climb';
+var cr = LF.gymClimb;
+for (var ri = 0; ri < ROUTES.length; ri++) {
+var rt = ROUTES[ri], hs = rt.holds;
+for (var hi = 0; hi < hs.length; hi++) {
+var h = hs[hi], s = LF.gymSurf(rt.east, h[0], h[1]), sz = h[2];
+var hx = s.x + s.nx * (sz * 0.45);
+var hy = s.y + s.ny * (sz * 0.45);
+var hz = s.z + s.nz * (sz * 0.45);
+M.box(hx, hy, hz, rt.east ? sz * 0.75 : sz * 1.15, sz * 0.65, rt.east ? sz * 1.15 : sz * 0.75, rt.col, 0.2 * (hi & 1), 0, 0.15 * ((hi % 3) - 1));
+
+// Subtle chalky glint on reachable next holds while climbing
+if (climbing && cr && cr.rIdx === ri && cr.state === 'climb') {
+var activeCur = cr.hand === 0 ? cr.lh : cr.rh;
+var otherCur = cr.hand === 0 ? cr.rh : cr.lh;
+if (hi > activeCur && hi <= Math.max(activeCur, otherCur) + 2) {
+var pulseA = 0.22 + 0.14 * Math.sin(time * 4.5 + hi);
+G.pt(hx + s.nx * 0.06, hy, hz + s.nz * 0.06, 0.16, 1.0, 0.98, 0.92, pulseA);
+}
+}
+}
+}
+}
+
+// --- Draw Crash Mats, Front Desk, Nine Lamps (+10th), Cubbies, Bench, Pendants (~65 boxes) ---
+function drawFurniture() {
+// Thick crash mats + panel seams (seams sit at y 0.2475 so they read cleanly across sun patches)
+M.box(5.8, 0.12, 4.10, 7.6, 0.24, 3.30, C_MAT);
+M.box(8.85, 0.12, 2.05, 1.5, 0.24, 1.10, C_MAT);
+M.box(4.2, 0.2475, 4.10, 0.04, 0.007, 3.28, C_SEAM);
+M.box(6.2, 0.2475, 4.10, 0.04, 0.007, 3.28, C_SEAM);
+M.box(8.2, 0.2475, 4.10, 0.04, 0.007, 3.28, C_SEAM);
+M.box(5.8, 0.2475, 4.10, 7.58, 0.007, 0.04, C_SEAM);
+
+// Front desk (north-west: x 1.0-2.9, z 0.95-1.45)
+M.box(1.95, 0.30, 1.25, 1.85, 0.60, 0.42, C_WOOD);
+M.box(1.95, 0.62, 1.25, 1.92, 0.05, 0.48, C_SLATE);
+M.box(1.06, 0.30, 0.72, 0.14, 0.60, 0.70, C_WOOD);
+M.box(1.28, 0.74, 1.22, 0.05, 0.20, 0.05, C_LAMP);
+M.box(1.32, 0.84, 1.22, 0.14, 0.08, 0.10, C_LAMP);
+G.pt(1.34, 0.80, 1.22, 0.38, 1.0, 0.88, 0.66, 0.42);
+M.box(2.55, 0.66, 1.22, 0.22, 0.04, 0.14, C_WOOD_D);
+
+// Shoe cubbies behind desk
+M.box(1.95, 0.75, 0.14, 1.86, 1.50, 0.22, C_WOOD_D);
+M.box(1.95, 0.50, 0.17, 1.82, 0.04, 0.22, C_WOOD);
+M.box(1.95, 1.00, 0.17, 1.82, 0.04, 0.22, C_WOOD);
+for (var s = 0; s < 5; s++) {
+var sx = 1.22 + s * 0.36;
+M.box(sx - 0.05, 0.56, 0.18, 0.08, 0.07, 0.14, (s & 1) ? C_SHOE_A : C_SHOE_B);
+M.box(sx + 0.05, 0.56, 0.18, 0.08, 0.07, 0.14, (s & 1) ? C_SHOE_A : C_SHOE_B);
+M.box(sx, 1.06, 0.18, 0.12, 0.07, 0.14, (s & 1) ? C_SHOE_B : C_SHOE_A);
+}
+
+// L1: The Nine Lamps (index 6 river-teal for July's woman) + 10th on player first top-out
+M.box(1.95, 1.66, 0.16, 1.92, 0.05, 0.20, C_WOOD_D);
+for (var li = 0; li < 10; li++) {
+var lx = 1.12 + li * 0.185;
+var isJuly = (li === 6), isTenth = (li === 9);
+var lit = !isTenth || GYM.playerTopped;
+var vCol = !lit ? C_VOT_OFF : isJuly ? C_TEAL_V : C_VOTIVE;
+M.box(lx, 1.72, 0.17, 0.055, 0.075, 0.055, vCol);
+if (lit) {
+var flk = 0.88 + 0.12 * Math.sin(time * 3.1 + li * 1.9);
+if (isJuly) {
+G.pt(lx, 1.78, 0.18, 0.24, 0.24, 0.88, 0.96, 0.68 * flk);
+} else {
+G.pt(lx, 1.78, 0.18, 0.22, 1.00, 0.76, 0.38, 0.58 * flk);
+}
+}
+}
+
+// West resting bench
+M.box(0.55, 0.30, 3.50, 0.56, 0.06, 2.20, C_WOOD);
+M.box(0.55, 0.14, 2.55, 0.48, 0.26, 0.08, C_WOOD_D);
+M.box(0.55, 0.14, 3.50, 0.48, 0.26, 0.08, C_WOOD_D);
+M.box(0.55, 0.14, 4.45, 0.48, 0.26, 0.08, C_WOOD_D);
+
+// Two chalk buckets placed cleanly off her patrol & top-out sightlines
+M.box(2.35, 0.36, 3.05, 0.22, 0.24, 0.22, C_BUCK);
+M.box(2.35, 0.48, 3.05, 0.16, 0.03, 0.16, C_CHALK);
+M.box(7.45, 0.36, 2.58, 0.22, 0.24, 0.22, C_BUCK);
+M.box(7.45, 0.48, 2.58, 0.16, 0.03, 0.16, C_CHALK);
+
+// Six overhead pendant lamps
+var lGlow = lerp(0.75, 0.32, E.dayl);
+for (var px = 0; px < 3; px++) {
+for (var pz = 0; pz < 2; pz++) {
+var cx = 2.6 + px * 2.4, cz = 1.9 + pz * 2.2;
+M.box(cx, 4.22, cz, 0.04, 0.52, 0.04, C_LAMP);
+M.box(cx, 3.92, cz, 0.30, 0.14, 0.30, C_LAMP);
+M.box(cx, 3.84, cz, 0.20, 0.04, 0.20, C_LAMP_IN);
+G.pt(cx, 3.76, cz, 1.05, 1.0, 0.90, 0.72, lGlow);
+}
+}
+
+// August peak (13:00-16:00): nested penumbra/core light patches + slanting shafts + dust motes
+if (LF.gymIsPeak() && (E.oc || 0) < 0.6) {
+// Floor sunlit patch (nested penumbra + core)
+M.box(1.55, 0.0020, 2.05, 1.24, 0.003, 1.14, C_SUN_FLR_OUT);
+M.box(1.55, 0.0045, 2.05, 0.84, 0.003, 0.76, C_SUN_FLR_IN);
+
+// Mat sunlit patches (nested slate-tinted penumbra + core, beneath mat seams at y 0.2475)
+M.box(3.35, 0.2418, 3.25, 1.56, 0.003, 1.34, C_SUN_MAT_OUT);
+M.box(3.35, 0.2442, 3.25, 1.04, 0.003, 0.88, C_SUN_MAT_IN);
+M.box(4.85, 0.2418, 4.35, 1.50, 0.003, 1.28, C_SUN_MAT_OUT);
+M.box(4.85, 0.2442, 4.35, 0.98, 0.003, 0.84, C_SUN_MAT_IN);
+
+// Gentle warm light bounce softening the mat patch edges
+G.pt(3.35, 0.32, 3.25, 1.65, 1.0, 0.92, 0.72, 0.08);
+G.pt(4.85, 0.32, 4.35, 1.60, 1.0, 0.92, 0.72, 0.08);
+
+// Three slanting light shafts from west clerestory onto the floor & mats
+for (var bi = 0; bi < 3; bi++) {
+var z0 = 1.55 + bi * 1.25;
+var xEnd = 3.2 + bi * 0.95;
+for (var si = 0; si < 9; si++) {
+var u = (si + 0.5) / 9;
+var sx = lerp(0.18, xEnd, u);
+var sy = lerp(3.45, 0.42, u);
+var sz = z0 + u * 0.65;
+var aBeam = 0.09 * Math.sin(u * Math.PI);
+G.pt(sx, sy, sz, lerp(0.65, 1.35, u), 1.0, 0.92, 0.68, aBeam);
+}
+}
+// Slowly drifting sunlit dust motes
+for (var mi = 0; mi < 15; mi++) {
+var f = fr(mi * 0.31 + time * 0.025);
+var bIdx = mi % 3;
+var mx = lerp(0.35, 3.1 + bIdx * 0.95, f) + Math.sin(time * 0.6 + mi) * 0.10;
+var my = lerp(3.35, 0.45, f) + Math.cos(time * 0.5 + mi * 1.3) * 0.06;
+var mz = 1.55 + bIdx * 1.25 + f * 0.65 + Math.sin(time * 0.4 + mi * 2.1) * 0.14;
+var env = Math.sin(f * Math.PI);
+G.pt(mx, my, mz, 0.09, 1.0, 0.95, 0.78, 0.50 * env);
+Sm.pt(mx, my, mz, 0.24, 1.0, 0.93, 0.75, 0.14 * env);
+}
+}
+}
+
+// --- Articulated voxel climber/rester (14 boxes) ---
+function drawArticulatedPerson(x, y, z, yaw, skin, shirt, pants, hair, pose, phase) {
+var ca = Math.cos(yaw), sa = Math.sin(yaw);
+var sit = pose === 'sit';
+var py = sit ? y + 0.16 : y;
+// Legs: local +x is forward along heading (cos yaw, sin yaw)
+if (sit) {
+M.box(x + ca * 0.13 - sa * 0.09, py - 0.04, z + sa * 0.13 + ca * 0.09, 0.32, 0.11, 0.11, pants, -yaw, 0, 0);
+M.box(x + ca * 0.13 + sa * 0.09, py - 0.04, z + sa * 0.13 - ca * 0.09, 0.32, 0.11, 0.11, pants, -yaw, 0, 0);
+M.box(x + ca * 0.27 - sa * 0.09, py - 0.22, z + sa * 0.27 + ca * 0.09, 0.10, 0.28, 0.10, pants, -yaw, 0, 0);
+M.box(x + ca * 0.27 + sa * 0.09, py - 0.22, z + sa * 0.27 - ca * 0.09, 0.10, 0.28, 0.10, pants, -yaw, 0, 0);
+} else {
+var step = pose === 'climb' ? Math.sin(phase) * 0.09 : 0;
+M.box(x - sa * 0.09, py + 0.22 + step, z + ca * 0.09, 0.11, 0.44, 0.11, pants, -yaw, 0, 0);
+M.box(x + sa * 0.09, py + 0.22 - step, z - ca * 0.09, 0.11, 0.44, 0.11, pants, -yaw, 0, 0);
+}
+// Torso, head, hair (local +x forward, local +z right)
+var ty = sit ? py + 0.20 : py + 0.58;
+M.box(x, ty, z, 0.16, 0.34, 0.24, shirt, -yaw, 0, 0);
+M.box(x, ty + 0.27, z, 0.18, 0.19, 0.18, skin, -yaw, 0, 0);
+M.box(x - ca * 0.02, ty + 0.35, z - sa * 0.02, 0.20, 0.09, 0.20, hair, -yaw, 0, 0);
+// Arms: rz tilts top toward/away from heading +x (reach into wall when climbing)
+var armUp = pose === 'climb' ? 0.22 : pose === 'fall' ? 0.14 : -0.05;
+var armFwd = pose === 'climb' ? 0.08 : sit ? 0.10 : 0.02;
+var armRz = pose === 'climb' ? -0.32 : sit ? -0.35 : 0.08;
+var a1 = pose === 'climb' ? Math.sin(phase) * 0.12 : 0;
+var a2 = sit ? Math.sin(time * 2.2) * 0.025 : -a1;
+M.box(x - sa * 0.17 + ca * armFwd, ty + armUp + a1, z + ca * 0.17 + sa * armFwd, 0.08, 0.30, 0.08, skin, -yaw, 0, armRz);
+M.box(x + sa * 0.17 + ca * armFwd, ty + armUp + a2, z - ca * 0.17 + sa * armFwd, 0.08, 0.30, 0.08, skin, -yaw, 0, armRz);
+}
+
+// --- Update & Draw NPCs + July's Woman on August Afternoons ---
+var C_JULY_SKIN = [0.85, 0.72, 0.62], C_JULY_TOP = [0.36, 0.62, 0.72];
+var C_JULY_PANT = [0.22, 0.26, 0.32], C_JULY_HAIR = [0.09, 0.08, 0.08];
+
+function updateAndDrawNPCs(dt) {
+for (var i = 0; i < NPCS.length; i++) {
+var n = NPCS[i];
+if (n.role === 'bench') {
+drawArticulatedPerson(n.x, n.y, n.z, 0.15, n.skin, n.shirt, n.pants, n.hair, 'sit', 0);
+continue;
+}
+
+var rt = ROUTES[n.route], hs = rt.holds;
+if (n.state === 'rest') {
+n.st -= dt;
+drawArticulatedPerson(n.x, 0.24, n.z, Math.PI * 0.5, n.skin, n.shirt, n.pants, n.hair, 'stand', 0);
+if (n.st <= 0) {
+n.state = 'climb'; n.h = 0; n.nextH = 1; n.prog = 0;
+}
+} else if (n.state === 'climb') {
+n.prog += dt * (i === 0 ? 0.34 : 0.26);
+if (n.prog >= 1) {
+n.prog = 0;
+n.h = n.nextH;
+// Scripted fall for NPC 0 (~18s in) so idle viewers see her steady a fall
+if (i === 0 && n.h === 5 && (!GYM.npcFellOnce || Math.sin(time * 7.3) > 0.35)) {
+n.state = 'fall'; n.st = 0;
+var sf = LF.gymSurf(rt.east, hs[n.h][0], hs[n.h][1]);
+n.x = sf.x; n.fallY = Math.max(0.6, sf.y - 0.55); n.z = sf.z - 0.45;
+GYM.npcFellOnce = true;
+} else if (n.h >= hs.length - 1) {
+// Reached the top!
+n.state = 'top'; n.st = 0;
+// For idle viewers who haven't climbed yet, NPC 1's first top-out earns her smile (~52s)
+if (i === 1 && !GYM.npcToppedOnce && !GYM.playerTopped && GYM.mode === 'walk') {
+GYM.npcToppedOnce = true;
+if (LF.gymTriggerHerSmile) LF.gymTriggerHerSmile(n.x, 2.75, 5.4, 'npc');
+}
+} else {
+n.nextH = n.h + 1;
+}
+}
+var ha = hs[n.h], hb = hs[Math.min(hs.length - 1, n.nextH)];
+var ux = lerp(ha[0], hb[0], sst(0, 1, n.prog));
+var uy = lerp(ha[1], hb[1], sst(0, 1, n.prog));
+var su = LF.gymSurf(rt.east, ux, uy);
+n.x = su.x; n.z = su.z - 0.30;
+drawArticulatedPerson(su.x, Math.max(0.24, su.y - 0.62), su.z - 0.24, Math.PI * 0.5, n.skin, n.shirt, n.pants, n.hair, 'climb', n.h * 1.4 + n.prog * 3.14);
+} else if (n.state === 'fall') {
+n.st += dt;
+var fy = Math.max(0.24, n.fallY - 4.8 * n.st * n.st);
+if (fy <= 0.24 && n.st < 0.65 && n.fallY > 0.25) {
+n.fallY = 0.24; // landed once
+if (LF.gymAudio) LF.gymAudio.sfx('mat_thud', 0.62);
+for (var c = 0; c < 5; c++) Sm.pt(n.x + (c - 2) * 0.14, 0.34, n.z, 0.26, 0.92, 0.91, 0.88, 0.28);
+if (LF.gymTriggerHerSteady) LF.gymTriggerHerSteady(n.x, n.z, 'npc');
+}
+drawArticulatedPerson(n.x, fy, n.z, -Math.PI * 0.5, n.skin, n.shirt, n.pants, n.hair, fy > 0.26 ? 'fall' : 'sit', 0);
+if (n.st > 3.2) { n.state = 'rest'; n.st = 5.5; n.z = 3.9; }
+} else if (n.state === 'top') {
+n.st += dt;
+var stp = LF.gymSurf(rt.east, hs[hs.length - 1][0], hs[hs.length - 1][1]);
+drawArticulatedPerson(stp.x, 2.22, stp.z - 0.24, Math.PI * 0.5, n.skin, n.shirt, n.pants, n.hair, 'climb', 0);
+if (n.st > 3.6) { n.state = 'rest'; n.st = 8.0; n.z = 3.85; }
+}
+}
+
+// July's woman ("七月覆舟之女") seated quietly on the west bench during August 13:00-16:00
+if (LF.gymIsPeak()) {
+drawArticulatedPerson(0.62, 0.34, 4.02, -0.10, C_JULY_SKIN, C_JULY_TOP, C_JULY_PANT, C_JULY_HAIR, 'sit', 0);
+// Folded pale-blue river towel & shoes beside her
+M.box(0.56, 0.36, 4.38, 0.26, 0.06, 0.18, C_TOWEL);
+M.box(0.84, 0.05, 4.05, 0.14, 0.08, 0.08, C_SHOE_A);
+}
+}
+
+// --- Explore (Walk & Look) Controls ---
+var _projV = new THREE.Vector3();
+function stepWalk(dt) {
+var A = LF.act;
+// Finger-tracking look from press start (matches integration note #3)
+if (GS && GS.down) {
+if (!GYM.wasDown) {
+GYM.yaw0 = GYM.yaw;
+GYM.pitch0 = GYM.pitch;
+GYM.wasDown = true;
+}
+if (!TAP) {
+GYM.yaw = GYM.yaw0 - GS.dx * 2.4;
+GYM.pitch = cl(GYM.pitch0 + GS.dy * 1.6, -0.55, 0.65);
+}
+} else {
+GYM.wasDown = false;
+}
+
+// Desktop WASD / arrow movement inside room bounds
+if (LF.keys) {
+var sp = 1.65 * dt;
+var fx = -Math.sin(GYM.yaw), fz = Math.cos(GYM.yaw);
+var rx = -Math.cos(GYM.yaw), rz = -Math.sin(GYM.yaw);
+var mx = 0, mz = 0;
+if (LF.keys.up) { mx += fx; mz += fz; }
+if (LF.keys.down) { mx -= fx; mz -= fz; }
+if (LF.keys.right) { mx += rx; mz += rz; }
+if (LF.keys.left) { mx -= rx; mz -= rz; }
+if (mx || mz) {
+GYM.tx = cl(GYM.tx + mx * sp, 1.05, 8.65);
+GYM.tz = cl(GYM.tz + mz * sp, 0.85, 4.45);
+GYM.ty = (GYM.tx > 2.0 && GYM.tz > 2.3) ? 1.12 : 0.88;
+}
+}
+
+// Tap handling: north glass door -> exit; start hold -> climb; else advance vantage
+if (TAP) {
+var nx = (GS.px0 > 1.5 ? GS.px0 / innerWidth : GS.px0) * 2 - 1;
+var ny = -(GS.py0 > 1.5 ? GS.py0 / innerHeight : GS.py0) * 2 + 1;
+var cam = LF.camera;
+var pickedRoute = -1, bestD = 0.22;
+if (cam) {
+_projV.set(5.0, 0.72, 0.02).project(cam);
+if (_projV.z < 1 && Math.hypot(_projV.x - nx, _projV.y - ny) < 0.24 && GYM.camZ < 2.4) {
+LF.exitGym(false);
+return;
+}
+for (var ri = 0; ri < ROUTES.length; ri++) {
+var rt = ROUTES[ri], h0 = rt.holds[1];
+var su = LF.gymSurf(rt.east, h0[0], h0[1]);
+_projV.set(su.x, su.y, su.z).project(cam);
+if (_projV.z < 1) {
+var d = Math.hypot(_projV.x - nx, _projV.y - ny);
+if (d < bestD) { bestD = d; pickedRoute = ri; }
+}
+}
+}
+if (pickedRoute >= 0 && LF.gymStartClimb) {
+LF.gymStartClimb(pickedRoute);
+return;
+}
+GYM.spot = (GYM.spot + 1) % SPOTS.length;
+var sp0 = SPOTS[GYM.spot];
+GYM.tx = sp0.x; GYM.ty = sp0.y; GYM.tz = sp0.z;
+}
+
+var k = 1 - Math.exp(-dt * 5.0);
+GYM.camX = lerp(GYM.camX, GYM.tx, k);
+GYM.camY = lerp(GYM.camY, GYM.ty, k);
+GYM.camZ = lerp(GYM.camZ, GYM.tz, k);
+
+var lx = GYM.camX - Math.sin(GYM.yaw) * Math.cos(GYM.pitch) * 3.0;
+var ly = GYM.camY + Math.sin(GYM.pitch) * 3.0;
+var lz = GYM.camZ + Math.cos(GYM.yaw) * Math.cos(GYM.pitch) * 3.0;
+LF.fp = [GYM.camX, GYM.camY, GYM.camZ, lx, ly, lz];
+LF.fpFov = 0;
+A.hint = '拖：环顾 · 点地：移步 · 点岩点：攀石';
+}
+
+// Expose brief HUD setter used by Her and Climb Mode
+LF.gymHud = function (text, sec) {
+GYM.hudMsg = text;
+GYM.hudT = sec || 4.0;
+if (LF.act) LF.act.hud = text;
+};
+
+// Main activity loop invoked by LF.runAct()
+LF.gymAct = function () {
+var A = LF.act, dt = cl(A.dt || 0.016, 0.001, 0.05);
+time += dt;
+
+// Unified HUD countdown across walk, climb, fall, top-out, and exit (never sticks)
+if (GYM.phase === 'exit') {
+GYM.hudT = 0;
+GYM.hudMsg = '';
+A.hud = '';
+} else if (GYM.hudT > 0) {
+GYM.hudT -= dt;
+A.hud = GYM.hudT > 0 ? GYM.hudMsg : '';
+} else if (LF.gym && GYM.insideT < 5.5 && LF.gymIsPeak() && GYM.mode === 'walk') {
+A.hud = '蝉声隔户，如渗入石。';
+} else {
+A.hud = '';
+}
+
+var inTrans = LF.gymStepTransition(dt);
+if (!LF.gym) return;
+
+GYM.insideT += dt;
+drawRoomShell();
+drawWalls();
+drawHolds();
+drawFurniture();
+updateAndDrawNPCs(dt);
+if (LF.gymUpdateAndDrawHer) LF.gymUpdateAndDrawHer(dt);
+
+if (!inTrans) {
+if (GYM.mode === 'climb' && LF.gymStepClimb) {
+LF.gymStepClimb(dt);
+} else {
+stepWalk(dt);
+}
+}
+};
+})(window.LF = window.LF || {});
+
+(function (LF) {
+'use strict';
+
+var GYM = LF.gymState;
+
+// Dedicated palette for 抱石之女 (no text, no mascot stylisation)
+var C_SKIN = [0.28, 0.165, 0.105]; // deep, uniform warm umber
+var C_HAIR = [0.04, 0.035, 0.040]; // dense black curly hair
+var C_BROW = [0.03, 0.025, 0.028]; // one unbroken dark brow
+var C_EYE = [0.04, 0.035, 0.035];
+var C_GLINT = [0.78, 0.72, 0.64];
+var C_LIPS = [0.22, 0.115, 0.092]; // full pressed lips
+var C_TEETH = [0.99, 0.97, 0.92]; // ivory flash on first top-out
+var C_SHIRT = [0.18, 0.21, 0.23]; // calm slate-charcoal staff tee
+var C_PANTS = [0.12, 0.12, 0.14]; // dark climbing trousers
+var C_SHOE = [0.15, 0.15, 0.17];
+var C_CBAG = [0.38, 0.36, 0.33]; // chalk bag at lower back
+
+// Calm patrol waypoints along the mat edge and desk
+var PATROL = [
+[3.35, 2.22, 0.10], // default post: sightline to both door & wall
+[5.15, 2.18, 0.00], // watching vertical wall
+[2.15, 1.55, -0.35], // beside front desk
+[6.55, 2.22, -0.15] // watching overhang
+];
+
+// Dense curly hair offsets (11 voxels around crown, temples, nape, shoulders)
+var CURLS = [
+[ 0.00, 0.095, -0.01, 0.17, 0.08, 0.17, 0.15, 0.08],
+[-0.085,0.060, -0.02, 0.09, 0.11, 0.11, -0.22, 0.18],
+[ 0.085,0.060, -0.02, 0.09, 0.11, 0.11, 0.22,-0.18],
+[ 0.00, 0.035, -0.085,0.18, 0.13, 0.08, 0.05, 0.12],
+[-0.095,-0.01, -0.04, 0.08, 0.11, 0.10, -0.30, 0.25],
+[ 0.095,-0.01, -0.04, 0.08, 0.11, 0.10, 0.30,-0.25],
+[-0.080,-0.08, -0.06, 0.09, 0.11, 0.09, 0.18, 0.22],
+[ 0.080,-0.08, -0.06, 0.09, 0.11, 0.09, -0.18,-0.22],
+[ 0.00, -0.06, -0.095,0.15, 0.14, 0.08, -0.10, 0.08],
+[-0.055,-0.13, -0.075,0.09, 0.09, 0.08, 0.25,-0.12],
+[ 0.055,-0.13, -0.075,0.09, 0.09, 0.08, -0.25, 0.12]
+];
+
+var HER = LF.gymHer = {
+x: 3.35, y: 0.24, z: 2.22,
+yaw: 0.10, headYaw: 0, headPitch: 0,
+mode: 'patrol', // 'patrol' | 'steady' | 'smile'
+mt: 0,
+wp: 0, waitT: 18.0,
+tx: 3.35, tz: 2.22,
+lookX: 5.0, lookY: 1.5, lookZ: 5.5,
+steadyAmt: 0,
+smileAmt: 0,
+gazeT: 0,
+walkPhase: 0
+};
+
+LF.gymResetHer = function () {
+HER.x = 3.35; HER.y = 0.24; HER.z = 2.22;
+HER.yaw = 0.10; HER.headYaw = 0; HER.headPitch = 0;
+HER.mode = 'patrol'; HER.mt = 0; HER.wp = 0; HER.waitT = 16.0;
+HER.tx = 3.35; HER.tz = 2.22;
+HER.steadyAmt = 0; HER.smileAmt = 0; HER.gazeT = 0;
+};
+
+// Called when player or NPC falls onto the mat
+LF.gymTriggerHerSteady = function (fx, fz, who) {
+if (HER.mode === 'smile') return;
+HER.mode = 'steady';
+HER.mt = 0;
+HER.tx = cl(fx - 0.58, 2.2, 8.2);
+HER.tz = cl(fz - 0.35, 2.2, 4.4);
+HER.lookX = fx; HER.lookY = 0.65; HER.lookZ = fz;
+if (who === 'player') {
+LF.gymHud('自壁坠，伸手扶之，面亦平然。', 3.8);
+} else if (GYM.mode === 'walk') {
+LF.gymHud('有自壁坠者，伸手扶之，面亦平然。', 3.6);
+}
+};
+
+// Called on first-time top-out (player or idle-viewer NPC)
+LF.gymTriggerHerSmile = function (tx, ty, tz, who) {
+HER.mode = 'smile';
+HER.mt = 0;
+HER.lookX = tx; HER.lookY = ty; HER.lookZ = tz;
+if (who === 'player') {
+// Take a calm step into an unobstructed mat vantage ~2.4 units from the top-out
+HER.tx = cl(tx > 8.5 ? 6.8 : tx, 3.0, 7.0);
+HER.tz = cl(tz > 4.2 ? 2.75 : 2.55, 2.35, 3.35);
+LF.gymHud('深色之中，皓齿一闪，若暗室之忽明一灯。', 4.0);
+} else {
+HER.tx = HER.x; HER.tz = HER.z;
+LF.gymHud('及有人初登其顶，乃莞尔一笑。', 3.6);
+}
+};
+
+function angleDiff(a, b) {
+var d = (b - a + Math.PI) % (Math.PI * 2);
+return d < 0 ? d + Math.PI : d - Math.PI;
+}
+
+// Helper: place a box in her local coordinate frame (local +z is where she faces, +x is her left)
+function hBox(ox, oy, oz, sx, sy, sz, col, ry, rx, rz, yaw, bx, by, bz) {
+var c = Math.cos(yaw), s = Math.sin(yaw);
+var wx = bx + ox * c + oz * s;
+var wz = bz - ox * s + oz * c;
+// M.box ry turns local +x; aligning local +z forward uses ry = yaw
+M.box(wx, by + oy, wz, sx, sy, sz, col, yaw + (ry || 0), rx || 0, rz || 0);
+}
+
+LF.gymUpdateAndDrawHer = function (dt) {
+HER.mt += dt;
+var speed = 0.45, moving = false;
+
+if (HER.mode === 'patrol') {
+HER.steadyAmt = Math.max(0, HER.steadyAmt - dt * 2.5);
+HER.smileAmt = Math.max(0, HER.smileAmt - dt * 1.8);
+
+var dx = HER.tx - HER.x, dz = HER.tz - HER.z, dist = Math.hypot(dx, dz);
+if (dist > 0.06) {
+moving = true;
+var step = Math.min(dist, speed * dt);
+HER.x += (dx / dist) * step;
+HER.z += (dz / dist) * step;
+var walkYaw = Math.atan2(dx, dz);
+HER.yaw += angleDiff(HER.yaw, walkYaw) * Math.min(1, dt * 4.0);
+HER.walkPhase += dt * 4.5;
+} else {
+var goalYaw = PATROL[HER.wp][2];
+HER.yaw += angleDiff(HER.yaw, goalYaw) * Math.min(1, dt * 2.4);
+HER.waitT -= dt;
+if (HER.waitT <= 0) {
+HER.wp = (HER.wp + 1) % PATROL.length;
+HER.tx = PATROL[HER.wp][0];
+HER.tz = PATROL[HER.wp][1];
+HER.waitT = 22.0 + (HER.wp * 5.3) % 14.0;
+}
+}
+
+var pdx = GYM.camX - HER.x, pdz = GYM.camZ - HER.z;
+var pdist = Math.hypot(pdx, pdz);
+var targetHY = 0, targetHP = 0.08;
+if (GYM.mode === 'walk' && pdist < 3.6 && pdist > 0.4) {
+var toP = angleDiff(HER.yaw, Math.atan2(pdx, pdz));
+if (Math.abs(toP) < 1.15) {
+HER.gazeT = Math.min(2.2, HER.gazeT + dt);
+if (HER.gazeT < 2.0) {
+targetHY = cl(toP, -0.42, 0.42);
+targetHP = 0.0;
+}
+}
+} else {
+HER.gazeT = Math.max(0, HER.gazeT - dt * 0.6);
+}
+HER.headYaw = lerp(HER.headYaw, targetHY, Math.min(1, dt * 3.0));
+HER.headPitch = lerp(HER.headPitch, targetHP, Math.min(1, dt * 3.0));
+
+} else if (HER.mode === 'steady') {
+HER.smileAmt = Math.max(0, HER.smileAmt - dt * 2.0);
+var sx = HER.tx - HER.x, sz = HER.tz - HER.z, sd = Math.hypot(sx, sz);
+if (sd > 0.08 && HER.mt < 1.5) {
+moving = true;
+var st = Math.min(sd, 0.92 * dt);
+HER.x += (sx / sd) * st;
+HER.z += (sz / sd) * st;
+HER.yaw += angleDiff(HER.yaw, Math.atan2(sx, sz)) * Math.min(1, dt * 6.0);
+HER.walkPhase += dt * 6.2;
+} else {
+var face = Math.atan2(HER.lookX - HER.x, HER.lookZ - HER.z);
+HER.yaw += angleDiff(HER.yaw, face) * Math.min(1, dt * 5.0);
+}
+HER.steadyAmt = pulse(HER.mt, 0.35, 2.35, 0.45);
+HER.headYaw = lerp(HER.headYaw, 0, dt * 4);
+HER.headPitch = lerp(HER.headPitch, -0.18, dt * 4);
+if (HER.mt > 2.9) {
+HER.mode = 'patrol'; HER.mt = 0; HER.waitT = 12.0;
+}
+
+} else if (HER.mode === 'smile') {
+HER.steadyAmt = Math.max(0, HER.steadyAmt - dt * 3.0);
+var mx = HER.tx - HER.x, mz = HER.tz - HER.z, md = Math.hypot(mx, mz);
+if (md > 0.08 && HER.mt < 1.2) {
+moving = true;
+var ms = Math.min(md, 0.85 * dt);
+HER.x += (mx / md) * ms;
+HER.z += (mz / md) * ms;
+HER.walkPhase += dt * 5.2;
+}
+var fYaw = Math.atan2(HER.lookX - HER.x, HER.lookZ - HER.z);
+HER.yaw += angleDiff(HER.yaw, fYaw) * Math.min(1, dt * 5.0);
+HER.headYaw = lerp(HER.headYaw, 0, dt * 4);
+HER.headPitch = lerp(HER.headPitch, 0.34, dt * 3.5);
+// Timed to peak cleanly during the telephoto top-out gaze
+HER.smileAmt = pulse(HER.mt, 1.05, 4.75, 0.45);
+if (HER.mt > 5.4) {
+HER.mode = 'patrol'; HER.mt = 0; HER.waitT = 14.0;
+}
+}
+
+var onMat = HER.x > 2.05 && HER.z > 2.28;
+HER.y = lerp(HER.y, onMat ? 0.24 : 0.0, Math.min(1, dt * 8));
+
+// Warm local lamp PointLight (off to her side-front so it warms stone/mat without bleaching face)
+if (LF.gymLights && LF.gymLights.fill) {
+var fl = LF.gymLights.fill;
+var cY = Math.cos(HER.yaw), sY = Math.sin(HER.yaw);
+fl.position.set(HER.x + sY * 0.48 + cY * 0.24, HER.y + 0.94, HER.z + cY * 0.48 - sY * 0.24);
+fl.intensity = HER.smileAmt * 1.95;
+}
+
+var bx = HER.x, by = HER.y, bz = HER.z, yaw = HER.yaw;
+var legSw = moving ? Math.sin(HER.walkPhase) * 0.16 : 0;
+
+hBox(-0.075, 0.035, legSw * 0.22, 0.08, 0.07, 0.13, C_SHOE, 0, 0, 0, yaw, bx, by, bz);
+hBox( 0.075, 0.035,-legSw * 0.22, 0.08, 0.07, 0.13, C_SHOE, 0, 0, 0, yaw, bx, by, bz);
+hBox(-0.075, 0.24, legSw * 0.12, 0.095, 0.38, 0.10, C_PANTS, 0, legSw, 0, yaw, bx, by, bz);
+hBox( 0.075, 0.24, -legSw * 0.12, 0.095, 0.38, 0.10, C_PANTS, 0,-legSw, 0, yaw, bx, by, bz);
+
+hBox(0, 0.45, 0, 0.22, 0.11, 0.13, C_PANTS, 0, 0, 0, yaw, bx, by, bz);
+hBox(0, 0.62, 0, 0.23, 0.28, 0.14, C_SHIRT, 0, 0, 0, yaw, bx, by, bz);
+hBox(0, 0.49, -0.10, 0.09, 0.11, 0.08, C_CBAG, 0, 0.12, 0, yaw, bx, by, bz);
+
+hBox( 0.155, 0.61, 0.01, 0.07, 0.20, 0.07, C_SHIRT, 0, 0.05, -0.06, yaw, bx, by, bz);
+hBox( 0.155, 0.45, 0.04, 0.06, 0.18, 0.06, C_SKIN, 0, 0.18, 0, yaw, bx, by, bz);
+
+var st = HER.steadyAmt;
+var rPitch = lerp(0.06, -1.18, st);
+hBox(-0.155, 0.61 + st * 0.03, 0.02 + st * 0.06, 0.07, 0.20, 0.07, C_SHIRT, 0, rPitch * 0.55, 0.06, yaw, bx, by, bz);
+hBox(-0.155, 0.45 + st * 0.16, 0.05 + st * 0.26, 0.06, 0.19, 0.06, C_SKIN, 0, rPitch, 0, yaw, bx, by, bz);
+if (st > 0.1) {
+hBox(-0.155, 0.39 + st * 0.24, 0.08 + st * 0.38, 0.065, 0.035, 0.085, C_SKIN, 0, -0.12, 0, yaw, bx, by, bz);
+}
+
+var hyaw = yaw + HER.headYaw;
+var hcx = bx, hcy = by + 0.87, hcz = bz;
+hBox(0, 0.79, 0, 0.075, 0.08, 0.075, C_SKIN, 0, 0, 0, yaw, bx, by, bz);
+hBox(0, 0, 0, 0.165, 0.185, 0.165, C_SKIN, 0, -HER.headPitch * 0.5, 0, hyaw, hcx, hcy, hcz);
+
+hBox(0, 0.034, 0.084, 0.122, 0.015, 0.010, C_BROW, 0, 0, 0, hyaw, hcx, hcy, hcz);
+hBox(-0.036, 0.012, 0.084, 0.024, 0.016, 0.008, C_EYE, 0, 0, 0, hyaw, hcx, hcy, hcz);
+hBox( 0.036, 0.012, 0.084, 0.024, 0.016, 0.008, C_EYE, 0, 0, 0, hyaw, hcx, hcy, hcz);
+hBox(-0.032, 0.016, 0.087, 0.008, 0.008, 0.004, C_GLINT, 0, 0, 0, hyaw, hcx, hcy, hcz);
+hBox( 0.040, 0.016, 0.087, 0.008, 0.008, 0.004, C_GLINT, 0, 0, 0, hyaw, hcx, hcy, hcz);
+
+// Pressed lips parting cleanly into crisp warm-ivory teeth flash ("深色之中，皓齿一闪")
+var sm = HER.smileAmt;
+hBox(0, -0.045 + sm * 0.006, 0.085, 0.062, 0.020, 0.012, C_LIPS, 0, 0, 0, hyaw, hcx, hcy, hcz);
+if (sm > 0.12) {
+hBox(0, -0.044, 0.091, 0.064 * Math.min(1, sm * 1.4), 0.023 * sm, 0.009, C_TEETH, 0, 0, 0, hyaw, hcx, hcy, hcz);
+// Soft warm lamp aura behind/around her shoulders so her dark skin keeps crisp contrast
+var cH = Math.cos(hyaw), sH = Math.sin(hyaw);
+G.pt(hcx - sH * 0.14, hcy - 0.04, hcz - cH * 0.14, 1.35, 1.0, 0.86, 0.58, sm * 0.26);
+}
+
+for (var ci = 0; ci < CURLS.length; ci++) {
+var cr = CURLS[ci];
+hBox(cr[0], cr[1], cr[2], cr[3], cr[4], cr[5], C_HAIR, cr[6], cr[7], 0, hyaw, hcx, hcy, hcz);
+}
+};
+})(window.LF = window.LF || {});
+
+(function (LF) {
+'use strict';
+
+var GYM = LF.gymState;
+var C_HAND = [0.86, 0.74, 0.64], C_ARM = [0.32, 0.36, 0.42];
+var C_CHALK_H = [0.94, 0.93, 0.90];
+
+var CL = LF.gymClimb = {
+rIdx: 0,
+state: 'climb', // 'climb' | 'shake' | 'fall' | 'top'
+st: 0,
+lh: 0, rh: 1, // hold indices currently gripped by left / right hand
+hand: 0, // active reaching hand: 0 left, 1 right
+pump: 0, // 0..1 diegetic grip fatigue (no numeric bar)
+reachU: 0, reachY: 0, // active drag offset in wall-plane units
+dragging: false,
+bodyU: 3.0, bodyY: 0.60,
+fallY: 1.0, fallVy: 0,
+snapIdx: -1
+};
+
+LF.gymResetClimb = function () {
+CL.state = 'climb'; CL.st = 0; CL.pump = 0;
+CL.lh = 0; CL.rh = 1; CL.hand = 0;
+CL.reachU = 0; CL.reachY = 0; CL.r0u = 0; CL.r0y = 0;
+CL.dragging = false; CL.wasDown = false; CL.snapIdx = -1;
+CL.firstSendThisTop = false;
+LF.fpFov = 0;
+};
+
+// Start climbing route rIdx (0..4)
+LF.gymStartClimb = function (rIdx) {
+var rt = LF.gymRoutes[rIdx] || LF.gymRoutes[0];
+CL.rIdx = rIdx;
+CL.state = 'climb';
+CL.st = 0;
+CL.lh = 0; CL.rh = 1; CL.hand = 0;
+CL.pump = 0.05;
+CL.reachU = 0; CL.reachY = 0; CL.dragging = false; CL.snapIdx = -1;
+CL.bodyU = (rt.holds[0][0] + rt.holds[1][0]) * 0.5;
+CL.bodyY = (rt.holds[0][1] + rt.holds[1][1]) * 0.5;
+GYM.mode = 'climb';
+if (LF.gymAudio) LF.gymAudio.sfx('chalk_slap', 0.50);
+};
+
+// Helper: exit climb back onto the mat facing the wall
+LF.gymStopClimb = function () {
+GYM.mode = 'walk';
+LF.fpFov = 0;
+GYM.hudT = 0;
+GYM.hudMsg = '';
+if (LF.act) LF.act.hud = '';
+var rt = LF.gymRoutes[CL.rIdx];
+var hs = rt.holds;
+var midU = (hs[0][0] + hs[hs.length - 1][0]) * 0.5;
+if (rt.east) {
+GYM.tx = 7.00; GYM.ty = 1.12; GYM.tz = cl(midU, 2.3, 4.3);
+GYM.yaw = -1.57;
+} else {
+GYM.tx = cl(midU, 2.8, 7.6); GYM.ty = 1.12; GYM.tz = 2.65;
+GYM.yaw = 0.0;
+}
+GYM.pitch = 0.22;
+GYM.camX = GYM.tx;
+GYM.camY = GYM.ty;
+GYM.camZ = GYM.tz;
+};
+
+// Draws both chalked hands & forearms anchored to wall holds + subtle view-space framing
+function drawClimbHands(rt, activeU, activeY, tremorX, tremorY) {
+var hs = rt.holds;
+for (var side = 0; side < 2; side++) {
+var isAct = (side === CL.hand);
+var h = hs[side === 0 ? CL.lh : CL.rh];
+var u = isAct ? activeU : h[0];
+var y = isAct ? activeY : h[1];
+if (CL.state === 'shake' && isAct) {
+y -= 0.28 + Math.sin(time * 22) * 0.03;
+}
+var s = LF.gymSurf(rt.east, u, cl(y, 0.35, 2.88));
+var hx = s.x + s.nx * 0.08 + (isAct ? tremorX : tremorX * 0.4);
+var hy = s.y + s.ny * 0.08 + (isAct ? tremorY : tremorY * 0.4);
+var hz = s.z + s.nz * 0.08;
+// Hand with chalked fingertips
+M.box(hx, hy, hz, 0.075, 0.09, 0.06, C_HAND);
+M.box(hx - s.nx * 0.02, hy + 0.03, hz - s.nz * 0.02, 0.06, 0.04, 0.04, C_CHALK_H);
+// Forearm angling gently back toward player's shoulder
+var fx = lerp(hx, GYM.camX + (side === 0 ? 0.14 : -0.14), 0.36);
+var fy = hy - 0.18;
+var fz = lerp(hz, GYM.camZ, 0.36);
+M.box(fx, fy, fz, 0.065, 0.26, 0.065, C_ARM, 0, 0.32, side === 0 ? 0.15 : -0.15);
+}
+}
+
+LF.gymStepClimb = function (dt) {
+var A = LF.act;
+var rt = LF.gymRoutes[CL.rIdx], hs = rt.holds;
+CL.st += dt;
+
+// --- State: FALLING onto crash mat + Her steadying hand ---
+if (CL.state === 'fall') {
+LF.fpFov = 0;
+if (CL.fallY > 0.56) {
+CL.fallVy += 9.5 * dt;
+CL.fallY = Math.max(0.56, CL.fallY - CL.fallVy * dt);
+if (CL.fallY <= 0.56) {
+if (LF.gymAudio) LF.gymAudio.sfx('mat_thud', 0.78);
+for (var c = 0; c < 6; c++) {
+Sm.pt(GYM.camX + (c - 2.5) * 0.15, 0.32, GYM.camZ, 0.30, 0.92, 0.91, 0.88, 0.30);
+}
+if (LF.gymTriggerHerSteady) LF.gymTriggerHerSteady(GYM.camX, GYM.camZ, 'player');
+}
+}
+var herF = LF.gymHer;
+LF.fp = [GYM.camX, CL.fallY, GYM.camZ, herF.x, herF.y + 0.78, herF.z];
+A.hint = '点一下：起身';
+if ((CL.st > 1.4 && TAP) || CL.st > 4.0) {
+LF.gymStopClimb();
+}
+return;
+}
+
+// --- State: TOP-OUT cleanly over the lip -> slow telephoto gaze down at her smile ---
+if (CL.state === 'top') {
+var topH = hs[hs.length - 1];
+var ts = LF.gymSurf(rt.east, topH[0], 2.86);
+var pull = sst(0.0, 0.85, CL.st);
+// Keep camera 0.56-0.72 off wall and rise above the 2.99 top lip so no hold blocks the lens
+var ex = lerp(ts.x + ts.nx * 0.72, ts.x + ts.nx * 0.52, pull);
+var ey = lerp(2.70, 3.18, pull);
+var ez = lerp(ts.z + ts.nz * 0.72, ts.z + ts.nz * 0.52, pull);
+
+var herT = LF.gymHer;
+var lookHer = sst(0.55, 1.65, CL.st);
+var lx = lerp(5.0, herT.x, lookHer);
+var ly = lerp(2.45, herT.y + 0.86, lookHer);
+var lz = lerp(2.1, herT.z, lookHer);
+LF.fp = [ex, ey, ez, lx, ly, lz];
+
+var totalDur = CL.firstSendThisTop ? 6.0 : 3.6;
+var zoomIn = sst(0.95, 2.05, CL.st);
+var zoomOut = 1 - sst(totalDur - 1.15, totalDur - 0.15, CL.st);
+LF.fpFov = (CL.firstSendThisTop ? -38 : -16) * zoomIn * zoomOut;
+
+A.hint = '点一下：下壁';
+if ((CL.st > 2.6 && TAP) || CL.st > totalDur) {
+LF.gymStopClimb();
+}
+return;
+}
+
+// --- State: SHAKE-OUT / CHALK-UP ---
+if (CL.state === 'shake') {
+CL.pump = Math.max(0.02, CL.pump - dt * 0.52);
+if (CL.st > 0.48) { CL.state = 'climb'; CL.st = 0; }
+}
+
+// --- State: ACTIVE CLIMB ---
+LF.fpFov = 0;
+var curIdx = CL.hand === 0 ? CL.lh : CL.rh;
+var othIdx = CL.hand === 0 ? CL.rh : CL.lh;
+var curH = hs[curIdx], othH = hs[othIdx];
+var dirSign = rt.east ? 1 : -1;
+
+if (CL.state === 'climb') {
+// Finger-tracking drag from press start (matches integration note #3)
+if (GS && GS.down) {
+if (!CL.wasDown) {
+CL.r0u = CL.reachU;
+CL.r0y = CL.reachY;
+CL.wasDown = true;
+}
+CL.dragging = true;
+CL.reachU = cl(CL.r0u + GS.dx * 2.4 * dirSign, -0.95, 0.95);
+CL.reachY = cl(CL.r0y - GS.dy * 2.4, -0.35, 0.95);
+} else {
+CL.wasDown = false;
+}
+if (LF.keys) {
+var ks = 1.2 * dt;
+if (LF.keys.left) { CL.dragging = true; CL.reachU = cl(CL.reachU - ks * dirSign, -0.95, 0.95); }
+if (LF.keys.right) { CL.dragging = true; CL.reachU = cl(CL.reachU + ks * dirSign, -0.95, 0.95); }
+if (LF.keys.up) { CL.dragging = true; CL.reachY = cl(CL.reachY + ks, -0.35, 0.95); }
+if (LF.keys.down) { CL.dragging = true; CL.reachY = cl(CL.reachY - ks, -0.35, 0.95); }
+}
+}
+
+var handU = curH[0] + CL.reachU;
+var handY = curH[1] + CL.reachY;
+
+CL.snapIdx = -1;
+var bestD = rt.snap;
+for (var hi = 0; hi < hs.length; hi++) {
+if (hi === othIdx || hi <= curIdx) continue;
+var hh = hs[hi];
+if (Math.hypot(hh[0] - othH[0], hh[1] - othH[1]) > 1.05) continue;
+var dd = Math.hypot(hh[0] - handU, hh[1] - handY);
+if (dd < bestD) { bestD = dd; CL.snapIdx = hi; }
+}
+
+if (CL.snapIdx >= 0) {
+var sh = hs[CL.snapIdx], ss = LF.gymSurf(rt.east, sh[0], sh[1]);
+G.pt(ss.x + ss.nx * 0.08, ss.y, ss.z + ss.nz * 0.08, 0.28, 1.0, 0.98, 0.85, 0.62);
+}
+
+if (TAP && CL.state === 'climb') {
+if (curIdx <= 1 && othIdx <= 1 && CL.reachY < -0.15) {
+LF.gymStopClimb();
+return;
+}
+CL.state = 'shake'; CL.st = 0;
+CL.reachU = 0; CL.reachY = 0; CL.dragging = false;
+if (LF.gymAudio) LF.gymAudio.sfx('chalk_slap', 0.45);
+var sc = LF.gymSurf(rt.east, curH[0], curH[1]);
+for (var k = 0; k < 3; k++) Sm.pt(sc.x + sc.nx * 0.14, sc.y - 0.15, sc.z + sc.nz * 0.14, 0.18, 0.94, 0.93, 0.90, 0.30);
+}
+
+if ((REL || (LF.keys && LF.keys.ring)) && CL.dragging && CL.state === 'climb') {
+CL.dragging = false;
+if (CL.snapIdx >= 0) {
+if (CL.hand === 0) CL.lh = CL.snapIdx; else CL.rh = CL.snapIdx;
+CL.hand = 1 - CL.hand;
+CL.reachU = 0; CL.reachY = 0;
+CL.pump = cl(CL.pump + 0.05, 0, 0.98); // tuned grab cost (+0.05)
+if (LF.gymAudio) LF.gymAudio.sfx('hold_grab', 0.65);
+var sg = LF.gymSurf(rt.east, hs[CL.snapIdx][0], hs[CL.snapIdx][1]);
+Sm.pt(sg.x + sg.nx * 0.10, sg.y, sg.z + sg.nz * 0.10, 0.20, 0.94, 0.93, 0.90, 0.26);
+
+if (CL.snapIdx === hs.length - 1) {
+CL.state = 'top'; CL.st = 0;
+if (!GYM.playerTopped) {
+GYM.playerTopped = true;
+LF.gymTopped = true;
+CL.firstSendThisTop = true;
+if (LF.gymTriggerHerSmile) LF.gymTriggerHerSmile(sg.x, sg.y, sg.z, 'player');
+} else {
+CL.firstSendThisTop = false;
+LF.gymHud('初登复至，默然颔首。', 3.0);
+}
+return;
+}
+} else {
+CL.reachU = 0; CL.reachY = 0;
+CL.pump += 0.16;
+if (LF.gymAudio) LF.gymAudio.sfx('hold_grab', 0.32);
+}
+}
+
+if (CL.state === 'climb') {
+var stretch = Math.hypot(CL.reachU, CL.reachY);
+CL.pump += dt * rt.pumpRate * (1.0 + stretch * 0.85);
+if (CL.pump > 0.55 && Math.random() < dt * 4.5) {
+var sd = LF.gymSurf(rt.east, handU, handY);
+Sm.pt(sd.x + sd.nx * 0.12, sd.y - 0.05, sd.z + sd.nz * 0.12, 0.12, 0.93, 0.92, 0.89, 0.20);
+}
+if (CL.pump >= 1.0) {
+CL.state = 'fall'; CL.st = 0;
+CL.fallY = GYM.camY; CL.fallVy = 0.2;
+return;
+}
+}
+
+var midU = (hs[CL.lh][0] + hs[CL.rh][0]) * 0.5;
+var midY = (hs[CL.lh][1] + hs[CL.rh][1]) * 0.5;
+var bk = 1 - Math.exp(-dt * 6.5);
+CL.bodyU = lerp(CL.bodyU, midU, bk);
+CL.bodyY = lerp(CL.bodyY, midY, bk);
+
+var bs = LF.gymSurf(rt.east, CL.bodyU, CL.bodyY);
+var trem = CL.pump > 0.45 ? (CL.pump - 0.45) * 0.022 : 0;
+var tx = Math.sin(time * 29) * trem, ty = Math.cos(time * 34) * trem;
+
+// 0.64 units off wall keeps hands & next holds cleanly framed without grazing volumes
+GYM.camX = bs.x + bs.nx * 0.64 + tx;
+GYM.camY = cl(bs.y - 0.14 + ty, 0.65, 2.75);
+GYM.camZ = bs.z + bs.nz * 0.64;
+
+var ls = LF.gymSurf(rt.east, CL.bodyU + CL.reachU * 0.25, cl(CL.bodyY + 0.22, 0.85, 2.88));
+LF.fp = [GYM.camX, GYM.camY, GYM.camZ, ls.x, ls.y, ls.z];
+
+drawClimbHands(rt, handU, handY, tx, ty);
+A.hint = '拖手寻点 · 松手抓握 · 轻点抖粉';
+};
+})(window.LF = window.LF || {});
+
+(function (LF) {
+'use strict';
+
+var ctx = null, noiseBuf = null;
+var cicOsc1 = null, cicOsc2 = null, cicLfo = null, cicNz = null;
+var cicFilt = null, cicGain = null;
+var hallNz = null, hallGain = null;
+var doorBoost = 0, murmurT = 10.0;
+
+function makeNoiseBuffer(c) {
+var len = Math.floor(c.sampleRate * 1.5);
+var buf = c.createBuffer(1, len, c.sampleRate);
+var d = buf.getChannelData(0);
+for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+return buf;
+}
+
+function init(audioCtx) {
+if (ctx) return;
+ctx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+noiseBuf = makeNoiseBuffer(ctx);
+
+// --- Continuous cicadas node ("蝉声隔户，如渗入石") ---
+// Two detuned high sawtooths AM-modulated at 16 Hz + 5.2 kHz buzz -> controllable lowpass
+cicFilt = ctx.createBiquadFilter();
+cicFilt.type = 'lowpass';
+cicFilt.frequency.value = 6500;
+cicFilt.Q.value = 1.1;
+
+cicGain = ctx.createGain();
+cicGain.gain.value = 0.0;
+cicFilt.connect(cicGain);
+cicGain.connect((LF.sndOut || ctx.destination));
+
+var amGain = ctx.createGain();
+amGain.gain.value = 0.55;
+amGain.connect(cicFilt);
+
+cicOsc1 = ctx.createOscillator();
+cicOsc1.type = 'sawtooth';
+cicOsc1.frequency.value = 4220;
+var o1g = ctx.createGain(); o1g.gain.value = 0.16;
+cicOsc1.connect(o1g); o1g.connect(amGain);
+
+cicOsc2 = ctx.createOscillator();
+cicOsc2.type = 'sawtooth';
+cicOsc2.frequency.value = 4490;
+var o2g = ctx.createGain(); o2g.gain.value = 0.14;
+cicOsc2.connect(o2g); o2g.connect(amGain);
+
+cicLfo = ctx.createOscillator();
+cicLfo.frequency.value = 16.0;
+var lfoG = ctx.createGain(); lfoG.gain.value = 0.35;
+cicLfo.connect(lfoG); lfoG.connect(amGain.gain);
+
+cicNz = ctx.createBufferSource();
+cicNz.buffer = noiseBuf; cicNz.loop = true;
+var cBp = ctx.createBiquadFilter();
+cBp.type = 'bandpass'; cBp.frequency.value = 5200; cBp.Q.value = 3.2;
+var cNg = ctx.createGain(); cNg.gain.value = 0.55;
+cicNz.connect(cBp); cBp.connect(cNg); cNg.connect(amGain);
+
+cicOsc1.start(); cicOsc2.start(); cicLfo.start(); cicNz.start();
+
+// --- Continuous quiet hall air ambience ---
+hallNz = ctx.createBufferSource();
+hallNz.buffer = noiseBuf; hallNz.loop = true;
+var hBp = ctx.createBiquadFilter();
+hBp.type = 'bandpass'; hBp.frequency.value = 280; hBp.Q.value = 0.9;
+hallGain = ctx.createGain(); hallGain.gain.value = 0.0;
+hallNz.connect(hBp); hBp.connect(hallGain); hallGain.connect((LF.sndOut || ctx.destination));
+hallNz.start();
+}
+
+function ensureRunning() {
+if (!ctx) return;   // (integration) sound is off: the page's context is not made yet
+if (ctx && ctx.state === 'suspended') ctx.resume();
+}
+
+// One-shot gym sound effects
+function playSfx(name, vol) {
+ensureRunning();
+if (!ctx) return;
+var now = ctx.currentTime, v = vol == null ? 0.7 : vol;
+
+if (name === 'gym_door') {
+// Metal latch click + delayed hydraulic closer seal
+var n1 = ctx.createBufferSource(); n1.buffer = noiseBuf;
+var f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 1800; f1.Q.value = 3.0;
+var g1 = ctx.createGain();
+g1.gain.setValueAtTime(0.18 * v, now);
+g1.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+n1.connect(f1); f1.connect(g1); g1.connect((LF.sndOut || ctx.destination));
+n1.start(now); n1.stop(now + 0.05);
+
+var o1 = ctx.createOscillator(); o1.frequency.value = 120;
+var og1 = ctx.createGain();
+og1.gain.setValueAtTime(0.14 * v, now);
+og1.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+o1.connect(og1); og1.connect((LF.sndOut || ctx.destination));
+o1.start(now); o1.stop(now + 0.07);
+
+// Delayed hydraulic shut at +0.52s
+var t2 = now + 0.52;
+var n2 = ctx.createBufferSource(); n2.buffer = noiseBuf;
+var f2 = ctx.createBiquadFilter(); f2.type = 'lowpass';
+f2.frequency.setValueAtTime(380, t2);
+f2.frequency.exponentialRampToValueAtTime(90, t2 + 0.22);
+var g2 = ctx.createGain();
+g2.gain.setValueAtTime(0.16 * v, t2);
+g2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.24);
+n2.connect(f2); f2.connect(g2); g2.connect((LF.sndOut || ctx.destination));
+n2.start(t2); n2.stop(t2 + 0.25);
+
+var o2 = ctx.createOscillator(); o2.frequency.value = 74;
+var og2 = ctx.createGain();
+og2.gain.setValueAtTime(0.18 * v, t2 + 0.04);
+og2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.16);
+o2.connect(og2); og2.connect((LF.sndOut || ctx.destination));
+o2.start(t2 + 0.04); o2.stop(t2 + 0.17);
+}
+
+else if (name === 'chalk_slap') {
+// Two palm pats (0 ms, 95 ms) + high dust hiss
+for (var i = 0; i < 2; i++) {
+var ts = now + i * 0.095;
+var nb = ctx.createBufferSource(); nb.buffer = noiseBuf;
+var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 950; bp.Q.value = 1.5;
+var gn = ctx.createGain();
+gn.gain.setValueAtTime(0.14 * v, ts);
+gn.gain.exponentialRampToValueAtTime(0.001, ts + 0.038);
+nb.connect(bp); bp.connect(gn); gn.connect((LF.sndOut || ctx.destination));
+nb.start(ts); nb.stop(ts + 0.042);
+}
+var nh = ctx.createBufferSource(); nh.buffer = noiseBuf;
+var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2400;
+var gh = ctx.createGain();
+gh.gain.setValueAtTime(0.045 * v, now + 0.02);
+gh.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+nh.connect(hp); hp.connect(gh); gh.connect((LF.sndOut || ctx.destination));
+nh.start(now + 0.02); nh.stop(now + 0.13);
+}
+
+else if (name === 'hold_grab') {
+// Gritty resin-on-skin scuff
+var ng = ctx.createBufferSource(); ng.buffer = noiseBuf;
+var bg = ctx.createBiquadFilter(); bg.type = 'bandpass'; bg.Q.value = 2.0;
+bg.frequency.setValueAtTime(1250, now);
+bg.frequency.exponentialRampToValueAtTime(680, now + 0.05);
+var gg = ctx.createGain();
+gg.gain.setValueAtTime(0.10 * v, now);
+gg.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+ng.connect(bg); bg.connect(gg); gg.connect((LF.sndOut || ctx.destination));
+ng.start(now); ng.stop(now + 0.06);
+}
+
+else if (name === 'mat_thud') {
+// Soft dense foam landing thump
+var om = ctx.createOscillator(); om.type = 'sine';
+om.frequency.setValueAtTime(112, now);
+om.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+var gom = ctx.createGain();
+gom.gain.setValueAtTime(0.32 * v, now);
+gom.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+om.connect(gom); gom.connect((LF.sndOut || ctx.destination));
+om.start(now); om.stop(now + 0.17);
+
+var nm = ctx.createBufferSource(); nm.buffer = noiseBuf;
+var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+var gnm = ctx.createGain();
+gnm.gain.setValueAtTime(0.24 * v, now);
+gnm.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+nm.connect(lp); lp.connect(gnm); gnm.connect((LF.sndOut || ctx.destination));
+nm.start(now); nm.stop(now + 0.19);
+}
+
+else if (name === 'hall_murmur') {
+// Faint, sparse low indoor voice/scuff envelope
+var nv = ctx.createBufferSource(); nv.buffer = noiseBuf;
+var fv = ctx.createBiquadFilter(); fv.type = 'bandpass'; fv.frequency.value = 270; fv.Q.value = 4.5;
+var gv = ctx.createGain();
+gv.gain.setValueAtTime(0.0005, now);
+gv.gain.linearRampToValueAtTime(0.018 * v, now + 0.16);
+gv.gain.exponentialRampToValueAtTime(0.0005, now + 0.55);
+nv.connect(fv); fv.connect(gv); gv.connect((LF.sndOut || ctx.destination));
+nv.start(now); nv.stop(now + 0.58);
+}
+}
+
+// Smoothly sweeps cicada lowpass & hall ambience every frame
+function update(dt, E, inside, doorAng) {
+if (!ctx || ctx.state !== 'running') return;
+var now = ctx.currentTime;
+doorBoost = Math.max(0, doorBoost - dt * 1.4);
+var openFrac = cl((doorAng || 0) / 1.25 + doorBoost, 0, 1);
+
+// Late summer daytime cicada weight (June-Sept, peaking in August afternoons)
+var summer = (E.m === 5) ? 1.0 : (E.m === 4 || E.m === 6) ? 0.55 : 0.0;
+var heat = summer * E.dayl * (1 - 0.6 * (E.rain || 0));
+
+// Outside: bright 6500 Hz; Inside closed: muffled 480 Hz stone-soaked hum
+var targetCut = inside ? lerp(480, 3400, openFrac) : 6500;
+var targetCicG = heat * (inside ? lerp(0.028, 0.068, openFrac) : (LF.gymState && LF.gymState.phase !== 'idle' ? 0.085 : 0));
+cicFilt.frequency.setTargetAtTime(targetCut, now, 0.12);
+cicGain.gain.setTargetAtTime(targetCicG, now, 0.12);
+
+// Quiet indoor room tone
+hallGain.gain.setTargetAtTime(inside ? 0.015 : 0.0, now, 0.15);
+
+// Sparse distant hall talk/scuff while inside
+if (inside) {
+murmurT -= dt;
+if (murmurT <= 0) {
+murmurT = 11.0 + Math.random() * 10.0;
+playSfx('hall_murmur', 0.55);
+}
+}
+}
+
+LF.gymAudio = {
+init: init,
+sfx: playSfx,
+setDoorOpen: function (lvl) { doorBoost = cl(lvl, 0, 1); },
+update: update
+};
+})(window.LF = window.LF || {});
+
+
+
+LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; if (A.gym) { LF.rider = null; LF.gymAct(); return; } if (A.ride) ride(); else { LF.rider = null; ACTS[A.m](); } if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
 })();
