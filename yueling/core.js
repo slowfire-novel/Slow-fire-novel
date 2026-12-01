@@ -144,6 +144,7 @@ rect(33, 62, 53, 78, (c, i, j) => {
   const d = segDist(i + .5, j + .5, 37.5, 70, 48.5, 70)[0]; if (kind[c] !== K.GRASS) return;
   if (d < 6.6) flag[c] |= F.NOTREE; if (d < 3.3) kind[c] = K.TURF; else if (d < 5.3) kind[c] = K.TRACK;
 });
+rect(33, 62, 53, 78, c => { if (kind[c] === K.TURF || kind[c] === K.TRACK) h[c] = 24; });
 spots.track = t => { const L = 11, R = 4.3, per = 2 * L + 2 * Math.PI * R; let s = ((t % 1) + 1) % 1 * per;
   if (s < L) return [37.5 + s, 70 + R]; s -= L; if (s < Math.PI * R) { const a = s / R; return [48.5 + Math.sin(a) * R, 70 + Math.cos(a) * R]; }
   s -= Math.PI * R; if (s < L) return [48.5 - s, 70 - R]; s -= L; const a = s / R; return [37.5 - Math.sin(a) * R, 70 - Math.cos(a) * R]; };

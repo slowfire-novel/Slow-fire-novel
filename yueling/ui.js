@@ -45,7 +45,7 @@ const cv = renderer.domElement, ptr = new Map(); let downAt = null, pinch = 0;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); if (ptr.size === 1) downAt = [e.clientX, e.clientY, performance.now()]; else { downAt = null; const a = [...ptr.values()]; pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); } });
 cv.addEventListener('pointermove', e => {
-  const q = ptr.get(e.pointerId); if (!q) return; const dx = e.clientX - q[0], dy = e.clientY - q[1]; q[0] = e.clientX; q[1] = e.clientY;
+  const q = ptr.get(e.pointerId); if (!q) return; const dx = e.clientX - q[0], dy = e.clientY - q[1]; q[0] = e.clientX; q[1] = e.clientY; if (LF.act) return;
   if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6) return;
   if (auto) setAuto(false);
   const pan = (mx, my) => { const s = cam.dist * .0016, ca = Math.cos(cam.az), sa = Math.sin(cam.az); cam.tx = cl(cam.tx - (mx * ca + my * sa) * s, 0, N); cam.tz = cl(cam.tz - (-mx * sa + my * ca) * s, 0, N); };
@@ -53,9 +53,9 @@ cv.addEventListener('pointermove', e => {
   else if (q[2] === 2 || e.shiftKey) pan(dx, dy);
   else { cam.az -= dx * .006; cam.pol = cl(cam.pol - dy * .005, 12 * DEG, 88 * DEG); }
 });
-function up(e) { const q = ptr.get(e.pointerId); ptr.delete(e.pointerId); pinch = 0; if (q && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 500) tap(e.clientX, e.clientY); downAt = null; }
+function up(e) { const q = ptr.get(e.pointerId); ptr.delete(e.pointerId); pinch = 0; if (!LF.act && q && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 500) tap(e.clientX, e.clientY); downAt = null; }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptr.delete(e.pointerId); downAt = null; });
-cv.addEventListener('wheel', e => { e.preventDefault(); if (auto) setAuto(false); cam.dist = cl(cam.dist * Math.exp(e.deltaY * .0012), 10, 260); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (LF.act) return; if (auto) setAuto(false); cam.dist = cl(cam.dist * Math.exp(e.deltaY * .0012), 10, 260); }, { passive: false });
 const v3 = new THREE.Vector3();
 function tap(x, y) {
   const r = cv.getBoundingClientRect(); let best = null, bd = 1e9;
@@ -97,7 +97,7 @@ function buildList() {
 let lastCap = '', lastM = -1;
 function hud() {
   const m = E.m, md = D.months[m];
-  if (m !== lastM) { lastM = m; $('act').textContent = ACT[m][0]; styLabel(); $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
+  if (m !== lastM) { lastM = m; if (!LF.act) $('act').textContent = ACT[m][0]; styLabel(); $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
   const h = E.clock % 24, hh = Math.floor(h), mm = Math.floor((h - hh) * 60), br = BRANCH[Math.floor(((h + 1) % 24) / 2)];
   $('clock').textContent = br + '时 ' + hh + ':' + String(mm - mm % 10).padStart(2, '0') + '　全文与图 ›';
   let c = md.cap[0][1]; for (const q of md.cap) if (E.p >= q[0]) c = q[1];
@@ -117,16 +117,21 @@ function paints(force) {
   if (force || s === 0) LF.paintTerrain(E); if (force || s === 1) LF.paintTrees(E); if (force || s === 2) LF.paintCrops(E);
   if (force || s === 3) LF.paintWater(E, time); if (force || s === 4) { LF.paintWindows(E); LF.paintRoofs(E); } if (force || s === 5) LF.paintMush(E);
 }
+function endAct() { if (!LF.act) return; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); $('hud').textContent = ''; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas); setAuto(true); dirty = true; }
 function step(dt) {
   time += dt;
-  if (LF.act) { dirty = true; if (LF.camAt) { cam.tx = LF.camAt[0]; cam.tz = LF.camAt[1]; } if (time > actEnd) { LF.act = null; press('act', false); setPlay(actWas); setAuto(true); } }
+  if (LF.act) { const A = LF.act; A.dt = Math.min(dt, .05); A.t += A.dt; A.st += A.dt; if (g.down) g.t += A.dt; if (!A.look) { lookY *= .86; lookP *= .86; }
+    if (A.t > A.dur || Math.floor(T) !== A.m) endAct(); else if (A.clock) T = A.m + LF.pOfClock(A.clock); }
   if (recOn && !recA.paused && recA.readyState >= 1 && !scrub) { const a = recA.currentTime; let m = 0; while (m < 11 && a >= REC[m + 1]) m++;   // the reading leads: the preface over a March morning, the coda over a February evening
     T = a < REC[0] ? .3 + .06 * a / REC[0] : a >= REC[12] ? Math.min(11.72, 11.62 + (a - REC[12]) * .001) : Math.min(m + .9999, m + (a - REC[m]) / (REC[m + 1] - REC[m])); dirty = dirty || frame % 6 === 0; }
   else if (playing && !scrub) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
     T = (T + dt * LF.lerp(1.14, .55, on) / SPEEDS[speedIx][1]) % 12; }
   sound(dt);
   LF.env(T); moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); LF.endLayers();
-  paints(dirty); dirty = false; draw(); frame++; if (frame % 10 === 0) hud();
+  paints(dirty); dirty = false; if (LF.act && LF.fp) { const f = LF.fp, dx = f[3] - f[0], dy = f[4] - f[1], dz = f[5] - f[2], yaw = Math.atan2(dz, dx) + lookY, pit = cl(Math.atan2(dy, Math.hypot(dx, dz)) + lookP, -1.5, 1.5);   // the eye of the one doing it; a drag turns the head
+    camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[0] + Math.cos(yaw) * Math.cos(pit), f[1] + Math.sin(pit), f[2] + Math.sin(yaw) * Math.cos(pit)); if (LF.fpRoll) camera.rotateZ(LF.fpRoll); { const fw = (innerWidth < innerHeight ? 80 : 64) + (LF.fpFov || 0); if (Math.abs(camera.fov - fw) > .25) { camera.fov = fw; camera.updateProjectionMatrix(); } }
+    const A = LF.act; if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || ACT[A.m][0]) + ' ×'; } }
+  g.rel = g.tap = null; draw(); frame++; if (frame % 10 === 0) hud();
 }
 function loop(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now; step(dt);
@@ -146,12 +151,23 @@ function sndInit() {
 }
 function blip(f, dur, vol) { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(SN.out); o.start(t); o.stop(t + dur + .02); }
 function thunder() { const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime + .35; s.buffer = SN.buf; fl.type = 'lowpass'; fl.frequency.value = 140; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.6, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + 3); s.connect(fl); fl.connect(g); g.connect(SN.out); s.start(t); s.stop(t + 3.1); }
+function tone(f0, f1, dur, vol, type) { const o = AC.createOscillator(), gn = AC.createGain(), t = AC.currentTime; if (type) o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + Math.min(.012, dur * .3)); gn.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(gn); gn.connect(SN.out); o.start(t); o.stop(t + dur + .03); }
+function nz(type, f0, f1, dur, vol, q, att) { const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), gn = AC.createGain(), t = AC.currentTime; s.buffer = SN.buf; s.loop = true; fl.type = type; fl.Q.value = q || 1; fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + (att || Math.min(.02, dur * .3))); gn.gain.exponentialRampToValueAtTime(.0005, t + dur); s.connect(fl); fl.connect(gn); gn.connect(SN.out); s.start(t, Math.random()); s.stop(t + dur + .05); }
+const later = (ms, f) => setTimeout(() => { if (sndOn && AC) f(); }, ms);
+const SFX = { thud: v => { tone(150, 55, .16, .5 * v); nz('lowpass', 500, 120, .12, .5 * v); }, tock: v => { nz('bandpass', 2600, 1200, .05, .8 * v, 3); tone(520, 260, .06, .35 * v); }, tick: v => tone(1900, 1500, .03, .2 * v), plop: v => tone(520, 190, .12, .4 * v),
+  ting: v => { tone(1568, 1568, .5, .14 * v); tone(2349, 2349, .35, .07 * v); }, bell: v => { tone(392, 392, 1.6, .2 * v); tone(784, 784, 1.1, .09 * v); tone(1176, 1176, .7, .05 * v); }, swish: v => nz('bandpass', 600, 2800, .22, .35 * v, 1.2), whoosh: v => nz('bandpass', 300, 1400, .7, .45 * v, .8, .2),
+  splash: v => { nz('highpass', 2400, 900, .4, .45 * v, .7); tone(220, 90, .15, .2 * v); }, puff: v => nz('bandpass', 500, 900, .6, .22 * v, .6, .15), crack: v => nz('highpass', 3500, 3000, .035, .5 * v), click: v => { nz('bandpass', 3000, 2500, .02, .5 * v, 4); tone(180, 120, .04, .3 * v); },
+  match: v => nz('bandpass', 5000, 2500, .22, .28 * v, 2), scrape: v => nz('bandpass', 1800, 1100, .16, .22 * v, 3), rustle: v => nz('bandpass', 4200, 2600, .35, .3 * v, 1.5), cheer: v => nz('bandpass', 700, 1500, 1.3, .3 * v, .6, .3), net: v => nz('bandpass', 1500, 600, .25, .3 * v),
+  laugh: v => { for (let k = 0; k < 4; k++) later(k * 110, () => tone(600 + k * 70, 480 + k * 50, .09, .07 * v)); }, whistle: v => tone(2850, 2950, .32, .12 * v), flap: v => { for (let k = 0; k < 4; k++) later(k * 90, () => nz('lowpass', 900, 500, .05, .25 * v)); },
+  conk: v => { tone(1700, 2100, .09, .12 * v); later(120, () => tone(2300, 2300, .07, .12 * v)); later(230, () => { for (let k = 0; k < 9; k++) later(k * 32, () => tone(3100 + (k % 2) * 380, 3100, .03, .1 * v)); }); },   // the red-winged blackbird's conk-la-ree
+  check: v => tone(2600, 1900, .045, .14 * v), door: v => tone(140, 90, .2, .3 * v) };
+LF.sfx = (n, v) => { if (sndOn && AC && SFX[n]) SFX[n](v === undefined ? 1 : v); };
 function sound(dt) {
   if (!sndOn || !AC) return; const m = E.m, k = Math.min(1, dt * 4), set = (g, v) => { g.gain.value += (v - g.gain.value) * k; };
-  set(SN.out, playing ? (recOn ? .2 : .6) : 0); set(SN.rain, E.rain * .5); set(SN.wind, .04 + .11 * E.wind * (1 + 2 * E.bz) + .08 * E.snow);
-  set(SN.cic, (m === 4 || m === 5) && E.dayl > .8 && E.rain < .1 ? .05 * (.6 + .4 * Math.sin(time * 2.3)) : 0);   // cicadas, July and August days
+  set(SN.out, playing || LF.act ? (recOn && playing ? .2 : .6) : 0); const A = LF.act || 0; set(SN.rain, Math.max(E.rain, A.rain || 0) * .5); set(SN.wind, .04 + .11 * E.wind * (1 + 2 * E.bz) + .08 * E.snow + .3 * (A.wind || 0));
+  set(SN.cic, A.cic !== undefined ? .035 * A.cic * (.6 + .4 * Math.sin(time * 2.3)) : (m === 4 || m === 5) && E.dayl > .8 && E.rain < .1 ? .05 * (.6 + .4 * Math.sin(time * 2.3)) : 0);   // cicadas, July and August days
   if (LF.flash > .4 && time - thunderAt > 1.5) { thunderAt = time; thunder(); }
-  if (!playing || time < chirpAt || E.rain > .3) return;
+  if ((!playing && !LF.act) || time < chirpAt || E.rain > .3) return;
   if (m >= 1 && m <= 3 && E.dayl < .5) { blip(2700 + Math.random() * 500, .09, .05); chirpAt = time + .05 + Math.random() * .22; }   // tree frogs, April to June, dusk and night
   else if (m >= 4 && m <= 7 && E.night > .5) { const f = 4300 + Math.random() * 300; for (let q = 0; q < 3; q++) setTimeout(() => { if (sndOn) blip(f, .035, .03); }, q * 55); chirpAt = time + .25 + Math.random() * .5; }   // crickets, July to October nights
   else chirpAt = time + .5;
@@ -162,23 +178,34 @@ $('rec').onclick = () => { recOn = !recOn; press('rec', recOn); if (!recOn) { re
   recA.play().catch(() => { recOn = false; press('rec', false); $('rec').textContent = '朗诵打不开'; }); setPlay(true); };
 recA.addEventListener('ended', () => { recOn = false; press('rec', false); });
 // ---------- one thing to do in each month besides watching: [label, camera x, z, distance, azimuth, polar, look-up, seconds, hour of the day]
-const ACT = [['惊鸟', 28, 38, 34, 20, 62, .05, 10, 15], ['踢球', 43, 70, 20, 12, 52, 0, 8, 14.5], ['抛帽', 78.5, 80, 20, 20, 58, .08, 8, 15], ['聚萤', 0, 0, 0, 0, 0, 0, 10, 21.7], ['漂流', 0, 0, 16, 30, 56, 0, 14, 14], ['催菌', 30.5, 100.5, 10.5, 20, 34, 0, 10, 10.5],
-  ['挥杆', 60, 24, 24, 30, 58, .05, 8, 10.5], ['生火', 36, 128, 15, 20, 36, 0, 12, 15.5], ['观星', 126, 150, 60, 0, 82, .42, 12, 22.5], ['点烛', 144, 96, 30, 24, 56, .03, 12, 20.5], ['拨烬', 84, 46, 34, 16, 58, .08, 10, 6.6], ['滑橇', 10, 44, 24, 62, 58, 0, 9, 13]];
-let actEnd = 0, actWas = false;
-$('act').onclick = () => { if (LF.act) return; const m = Math.floor(T), a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(a[8]), true); setAuto(false); if (a[3]) Object.assign(cam, { tx: a[1] || cam.tx, tz: a[2] || cam.tz, dist: a[3], az: a[4] * DEG, pol: a[5] * DEG, lift: a[6] });
-  LF.camAt = null; LF.act = { m: m, t0: time, dur: a[7] }; actEnd = time + a[7]; setPlay(false); press('act', true); };
+const ACT = [['惊鸟', 15], ['踢球', 14.5], ['抛帽', 15], ['聚萤', 21.5], ['漂流', 14], ['催菌', 10.5], ['挥杆', 8.1], ['生火', 15.5], ['观星', 22.5], ['呵气', 20.5], ['拨烬', 7.5], ['滑橇', 13]];
+let actWas = false, hudWas = null, hintWas = null;
+$('act').onclick = () => { if (LF.act) { endAct(); return; } const m = Math.floor(T), a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(a[1]), true); setAuto(false);
+  g.down = false; g.rel = g.tap = null; gid = -1; lookY = lookP = 0; hudWas = hintWas = null;
+  LF.act = { m: m, t: 0, dt: 0, s: 0, st: 0, dur: 60, look: true, hint: '', hud: '', clock: 0 }; setPlay(false); press('act', true);
+  camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp'); };
+// gestures while taking part. LF.g holds what the hand is doing: down, how far it has dragged (as a fraction of the screen's short side), how long it has held,
+// and for one frame after it lifts either a tap (where) or a release (the whole drag). acts.js reads these; a drag also turns the head when the scene allows it
+const g = LF.g = { down: false, x: 0, y: 0, dx: 0, dy: 0, t: 0, moved: 0, rel: null, tap: null }; let gid = -1, gx0 = 0, gy0 = 0, gpx = 0, gpy = 0, lookY = 0, lookP = 0;
+const gN = e => { g.x = e.clientX / innerWidth * 2 - 1; g.y = 1 - e.clientY / innerHeight * 2; };
+cv.addEventListener('pointerdown', e => { if (!LF.act || gid !== -1) return; gid = e.pointerId; g.down = true; g.t = 0; g.moved = 0; g.dx = g.dy = 0; gx0 = gpx = e.clientX; gy0 = gpy = e.clientY; gN(e); });
+cv.addEventListener('pointermove', e => { if (e.pointerId !== gid || !LF.act) return; const S = Math.min(innerWidth, innerHeight), mx = (e.clientX - gpx) / S, my = (e.clientY - gpy) / S; gpx = e.clientX; gpy = e.clientY;
+  g.dx = (e.clientX - gx0) / S; g.dy = (e.clientY - gy0) / S; g.moved += Math.hypot(mx, my); gN(e); if (LF.act.look) { lookY = cl(lookY - mx * 2.2, -2.8, 2.8); lookP = cl(lookP + my * 1.8, -1.1, 1.1); } });
+const gUp = e => { if (e.pointerId !== gid) return; gid = -1; if (!LF.act || !g.down) { g.down = false; return; } g.down = false; gN(e);
+  if (g.moved < .025 && g.t < .4) g.tap = { x: g.x, y: g.y }; else g.rel = { dx: g.dx, dy: g.dy, len: Math.hypot(g.dx, g.dy), t: g.t, moved: g.moved }; };
+cv.addEventListener('pointerup', gUp); cv.addEventListener('pointercancel', gUp); addEventListener('blur', () => { gid = -1; g.down = false; });
 // ---------- painting styles: the picture is drawn once more through a filter that changes with the month
 // each row: saturation, colour steps, paper grain, ink outline | brush dabs, dots, ink wash, warmth
 const STY = [['淡彩', .85, 0, .5, .15, .35, 0, 0, 0], ['印象', 1.15, 0, .2, 0, 1, 0, 0, .05], ['青绿', 1.1, 6, .35, .35, 0, 0, 0, -.15], ['风暴', .9, 0, .15, 0, .5, 0, 0, -.1], ['点彩', 1.2, 0, .1, 0, 0, 1, 0, .05], ['细描', 1, 0, .25, .35, 0, 0, 0, 0],
   ['平涂', 1.35, 7, 0, 0, 0, 0, 0, 0], ['浮世绘', 1.05, 5, .35, .42, 0, 0, 0, .05], ['后印象', 1.25, 0, .15, .2, 1.4, 0, 0, 0], ['暖光', .95, 0, .2, 0, .3, 0, 0, .6], ['水墨', .1, 4, .6, .3, 0, 0, 1, 0], ['雪版画', .8, 6, .3, .35, 0, 0, 0, -.1]];
 const RT = new THREE.WebGLRenderTarget(4, 4), PS = new THREE.Scene(), PC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), PU = { tD: { value: RT.texture }, uRes: { value: new THREE.Vector2(1, 1) }, A: { value: new THREE.Vector4() }, B: { value: new THREE.Vector4() } };
 PS.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: PU, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D tD; uniform vec2 uRes; uniform vec4 A,B; varying vec2 vU; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float lum(vec3 c){ return dot(c,vec3(.3,.59,.11)); } void main(){ float sat=A.x, lev=A.y, grain=A.z, edge=A.w, dab=B.x, dots=B.y, ink=B.z, warm=B.w; vec3 c=texture2D(tD,vU).rgb; if(dab>0.){ float a=sin(vU.x*5.+vU.y*3.)*2.+cos(vU.y*7.-vU.x*2.)*2.+(dab>1.2?vU.x*8.+sin(vU.y*12.)*1.5:0.); vec2 dr=vec2(cos(a),sin(a))*(.7+1.1*dab)/uRes; vec3 s=c; for(int k=1;k<=3;k++){ float f=float(k)*(1.+.6*h(vU*uRes+float(k))); s+=texture2D(tD,vU+dr*f).rgb+texture2D(tD,vU-dr*f).rgb; } c=mix(c,s/7.,.65); c*=.95+.1*h(floor(vU*uRes/3.)); } if(dots>0.){ vec2 q=vU*uRes/5.; float d=length(fract(q)-.5), k=h(floor(q)); vec3 t=k<.33?vec3(1.18,.95,.9):k<.66?vec3(.92,1.12,.95):vec3(.92,.96,1.2); c=mix(c*.9,c*t*1.08,smoothstep(.5,.25,d)*dots); } if(edge>0.){ vec2 px=1.5/uRes; float e=abs(lum(texture2D(tD,vU+vec2(px.x,0.)).rgb)-lum(texture2D(tD,vU-vec2(px.x,0.)).rgb))+abs(lum(texture2D(tD,vU+vec2(0.,px.y)).rgb)-lum(texture2D(tD,vU-vec2(0.,px.y)).rgb)); c*=1.-clamp(e*2.2-.04,0.,1.)*edge; } float L=lum(c); c=mix(vec3(L),c,sat); if(lev>0.) c=floor(c*lev+.5)/lev; if(ink>0.){ float t=floor(L*4.+.5)/4.; vec3 k=mix(vec3(.08,.08,.1),vec3(.93,.9,.84),t); float red=clamp((c.r-max(c.g,c.b)*1.25)*3.,0.,1.); c=mix(c,mix(k,vec3(.72,.2,.16),red),ink); } c*=vec3(1.+.14*warm,1.+.02*warm,1.-.2*warm); if(grain>0.){ float n=h(floor(vU*uRes/2.))*.5+h(floor(vU*uRes/9.)+5.)*.5; c*=1.-grain*.32*(n-.5); c=mix(c,c*vec3(1.,.98,.94)+.02,grain*.3); } gl_FragColor=vec4(c,1.); }' })));
-let styleOn = true;
+let styleOn = false;
 function draw() { if (!styleOn) { renderer.render(scene, camera); return; } const cvs = renderer.domElement, s = STY[Math.floor(T)]; if (RT.width !== cvs.width || RT.height !== cvs.height) { RT.setSize(cvs.width, cvs.height); PU.uRes.value.set(cvs.width, cvs.height); }
   PU.A.value.set(s[1], s[2], s[3], s[4]); PU.B.value.set(s[5], s[6], s[7], s[8]); renderer.setRenderTarget(RT); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(PS, PC); }
 const styLabel = () => { $('sty').textContent = styleOn ? '画风：' + STY[Math.floor(T)][0] : '画风：原色'; };
 $('sty').onclick = () => { styleOn = !styleOn; press('sty', styleOn); styLabel(); };
-LF.api = { jump: (t, a) => { jump(t); if (a === false) setAuto(false); }, step: step, cam: cam, setAuto: setAuto, get T() { return T; }, setPlay: setPlay, openPerson: k => openPerson(LF.people[k]) };
+LF.api = { endAct: endAct, get time() { return time; }, jump: (t, a) => { jump(t); if (a === false) setAuto(false); }, step: step, cam: cam, setAuto: setAuto, get T() { return T; }, setPlay: setPlay, openPerson: k => openPerson(LF.people[k]) };
 LF.loadPortraits(buildList);
 LF.env(T); shot(); Object.assign(cam, goal); step(.016); hud();
 $('load').classList.add('gone'); LF.ready = true;
