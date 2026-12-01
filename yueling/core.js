@@ -337,6 +337,74 @@ function buildDepotDoorStatic(B, baseY) {
   B.box(126.76, y0 + 1.14, 79.14, 0.10, 0.16, 0.10, cFrame);
 }
 buildDepotDoorStatic({ box: (cx, cy, cz, sx, sy, sz, c) => B.box(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, c) }, h[I(126, 80)]);
+// (rooms round 3) the studio building's south door, below his high window
+// === ADDITION 1: buildStudioDoorStatic (core.js) ===
+// Campus building south door at x 61.4, z 104.0 directly below his high window (61.4, 30.3, 104.0).
+// Call in core.js: buildStudioDoorStatic(adapter, h[I(61, 104)]);
+function buildStudioDoorStatic(B, baseY) {
+  var y0 = baseY != null ? baseY : 24.0;
+  var cFrame = [0.17, 0.18, 0.20], cCurb = [0.46, 0.45, 0.43];
+  var cWallIn = [0.44, 0.46, 0.48], cSideIn = [0.36, 0.38, 0.40];
+  var cFlrIn = [0.40, 0.40, 0.41], cCeilIn = [0.54, 0.54, 0.52];
+  var cStair = [0.50, 0.49, 0.47], cRail = [0.22, 0.23, 0.25];
+  var cCanopy = [0.24, 0.25, 0.27];
+
+  // Solid threshold (z 104.38-104.48) and vestibule floor (z 104.10-104.38), strictly clear of z 104.00
+  B.box(61.40, y0 - 0.48, 104.43, 1.38, 1.00, 0.10, cCurb);
+  B.box(61.40, y0 - 0.44, 104.24, 1.30, 1.00, 0.28, cFlrIn);
+
+  // Shallow stairwell vestibule leading up to the top-floor drafting studio
+  B.box(61.40, y0 + 0.72, 104.08, 1.38, 1.44, 0.06, cWallIn);
+  B.box(61.40, y0 + 1.38, 104.24, 1.30, 0.06, 0.28, cCeilIn);
+  B.box(60.77, y0 + 0.72, 104.24, 0.06, 1.30, 0.28, cSideIn);
+  B.box(62.03, y0 + 0.72, 104.24, 0.06, 1.30, 0.28, cSideIn);
+
+  // Glimpse of studio stairwell steps & steel handrail inside the doorway
+  B.box(61.40, y0 + 0.18, 104.14, 1.18, 0.22, 0.08, cStair);
+  B.box(61.40, y0 + 0.40, 104.13, 1.18, 0.22, 0.06, cStair);
+  B.box(61.40, y0 + 0.62, 104.12, 1.18, 0.22, 0.04, cStair);
+  B.box(60.94, y0 + 0.72, 104.18, 0.03, 0.74, 0.03, cRail);
+
+  // Portal jambs, lintel, small concrete brow canopy, and night sconce
+  B.box(60.71, y0 + 0.72, 104.26, 0.10, 1.46, 0.40, cFrame);
+  B.box(62.09, y0 + 0.72, 104.26, 0.10, 1.46, 0.40, cFrame);
+  B.box(61.40, y0 + 1.44, 104.26, 1.48, 0.10, 0.40, cFrame);
+  B.box(61.40, y0 + 1.54, 104.60, 1.84, 0.08, 0.52, cCanopy);
+  B.box(60.50, y0 + 1.14, 104.14, 0.10, 0.16, 0.10, cFrame);
+}
+buildStudioDoorStatic({ box: (cx, cy, cz, sx, sy, sz, c) => B.box(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, c) }, h[I(61, 104)]);
+// (rooms round 4) 讲问之人's hall door, on the south face of house 'jw' over its middle window (moved 0.4 east of Gemini's 85.6: the house in front fills x 83-85 from z 48)
+// === ADDITION 1: buildAskDoorStatic (core.js) ===
+// Call in core.js: buildAskDoorStatic(adapter, h[I(86, 48)]);
+function buildAskDoorStatic(B, baseY) {
+  var y0 = baseY != null ? baseY : 24.0;
+  var cFrame = [0.34, 0.23, 0.14], cCurb = [0.48, 0.46, 0.43];
+  var cWallIn = [0.80, 0.76, 0.66], cSideIn = [0.72, 0.68, 0.59];
+  var cFlrIn = [0.38, 0.27, 0.18], cCeilIn = [0.82, 0.78, 0.69];
+  var cWood = [0.50, 0.35, 0.21], cCanopy = [0.30, 0.24, 0.18];
+
+  // Solid threshold (z 47.38-47.48) & vestibule floor (z 47.10-47.38), clear of z 47.00 wall
+  B.box(86.00, y0 - 0.48, 47.43, 1.38, 1.00, 0.10, cCurb);
+  B.box(86.00, y0 - 0.44, 47.24, 1.30, 1.00, 0.28, cFlrIn);
+
+  // Warm shallow meeting-hall vestibule
+  B.box(86.00, y0 + 0.72, 47.08, 1.38, 1.44, 0.06, cWallIn);
+  B.box(86.00, y0 + 1.38, 47.24, 1.30, 0.06, 0.28, cCeilIn);
+  B.box(85.37, y0 + 0.72, 47.24, 0.06, 1.30, 0.28, cSideIn);
+  B.box(86.63, y0 + 0.72, 47.24, 0.06, 1.30, 0.28, cSideIn);
+
+  // Glimpse of timber pew & lectern inside
+  B.box(86.00, y0 + 0.34, 47.16, 1.12, 0.10, 0.10, cWood);
+  B.box(86.00, y0 + 0.56, 47.13, 0.36, 0.56, 0.06, cWood);
+
+  // Timber jambs, lintel, small porch eave, and warm sconce
+  B.box(85.31, y0 + 0.72, 47.26, 0.10, 1.46, 0.40, cFrame);
+  B.box(86.69, y0 + 0.72, 47.26, 0.10, 1.46, 0.40, cFrame);
+  B.box(86.00, y0 + 1.44, 47.26, 1.48, 0.10, 0.40, cFrame);
+  B.box(86.00, y0 + 1.54, 47.58, 1.82, 0.08, 0.50, cCanopy);
+  B.box(85.12, y0 + 1.12, 47.14, 0.10, 0.16, 0.10, cFrame);
+}
+buildAskDoorStatic({ box: (cx, cy, cz, sx, sy, sz, c) => B.box(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, c) }, h[I(86, 48)]);
 
 
 spots.studio = hall('studio', 58, 100, 8, 4, 4, { tag: 'studio' }); hall('dorm', 56, 92, 9, 4, 5); hall('dorm 2', 72, 101, 8, 4, 5);

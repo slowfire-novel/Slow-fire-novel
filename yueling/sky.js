@@ -111,10 +111,10 @@ scene.fog = new THREE.Fog(0xffffff, 200, 900);
 LF.setShadows = on => { sun.castShadow = on; renderer.shadowMap.enabled = on; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); };
 
 // ---------- sky dome, sun and moon
-const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new V3() }, sunCol: { value: new THREE.Color() }, glow: { value: 1 }, tw: { value: 0 }, dayl: { value: 1 } };
+const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new V3() }, sunCol: { value: new THREE.Color() }, glow: { value: 1 }, tw: { value: 0 }, dayl: { value: 1 } , uPaintOn: LF.paintU.uPaintOn, uStyleMode: LF.paintU.uStyleMode, uPaperCol: LF.paintU.uPaperCol, uShadowTint: LF.paintU.uShadowTint, uHiTint: LF.paintU.uHiTint };
 const dome = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 14), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
   vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: 'uniform vec3 top,hor,sunDir,sunCol; uniform float glow,tw,dayl; varying vec3 vD; void main(){ vec3 d=normalize(vD); float h=clamp(d.y*1.15+.06,0.,1.); vec3 c=mix(hor,top,pow(h,.5)); float az=atan(d.z,d.x); c*=1.+.05*sin(az*7.+h*16.+sin(az*3.+h*8.)*1.6)*dayl*(1.-h*.5); float sd=.3+.7*max(dot(normalize(d.xz+vec2(.0001)),normalize(sunDir.xz+vec2(.0001))),0.); vec3 wm=mix(vec3(1.,.62,.3),vec3(.93,.4,.5),clamp(h*2.4,0.,1.)); c=mix(c,wm,tw*sd*(1.-smoothstep(0.,.45,h))*(.3+.22*sin(h*46.+sin(az*2.)*1.3))); float s=max(dot(d,sunDir),0.); c+=sunCol*glow*(pow(s,5.)*.22+pow(s,60.)*.35); gl_FragColor=vec4(c,1.); }' }));
+  fragmentShader: LF.SKY_PAINT_HEAD + 'uniform vec3 top,hor,sunDir,sunCol; uniform float glow,tw,dayl; varying vec3 vD; void main(){ vec3 d=normalize(vD); float h=clamp(d.y*1.15+.06,0.,1.); vec3 c=mix(hor,top,pow(h,.5)); float az=atan(d.z,d.x); c*=1.+.05*sin(az*7.+h*16.+sin(az*3.+h*8.)*1.6)*dayl*(1.-h*.5); float sd=.3+.7*max(dot(normalize(d.xz+vec2(.0001)),normalize(sunDir.xz+vec2(.0001))),0.); vec3 wm=mix(vec3(1.,.62,.3),vec3(.93,.4,.5),clamp(h*2.4,0.,1.)); c=mix(c,wm,tw*sd*(1.-smoothstep(0.,.45,h))*(.3+.22*sin(h*46.+sin(az*2.)*1.3))); float s=max(dot(d,sunDir),0.); c+=sunCol*glow*(pow(s,5.)*.22+pow(s,60.)*.35); vec3 col=c; ' + LF.SKY_PAINT_BODY + ' gl_FragColor=vec4(col,1.); }' }));
 dome.renderOrder = -10; dome.frustumCulled = false; scene.add(dome);
 const sunS = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
   [[0, 'rgba(255,255,255,1)'], [.125, 'rgba(255,251,232,1)'], [.15, 'rgba(255,238,188,.5)'], [.3, 'rgba(255,224,150,.15)'], [.6, 'rgba(255,220,140,.04)'], [1, 'rgba(255,220,140,0)']].forEach(s => gr.addColorStop(s[0], s[1])); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
@@ -133,7 +133,7 @@ moonS.renderOrder = -8; scene.add(moonS); const mv = new V3();
 const box = new THREE.BoxGeometry(1, 1, 1), M4 = new THREE.Matrix4(), NCU = 44, NSR = 30, NS = 14, NCB = 3, NCI = 18, NAC = 96, NCT = 3;
 const clouds = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: .93, fog: false, depthWrite: false }), NCU * 4 + NSR + NS + NCB * 5);
 const cirr = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: .5, fog: false, depthWrite: false }), NCI * 2 + NAC + NCT);
-clouds.frustumCulled = false; clouds.renderOrder = -5; scene.add(clouds); cirr.frustumCulled = false; cirr.renderOrder = -6; scene.add(cirr);
+LF.patchCloud(clouds.material); LF.patchCloud(cirr.material); clouds.frustumCulled = false; clouds.renderOrder = -5; scene.add(clouds); cirr.frustumCulled = false; cirr.renderOrder = -6; scene.add(cirr);
 const CU = [], SR = [], CI = [];
 for (let k = 0; k < NCU; k++) CU.push([hash2(k, 1) * 700, hash2(k, 3) * 700 - 260, 15 + hash2(k, 4) * 17, 12 + hash2(k, 6) * 13, hash2(k * 7, 11), hash2(k, 5)]);
 for (let k = 0; k < NSR; k++) SR.push([-250 + k * 23 + hash2(k, 2) * 6, hash2(k, 9) * 700, 170 + hash2(k, 4) * 120, 15 + hash2(k, 6) * 5, hash2(k * 5, 13) * .8]);
@@ -203,7 +203,7 @@ function fall(n, kindId, P) {
 const rainP = fall(2600, 0), snowP = fall(3200, 1), leafP = fall(700, 2), gleafP = LF.groundLeaves ? fall(LF.groundLeaves.n, 3, LF.groundLeaves) : null;
 
 // ---------- drawing layers for the small things that move: boxes, lights, smoke
-const MAXM = 4600, mobs = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), MAXM); mobs.castShadow = true; mobs.frustumCulled = false;
+const MAXM = 4600, mobs = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial()), MAXM); mobs.castShadow = true; mobs.frustumCulled = false;
 mobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mobs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXM * 3), 3); mobs.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(mobs); LF.mobs = mobs;
 const Eu = new THREE.Euler(), Qn = new THREE.Quaternion(), Pv = new V3(), Sv = new V3();
 const M = LF.M = { n: 0, box(x, y, z, sx, sy, sz, c, ry, rx, rz) {
@@ -236,6 +236,7 @@ const aurora = new THREE.Mesh(new THREE.PlaneGeometry(900, 150, 60, 1), new THRE
 aurora.position.set(88, 110, -520); aurora.frustumCulled = false; aurora.renderOrder = -7; scene.add(aurora); LF.auroraU = auU;
 
 // ---------- apply the environment to the scene each frame
+if (LF.outlineSkip) LF.outlineSkip.push(dome, sunS, moonS, clouds, cirr, stars, aurora, bolt, rainP, snowP, leafP, gleafP, Sm.m, G.m);   // (style round 7) no ink lines round sky, weather or glow
 const tmpC = new THREE.Color();
 LF.applyEnv = function (time, target, pxScale) {
   const mk = E.moonUp * E.moonLit, sI = E.sunI, mI = (.14 + .13 * mk) * E.night * (1 - .6 * E.oc), useSun = sI >= mI * .9;
@@ -264,6 +265,7 @@ LF.applyEnv = function (time, target, pxScale) {
   scene.fog.color.setRGB(E.hor[0], E.hor[1], E.hor[2]).lerp(_fogTint, Math.max(inPool * .92, E.vfog * .35));
   scene.fog.near = lerp(lerp(300, 12, fa), 2.5, inPool);
   scene.fog.far = lerp(lerp(1050, 170, fa), 30, inPool);
+  if (LF.applyPaintFog) LF.applyPaintFog(scene, E.dayl);   // (style round 7) the fog takes the paper's tone
   sunS.position.copy(camera.position).addScaledVector(E.sunDir, 1000); sunS.material.color.setRGB(E.sunCol[0], E.sunCol[1] * (1 - E.haze * .35), E.sunCol[2] * (1 - E.haze * .6)); sunS.material.opacity = (1 - E.oc * .85) * (1 - E.fog); sunS.visible = E.sunDir.y > -.05;
   moonS.position.copy(camera.position).addScaledVector(E.moonDir, 1000); moonS.lookAt(camera.position); moonU.L.value.copy(E.moonSun); moonU.a.value = E.moonUp * (1 - E.oc * .8) * (1 - E.fog) * lerp(.3, 1, E.night); moonS.visible = moonU.a.value > .01;
   drawClouds(time);
