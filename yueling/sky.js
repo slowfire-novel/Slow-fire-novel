@@ -81,17 +81,19 @@ const moonS = new THREE.Mesh(new THREE.SphereGeometry(27, 48, 32), new THREE.Sha
 moonS.renderOrder = -8; scene.add(moonS); const mv = new V3();
 
 // ---------- clouds: flat boxes, and a darker line of them for the June storm
-const box = new THREE.BoxGeometry(1, 1, 1), NC = 64, NS = 14, clouds = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: .93, fog: false, depthWrite: false }), NC + NS);
+const box = new THREE.BoxGeometry(1, 1, 1), NC = 64, NS = 14, clouds = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: .93, fog: false, depthWrite: false }), NC * 3 + NS);
 clouds.frustumCulled = false; clouds.renderOrder = -5; scene.add(clouds);
 const cl0 = []; for (let k = 0; k < NC; k++) cl0.push([hash2(k, 1) * 700 - 260, 96 + hash2(k, 2) * 26, hash2(k, 3) * 700 - 260, 20 + hash2(k, 4) * 26, 4 + hash2(k, 5) * 3.5, 14 + hash2(k, 6) * 18, hash2(k * 7, 11)]);
-for (let k = 0; k < NC + NS; k++) clouds.setColorAt(k, new THREE.Color().setScalar(k < NC ? .93 + .07 * hash2(k, 8) : .8 + .2 * hash2(k, 8)));
+for (let k = 0; k < NC * 3 + NS; k++) clouds.setColorAt(k, new THREE.Color().setScalar(k < NC * 3 ? .93 + .07 * hash2(k, 8) : .8 + .2 * hash2(k, 8)));
 const M4 = new THREE.Matrix4();
 function drawClouds(time) {
   const cover = cl(E.oc * 1.15, 0, 1);
   for (let k = 0; k < NC; k++) { const c = cl0[k], s = sst(c[6] - .07, c[6] + .07, cover * 1.05), x = ((c[0] + time * (1.2 + E.wind * 2.5) + 260) % 700 + 700) % 700 - 260;
-    M4.makeScale(c[3] * s, c[4] * s, c[5] * s); M4.setPosition(x, c[1], c[2]); clouds.setMatrixAt(k, M4); }
+    M4.makeScale(c[3] * s, c[4] * s, c[5] * s); M4.setPosition(x, c[1], c[2]); clouds.setMatrixAt(k * 3, M4);   // each cloud is a slab with two smaller heaps on it
+    M4.makeScale(c[3] * .58 * s, c[4] * 1.15 * s, c[5] * .62 * s); M4.setPosition(x + c[3] * .1, c[1] + c[4] * .95 * s, c[2] - c[5] * .08); clouds.setMatrixAt(k * 3 + 1, M4);
+    M4.makeScale(c[3] * .36 * s, c[4] * .9 * s, c[5] * .44 * s); M4.setPosition(x - c[3] * .2, c[1] + c[4] * .85 * s, c[2] + c[5] * .14); clouds.setMatrixAt(k * 3 + 2, M4); }
   const adv = lerp(-170, 70, sst(.36, .56, E.m === 3 ? E.p : 0));
-  for (let k = 0; k < NS; k++) { const s = E.storm; M4.makeScale(46 * s, 12 * s, 30 * s); M4.setPosition(adv + (k % 2) * 34 + hash2(k, 21) * 8, 66 + (k % 3) * 5, -70 + k * 24); clouds.setMatrixAt(NC + k, M4); }
+  for (let k = 0; k < NS; k++) { const s = E.storm; M4.makeScale(46 * s, 12 * s, 30 * s); M4.setPosition(adv + (k % 2) * 34 + hash2(k, 21) * 8, 66 + (k % 3) * 5, -70 + k * 24); clouds.setMatrixAt(NC * 3 + k, M4); }
   clouds.instanceMatrix.needsUpdate = true;
   let c = mix([1, 1, 1], [.6, .62, .66], E.oc * .7); c = mix(c, [.24, .26, .31], E.storm * .8); c = mix(c, [1, .7, .52], E.tw * .6 * (1 - E.oc));
   const dl = .12 + .88 * sst(-8, 6, E.elev); clouds.material.color.setRGB(c[0] * dl, c[1] * dl, c[2] * dl);

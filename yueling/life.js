@@ -6,6 +6,7 @@ const { M, G, Sm, E, C, mix, sst, lerp, pulse, cl, hash2, spots, gy, RIV, CRK, r
 const fr = x => x - Math.floor(x), TAU = Math.PI * 2, SKIN = [.86, .7, .58];
 const SHIRT = [0xd9534f, 0x4a7fc1, 0xe8b23a, 0x5aa469, 0x8e6bbf, 0xe07b39, 0xf2f2f0, 0x39424e].map(C);
 const NPCR = [[68.5, 30, 68.5, 110, 1.5], [70, 42, 100, 42], [70, 52, 96, 52], [130.5, 62, 130.5, 116, 1.5], [144, 64, 144, 114], [118, 74, 156, 74], [118, 102, 156, 102], [70, 88.5, 87, 88.5, 1.6], [110, 88.5, 152, 88.5, 1.6], [74.5, 75.5, 82.5, 83.5, .3], [75, 84, 83, 76, .3], [133, 90, 142, 90, .4], [133, 99.3, 142, 99.3, .4], [47, 88.5, 66, 88.5, 1.6]];
+const LEAFC = [[.85, .45, .15], [.9, .72, .2], [.7, .25, .15]], FOAM = [.86, .9, .93], CRKREV = LF.nearest(RIV, CRK[0][0], CRK[0][1])[0] < LF.nearest(RIV, CRK[CRK.length - 1][0], CRK[CRK.length - 1][1])[0];
 const COAT = [[.16, .18, .24], [.3, .2, .16], [.2, .28, .24], [.42, .14, .14], [.24, .24, .3], [.5, .46, .4]], DOG = [[.55, .4, .25], [.2, .18, .16], [.85, .82, .75]];
 function person(x, z, c, s, y) { s = s || 1; y = y === undefined ? gy(x, z) : y; M.box(x, y + .4 * s, z, .3 * s, .8 * s, .26 * s, c); M.box(x, y + .93 * s, z, .23 * s, .23 * s, .23 * s, SKIN); }
 function path(P, u, off) { const f = cl(u, 0, 1) * (P.length - 1), k = Math.min(P.length - 2, Math.floor(f)), t = f - k, a = P[k], b = P[k + 1], tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1;
@@ -32,6 +33,10 @@ LF.life = function (time, target) {
   const m = E.m, p = E.p, T = E.T, night = E.night, dayl = E.dayl, lit = .3 + .7 * dayl;
   LF.bolt.visible = false; LF.flash = 0; LF.auroraU.uA.value = 0;
 
+  // --- every month: the river and the creek flow. Flecks of foam ride them downstream; in autumn the flecks are fallen leaves; under ice nothing moves
+  if (E.ice < .75) { const fall = m === 7 || m === 8, a = 1 - E.ice;
+    for (let k = 0; k < 46; k++) { const u = fr(time * .0045 + k / 46 + hash2(k, 61) * .02), q = path(RIV, .03 + u * .94, (hash2(k, 62) - .5) * 1.4 * hwAt(.03 + u * .94)); M.box(q[0], WY + .04, q[1], .5 * a, .05, .17 * a, fall ? LEAFC[k % 3] : FOAM); }
+    for (let k = 0; k < 14; k++) { const u = fr(time * .012 + k / 14), q = path(CRK, CRKREV ? 1 - u : u, (hash2(k, 63) - .5) * .8); M.box(q[0], WY + .04, q[1], .34 * a, .05, .14 * a, fall ? LEAFC[k % 3] : FOAM); } }
   // --- every month: townspeople. They keep to the right-hand edge of the streets, the lawn and the square; more of them by day and in fair weather,
   // few in the small hours; some jog, some walk in pairs, some have a dog, and in rain they carry umbrellas
   { const ck = E.clock % 24, busy = (ck < 5 ? .06 : ck < 7 ? lerp(.06, .5, (ck - 5) / 2) : ck < 9 ? lerp(.5, 1, (ck - 7) / 2) : ck < 21 ? 1 : lerp(1, .06, (ck - 21) / 3)) * (1 - .6 * Math.max(E.rain, E.bz, E.storm)) * (1 - .3 * E.S);
@@ -151,7 +156,7 @@ function drawPeople(time) {
     const d = P.d, on = E.m === d.m ? pulse(E.p, d.p0 - .012, d.p1 + .012, .012) : 0; P.a = on;
     if (on <= 0) { if (P.sprite) P.sprite.visible = false; continue; }
     const q = anchor(P.k, time); P.pos.set(q[0], q[1] + 3.4, q[2]);
-    M.box(q[0], q[1] + 1.25, q[2], .07, 2.5, .07, [.95, .93, .88]); G.pt(q[0], q[1] + .1, q[2], 2.2, 1, .85, .6, .5 * on);
+    M.box(q[0], q[1] + 1.45, q[2], .11, 2.9, .11, [.71, .2, .16]); G.pt(q[0], q[1] + .1, q[2], 2.2, 1, .85, .6, .5 * on);
     if (P.sprite) { const dist = camera.position.distanceTo(P.pos), s = cl(dist * .085, 3.2, 16) * (.6 + .4 * on); P.sprite.visible = true; P.sprite.position.copy(P.pos); P.sprite.scale.set(s, s, 1); P.sprite.material.opacity = Math.min(1, on * 1.5); P.r = s / 2; }
   }
 }

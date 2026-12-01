@@ -68,13 +68,13 @@ function tap(x, y) {
 const bar = $('bar'), LABEL = ['三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '一', '二'];
 LABEL.forEach(l => { const s = document.createElement('span'); s.textContent = l; bar.appendChild(s); });
 const cells = [...bar.querySelectorAll('span')];
-function jump(t, keep) { T = ((t % 12) + 12) % 12; dirty = true; snap = 1.2; if (!keep) setAuto(true); }
+function jump(t, keep) { T = ((t % 12) + 12) % 12; dirty = true; snap = 1.2; if (!keep) setAuto(true); if (recOn && recA.readyState >= 1) recA.currentTime = recAt(T); }
 function barAt(e) { const r = bar.getBoundingClientRect(); jump(cl((e.clientX - r.left) / r.width, 0, .9999) * 12, !auto); }
 let scrub = false;
 bar.addEventListener('pointerdown', e => { scrub = true; bar.setPointerCapture(e.pointerId); barAt(e); });
 bar.addEventListener('pointermove', e => { if (scrub) barAt(e); }); bar.addEventListener('pointerup', () => { scrub = false; }); bar.addEventListener('pointercancel', () => { scrub = false; });
 bar.addEventListener('keydown', e => { if (e.key === 'ArrowRight') jump(T + .1, true); else if (e.key === 'ArrowLeft') jump(T - .1, true); else if (e.key === 'PageDown') jump(Math.floor(T) + 1, true); else if (e.key === 'PageUp') jump(Math.floor(T) - 1, true); else return; e.preventDefault(); });
-function setPlay(v) { playing = v; $('play').textContent = v ? '暂停' : '继续'; $('play').setAttribute('aria-label', v ? '暂停' : '继续'); }
+function setPlay(v) { playing = v; if (recOn) { if (v) recA.play().catch(() => {}); else recA.pause(); } $('play').textContent = v ? '暂停' : '继续'; $('play').setAttribute('aria-label', v ? '暂停' : '继续'); }
 $('play').onclick = () => setPlay(!playing);
 $('speed').onclick = () => { speedIx = (speedIx + 1) % 3; $('speed').textContent = '速度：' + SPEEDS[speedIx][0]; };
 $('follow').onclick = () => setAuto(!auto);
@@ -117,7 +117,12 @@ function paints(force) {
   if (force || s === 3) LF.paintWater(E, time); if (force || s === 4) { LF.paintWindows(E); LF.paintRoofs(E); } if (force || s === 5) LF.paintMush(E);
 }
 function step(dt) {
-  time += dt; if (playing && !scrub) T = (T + dt / SPEEDS[speedIx][1]) % 12;
+  time += dt;
+  if (recOn && !recA.paused && recA.readyState >= 1 && !scrub) { const a = recA.currentTime; let m = 0; while (m < 11 && a >= REC[m + 1]) m++;   // the reading leads: the preface over a March morning, the coda over a February evening
+    T = a < REC[0] ? .3 + .06 * a / REC[0] : a >= REC[12] ? Math.min(11.72, 11.62 + (a - REC[12]) * .001) : Math.min(m + .9999, m + (a - REC[m]) / (REC[m + 1] - REC[m])); dirty = dirty || frame % 6 === 0; }
+  else if (playing && !scrub) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
+    T = (T + dt * LF.lerp(1.14, .55, on) / SPEEDS[speedIx][1]) % 12; }
+  sound(dt);
   LF.env(T); moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); LF.endLayers();
   paints(dirty); dirty = false; renderer.render(scene, camera); frame++; if (frame % 10 === 0) hud();
 }
@@ -126,6 +131,34 @@ function loop(now) {
   if (stage < 2 && !document.hidden) { acc += dt; cnt++; if (cnt === 100) { const avg = acc / cnt; if (avg > .036) { if (stage === 0) { LF.setShadows(false); px = Math.min(px, 1.25); } else px = 1; resize(); } stage++; acc = 0; cnt = 0; } }
   requestAnimationFrame(loop);
 }
+// ---------- sound, off until asked for. Weather and small animals are synthesised here, so there is nothing to fetch.
+// The recitation is the site's own recording; while it plays it sets the pace, and each month lasts as long as its reading.
+const REC = [226.1, 271.0, 381.5, 532.3, 697.9, 837.8, 1012.8, 1116.5, 1261.9, 1447.3, 1587.1, 1732.5, 1937.8], REC_URL = (location.pathname.indexOf('/yueling/') >= 0 ? '../' : 'https://slowfire-novel.github.io/Slow-fire-novel/') + 'music/lfy_recitation.mp3', recA = new Audio(); recA.preload = 'none';
+let AC = null, SN = null, sndOn = false, recOn = false, thunderAt = -9, chirpAt = 0;
+const recAt = t => { const m = Math.floor(t); return REC[m] + (t - m) * (REC[m + 1] - REC[m]); }, press = (id, v) => $(id).setAttribute('aria-pressed', v);
+function sndInit() {
+  AC = new (window.AudioContext || window.webkitAudioContext)(); const len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const out = AC.createGain(); out.gain.value = 0; out.connect(AC.destination);
+  const band = (type, f, q) => { const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = buf; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(out); s.start(); return g; };
+  SN = { out: out, buf: buf, rain: band('bandpass', 2600, .5), wind: band('lowpass', 320, .9), cic: band('bandpass', 5400, 7) };
+}
+function blip(f, dur, vol) { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(SN.out); o.start(t); o.stop(t + dur + .02); }
+function thunder() { const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime + .35; s.buffer = SN.buf; fl.type = 'lowpass'; fl.frequency.value = 140; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.6, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + 3); s.connect(fl); fl.connect(g); g.connect(SN.out); s.start(t); s.stop(t + 3.1); }
+function sound(dt) {
+  if (!sndOn || !AC) return; const m = E.m, k = Math.min(1, dt * 4), set = (g, v) => { g.gain.value += (v - g.gain.value) * k; };
+  set(SN.out, playing ? (recOn ? .2 : .6) : 0); set(SN.rain, E.rain * .5); set(SN.wind, .04 + .11 * E.wind * (1 + 2 * E.bz) + .08 * E.snow);
+  set(SN.cic, (m === 4 || m === 5) && E.dayl > .8 && E.rain < .1 ? .05 * (.6 + .4 * Math.sin(time * 2.3)) : 0);   // cicadas, July and August days
+  if (LF.flash > .4 && time - thunderAt > 1.5) { thunderAt = time; thunder(); }
+  if (!playing || time < chirpAt || E.rain > .3) return;
+  if (m >= 1 && m <= 3 && E.dayl < .5) { blip(2700 + Math.random() * 500, .09, .05); chirpAt = time + .05 + Math.random() * .22; }   // tree frogs, April to June, dusk and night
+  else if (m >= 4 && m <= 7 && E.night > .5) { const f = 4300 + Math.random() * 300; for (let q = 0; q < 3; q++) setTimeout(() => { if (sndOn) blip(f, .035, .03); }, q * 55); chirpAt = time + .25 + Math.random() * .5; }   // crickets, July to October nights
+  else chirpAt = time + .5;
+}
+$('snd').onclick = () => { sndOn = !sndOn; if (sndOn && !AC) sndInit(); if (AC) AC[sndOn ? 'resume' : 'suspend'](); press('snd', sndOn); };
+$('rec').onclick = () => { recOn = !recOn; press('rec', recOn); if (!recOn) { recA.pause(); return; }
+  if (!recA.src) recA.src = REC_URL; const t0 = recAt(T); if (recA.readyState >= 1) recA.currentTime = t0; else recA.addEventListener('loadedmetadata', () => { recA.currentTime = t0; }, { once: true });
+  recA.play().catch(() => { recOn = false; press('rec', false); $('rec').textContent = '朗诵打不开'; }); setPlay(true); };
+recA.addEventListener('ended', () => { recOn = false; press('rec', false); });
 LF.api = { jump: (t, a) => { jump(t); if (a === false) setAuto(false); }, step: step, cam: cam, setAuto: setAuto, get T() { return T; }, setPlay: setPlay, openPerson: k => openPerson(LF.people[k]) };
 LF.loadPortraits(buildList);
 LF.env(T); shot(); Object.assign(cam, goal); step(.016); hud();

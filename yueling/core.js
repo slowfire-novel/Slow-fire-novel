@@ -70,7 +70,7 @@ function segDist(x, z, ax, az, bx, bz) { const vx = bx - ax, vz = bz - az, t = c
 const hwAt = u => 4.6 + .9 * Math.sin(u * 11);
 const floodW = u => u < .22 ? 7 : u < .30 ? lerp(7, 2.5, (u - .22) / .08) : u < .60 ? 2.5 : u < .74 ? lerp(2.5, 13, (u - .60) / .14) : 13;
 const bluffW = u => u < .22 ? 13 : u < .30 ? lerp(13, 6, (u - .22) / .08) : u < .62 ? 6 : u < .76 ? lerp(6, 9, (u - .62) / .14) : 9;
-const WY = LF.WY = 2.72, BOGY = LF.BOGY = 11.72;
+const WY = LF.WY = 2.72, BOGY = LF.BOGY = 21.72;
 
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   const c = I(i, j), x = i + .5, z = j + .5, nr = nearest(RIV, x, z), d = nr[0], k = nr[1], u = k / (RIV.length - 1);
@@ -83,7 +83,7 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     hh = 4 + Math.floor(fbm(i * .045 + 11, j * .045) * 2.6); if (e < 12) flag[c] |= F.FLOOD;
     if (e < 1.6) { hh = 3; kd = K.SAND; }
   } else {                      // west and north: flood strip, bluff, plateau
-    const fp = floodW(u), bw = bluffW(u), PH = 14 + fbm(i * .03 + 5, j * .03 + 2) * 5, low = 4 + (vnoise(i * .2, j * .2) > .6 ? 1 : 0);
+    const fp = floodW(u), bw = bluffW(u), PH = 21.5 + fbm(i * .03 + 5, j * .03 + 2) * 5, low = 4 + (vnoise(i * .2, j * .2) > .6 ? 1 : 0);
     const t = sst(fp, fp + bw, e + (fbm(i * .09, j * .09) - .5) * 2.2);
     hh = Math.round(lerp(low, PH, t));
     if (t > 0 && t < 1) flag[c] |= F.SLOPE; if (t === 0) flag[c] |= F.FLOOD;
@@ -93,9 +93,9 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     if (rv[0] < 7) { const fl = lerp(5, PH, sst(0, 1, rv[1])) + rv[0] * 1.5; if (fl < hh) { hh = Math.round(fl); flag[c] |= F.SLOPE; } }
     // Celery Bog and the sledding hill west of it
     const q = ((x - 28) / 14) ** 2 + ((z - 44) / 10) ** 2;
-    if (q < .55) { hh = 11; kd = K.BOG; }
-    else if (q < 1) { hh = 12; kd = K.REED; flag[c] |= F.NOTREE; }
-    else if (q < 2.4) hh = Math.round(lerp(12, hh, sst(1, 2.4, q)));
+    if (q < .55) { hh = 21; kd = K.BOG; }
+    else if (q < 1) { hh = 22; kd = K.REED; flag[c] |= F.NOTREE; }
+    else if (q < 2.4) hh = Math.round(lerp(22, hh, sst(1, 2.4, q)));
     const hd = Math.hypot(x - 8, z - 44); if (hd < 12 && kd === K.GRASS) hh += Math.round(6 * (1 - (hd / 12) ** 2));
   }
   h[c] = Math.max(1, hh); kind[c] = kd;
