@@ -9,6 +9,7 @@ const V3 = THREE.Vector3, LAT = 40.42 * Math.PI / 180, RAD = Math.PI / 180;
 const CK = [[0, 5], [.16, 7.5], [.56, 17], [.8, 22], [1, 29]];
 function clockOf(p) { for (let k = 1; k < CK.length; k++) if (p <= CK[k][0]) return lerp(CK[k - 1][1], CK[k][1], (p - CK[k - 1][0]) / (CK[k][0] - CK[k - 1][0])); return 29; }
 LF.pOfClock = h => { for (let k = 1; k < CK.length; k++) if (h <= CK[k][1]) return lerp(CK[k - 1][0], CK[k][0], (h - CK[k - 1][1]) / (CK[k][1] - CK[k - 1][1])); return 1; };
+const SPELL = [[.16, .34, .8], [.27, .36, .7], [.3, .55, .85], null, null, [.2, .34, .8], [.45, .53, .65], [.1, .24, .85], [.3, .52, .9], [.14, .6, .95], [.2, .62, .95], [.36, .52, .7]];
 const OC = [.42, .36, .55, .28, .34, .3, .1, .26, .18, .6, .52, .45];
 const SKY = { dt: C(0x3d7fd6), dh: C(0xbfdcf2), nt: C(0x060a18), nh: C(0x101a34), tw: C(0xf0a060), twt: C(0x5a5fa8), gt: C(0x8d969d), gh: C(0xc5cacd), st: C(0x3d444e), hz: C(0xd8b98c), hzt: C(0xb9b3a0) };
 // the real moon at 20:00 on the 16th of each month, March 2026 to February 2027: [elongation from the sun, ecliptic latitude] in degrees,
@@ -36,6 +37,7 @@ LF.env = function (T) {
   else if (m === 9) { const fl = pulse(p, .62, .985, .05); snow = fl * .3; oc += fl * .3; }
   else if (m === 10) { fog = (1 - sst(.08, .22, p)) * .55; }
   else if (m === 11) { bz = pulse(p, .11, .36, .04); snow = bz; oc = lerp(oc, 1, bz); fog = bz * .9; wind = .4 + bz * 1.3; }
+  { const sp = SPELL[m]; if (sp) oc = Math.max(oc, pulse(p, sp[0], sp[1], .035) * sp[2]); }   // grey spells: every month but July has its overcast days, November to January most of all; in November the sky clears by dusk (惟盼天云之肯晴)
   oc = cl(oc, 0, 1);
   const S = LF.snowAt(T);
   Object.assign(E, { T, m, p, clock, elev: e, dayl, night, oc, rain, snow, storm, haze, fog, wind, wet, bz, S, ice: LF.iceAt(T),
@@ -100,7 +102,7 @@ for (let k = 0; k < NCI; k++) CI.push([hash2(k, 31) * 700, hash2(k, 33) * 640 - 
 const WARM = [.15, .55, .8, 1, 1, 1, .8, .45, .1, 0, 0, 0], CIR = [.5, .6, .5, .35, .2, .2, .55, .6, .35, .15, .15, .3], ACU = [.2, .2, .1, 0, 0, .1, .5, .6, .3, .2, .2, .2];
 function drawClouds(time) {
   const m = E.m, ck = E.clock % 24, warm = WARM[m], cold = 1 - Math.min(1, warm * 1.6), day = sst(9.5, 13, ck) * (1 - sst(17.5, 20.5, ck));
-  const cuA = cl(warm * (.2 + .8 * day) * (.45 + 1.1 * E.oc) + E.storm * .5, 0, 1), stA = cl(cold * E.oc * 1.5 + E.bz + E.snow * .6 + (1 - warm) * E.rain, 0, 1);
+  const cuA = cl(warm * (.2 + .8 * day) * (.45 + 1.1 * E.oc) + E.storm * .5, 0, 1), stA = cl((cold + (1 - cold) * sst(.55, .85, E.oc)) * E.oc * 1.5 + E.bz + E.snow * .6 + (1 - warm) * E.rain, 0, 1);
   const ciA = CIR[m] * (1 - stA) * (1 - E.storm), acA = ACU[m] * (1 - stA) * (1 - .6 * day), ctA = E.oc < .35 && (m === 1 || m === 2 || (m >= 6 && m <= 8)) ? 1 : 0, wx = time * (1.2 + E.wind * 2.5), wrap = x => (x % 700 + 700) % 700 - 260;
   let n = 0;
   for (let k = 0; k < NCU; k++) { const c = CU[k], s = sst(c[4] - .08, c[4] + .08, cuA * 1.05), x = wrap(c[0] + wx), hg = (3.5 + 6 * c[5]) * (.55 + .6 * day + E.storm), w = c[2], d = c[3];
