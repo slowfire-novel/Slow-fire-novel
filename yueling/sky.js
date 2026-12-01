@@ -1,0 +1,188 @@
+'use strict';
+/* sky.js: the clock and the calendar (a real sun for 40.4 N), weather, sky, clouds, stars, and the drawing layers for small moving things. */
+(function () {
+const LF = window.LF, THREE = window.THREE;
+const { scene, renderer, camera, C, mix, sst, lerp, kf, pulse, cl, hash2 } = LF;
+const V3 = THREE.Vector3, LAT = 40.42 * Math.PI / 180, RAD = Math.PI / 180;
+
+// one month is one day: dawn, a long day, dusk, a short night
+const CK = [[0, 5], [.16, 7.5], [.56, 17], [.8, 22], [1, 29]];
+function clockOf(p) { for (let k = 1; k < CK.length; k++) if (p <= CK[k][0]) return lerp(CK[k - 1][1], CK[k][1], (p - CK[k - 1][0]) / (CK[k][0] - CK[k - 1][0])); return 29; }
+LF.pOfClock = h => { for (let k = 1; k < CK.length; k++) if (h <= CK[k][1]) return lerp(CK[k - 1][0], CK[k][0], (h - CK[k - 1][1]) / (CK[k][1] - CK[k - 1][1])); return 1; };
+const OC = [.42, .3, .58, .22, .3, .3, .07, .2, .18, .5, .3, .3];
+const SKY = { dt: C(0x3d7fd6), dh: C(0xbfdcf2), nt: C(0x060a18), nh: C(0x101a34), tw: C(0xf0a060), twt: C(0x5a5fa8), gt: C(0x8d969d), gh: C(0xc5cacd), st: C(0x3d444e), hz: C(0xd8b98c), hzt: C(0xb9b3a0) };
+// the real moon at 20:00 on the 16th of each month, March 2026 to February 2027: [elongation from the sun, ecliptic latitude] in degrees,
+// from Meeus's lunar series; the 赋 puts November's meteors on 月半之后夜, and every month's night here is that night
+const MOON = [[334.0, -.8], [353.2, 3.5], [2.3, 5.0], [26.7, 3.2], [35.5, 0], [54.3, -4.0], [69.5, -5.2], [71.8, -4.1], [85.0, -.5], [87.7, 2.6], [104.8, 5.2], [125.7, 3.8]];
+const D16 = [75, 106, 136, 167, 197, 228, 259, 289, 320, 350, 381, 412], EPS = 23.44 * Math.PI / 180;
+function altaz(dec, H, out) { const sE = Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(H), el = Math.asin(sE); let A = Math.acos(cl((Math.sin(dec) - sE * Math.sin(LAT)) / (Math.cos(el) * Math.cos(LAT)), -1, 1)); if (Math.sin(H) > 0) A = 2 * Math.PI - A; out.set(Math.sin(A) * Math.cos(el), Math.sin(el), -Math.cos(A) * Math.cos(el)); return el; }
+const E = LF.E = { sunDir: new V3(), moonDir: new V3(), moonSun: new V3(), lightDir: new V3(), top: [0, 0, 0], hor: [0, 0, 0], sunCol: [1, 1, 1] };
+
+LF.env = function (T) {
+  T = ((T % 12) + 12) % 12; const m = Math.floor(T), p = T - m, clock = clockOf(p);
+  const doy = 60 + T * 30.4, dec = 23.44 * RAD * Math.sin(2 * Math.PI * (doy - 80) / 365), Hh = (clock - (T < 8 ? 13.8 : 12.8)) * 15 * RAD;
+  const sinE = Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(Hh), el = Math.asin(sinE);
+  let A = Math.acos(cl((Math.sin(dec) - sinE * Math.sin(LAT)) / (Math.cos(el) * Math.cos(LAT)), -1, 1)); if (Math.sin(Hh) > 0) A = 2 * Math.PI - A;
+  E.sunDir.set(Math.sin(A) * Math.cos(el), Math.sin(el), -Math.cos(A) * Math.cos(el));
+  const e = el / RAD, dayl = sst(-11, 5, e), night = 1 - sst(-10, -1, e);
+  // weather, month by month, from the fu
+  let oc = p < .1 ? lerp(OC[(m + 11) % 12], OC[m], .5 + p * 5) : p > .9 ? lerp(OC[m], OC[(m + 1) % 12], (p - .9) * 5) : OC[m];
+  let rain = 0, snow = 0, storm = 0, haze = 0, fog = 0, wind = .3, wet = 0, bz = 0;
+  if (m === 0) { const sh = pulse(p, .54, .68, .04); rain = sh * .6; oc += (.3 * Math.sin(p * 19)) * pulse(p, .05, .95, .05) + sh * .5; wind = .7; wet = pulse(p, .54, .8, .04); }
+  else if (m === 3) { storm = pulse(p, .36, .59, .06); rain = pulse(p, .44, .57, .02); oc = lerp(oc, 1, storm); fog = pulse(p, .57, .7, .04) * .45; wind = .3 + storm; wet = pulse(p, .44, .74, .02); }
+  else if (m === 4) { haze = pulse(p, .44, .64, .06); rain = pulse(p, .655, .72, .02) * .4; oc += rain * .6; wet = pulse(p, .655, .8, .02); }
+  else if (m === 5) { rain = pulse(p, .05, .14, .02) * .7; oc += rain * .6; haze = .18; wet = pulse(p, .05, .3, .02); }
+  else if (m === 9) { const fl = pulse(p, .62, .985, .05); snow = fl * .3; oc += fl * .3; }
+  else if (m === 10) { fog = (1 - sst(.08, .22, p)) * .55; }
+  else if (m === 11) { bz = pulse(p, .11, .36, .04); snow = bz; oc = lerp(oc, 1, bz); fog = bz * .9; wind = .4 + bz * 1.3; }
+  oc = cl(oc, 0, 1);
+  const S = LF.snowAt(T);
+  Object.assign(E, { T, m, p, clock, elev: e, dayl, night, oc, rain, snow, storm, haze, fog, wind, wet, bz, S, ice: LF.iceAt(T),
+    Sroad: Math.max(.22 * S, m === 11 ? pulse(p, .12, .44, .04) : 0), frost: sst(7.9, 8.2, T) * (1 - sst(9.6, 10, T)) * (1 - sst(.1, .22, p)) });
+  // sky colours
+  const tw = sst(-12, -3, e) * (1 - sst(2, 14, e)), dl = .1 + .9 * sst(-6, 8, e);
+  let top = mix(SKY.nt, SKY.dt, sst(-8, 8, e)), hor = mix(SKY.nh, SKY.dh, sst(-8, 6, e));
+  hor = mix(hor, SKY.tw, tw * .75 * (1 - oc * .7)); top = mix(top, SKY.twt, tw * .35);
+  const gt = mix(SKY.gt, SKY.st, storm), g1 = [gt[0] * dl, gt[1] * dl, gt[2] * dl], g2 = mix(SKY.gh, SKY.st, storm * .8), g3 = [g2[0] * dl, g2[1] * dl, g2[2] * dl];
+  top = mix(top, g1, oc * .88); hor = mix(hor, g3, oc * .8);
+  if (haze > 0) { hor = mix(hor, [SKY.hz[0] * dl, SKY.hz[1] * dl, SKY.hz[2] * dl], haze * .75); top = mix(top, [SKY.hzt[0] * dl, SKY.hzt[1] * dl, SKY.hzt[2] * dl], haze * .55); }
+  if (fog > 0) { const fc = [.78 * dl, .81 * dl, .84 * dl]; hor = mix(hor, fc, fog * .8); top = mix(top, fc, fog * .5); }
+  E.top = top; E.hor = hor; E.tw = tw;
+  E.sunI = sst(-1.5, 10, e) * (1 - .75 * oc) * (1 - .45 * haze); E.sunCol = mix(C(0xff8a40), C(0xfff4e0), sst(0, 22, e) * (1 - haze * .6));
+  const mo = MOON[m], ls = 2 * Math.PI * (D16[m] - 80) / 365, eg = (mo[0] + 12.19 * (clock - 20) / 24) * RAD, lm = ls + eg, bm = mo[1] * RAD;
+  const decM = Math.asin(Math.sin(bm) * Math.cos(EPS) + Math.cos(bm) * Math.sin(EPS) * Math.sin(lm)), raM = Math.atan2(Math.sin(lm) * Math.cos(EPS) - Math.tan(bm) * Math.sin(EPS), Math.cos(lm)), raS = Math.atan2(Math.cos(EPS) * Math.sin(ls), Math.cos(ls));
+  altaz(decM, Hh + raS - raM, E.moonDir); altaz(EPS * Math.sin(ls), Hh, E.moonSun);
+  E.moonLit = (1 - Math.cos(eg)) / 2; E.moonUp = sst(-.03, .08, E.moonDir.y) * sst(5, 5.4, clock) * (1 - sst(28.6, 29, clock));
+  return E;
+};
+
+// ---------- lights
+const sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+{ const sc = sun.shadow.camera; sc.left = -100; sc.right = 100; sc.top = 100; sc.bottom = -100; sc.near = 20; sc.far = 620; sun.shadow.bias = -.0005; sun.shadow.normalBias = .45; }
+scene.add(sun); scene.add(sun.target);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4036, .5); scene.add(hemi);
+scene.fog = new THREE.Fog(0xffffff, 200, 900);
+LF.setShadows = on => { sun.castShadow = on; renderer.shadowMap.enabled = on; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); };
+
+// ---------- sky dome, sun and moon
+const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new V3() }, sunCol: { value: new THREE.Color() }, glow: { value: 1 } };
+const dome = new THREE.Mesh(new THREE.SphereGeometry(1200, 24, 14), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'uniform vec3 top,hor,sunDir,sunCol; uniform float glow; varying vec3 vD; void main(){ vec3 d=normalize(vD); float h=clamp(d.y*1.15+.06,0.,1.); vec3 c=mix(hor,top,pow(h,.5)); float s=max(dot(d,sunDir),0.); c+=sunCol*glow*(pow(s,5.)*.22+pow(s,60.)*.35); gl_FragColor=vec4(c,1.); }' }));
+dome.renderOrder = -10; dome.frustumCulled = false; scene.add(dome);
+const sunS = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  [[0, 'rgba(255,255,255,1)'], [.125, 'rgba(255,251,232,1)'], [.15, 'rgba(255,238,188,.5)'], [.3, 'rgba(255,224,150,.15)'], [.6, 'rgba(255,220,140,.04)'], [1, 'rgba(255,220,140,0)']].forEach(s => gr.addColorStop(s[0], s[1])); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending })); s.scale.set(400, 400, 1); s.renderOrder = -9; scene.add(s); return s; })();
+// the moon is a lit ball: its phase and the tilt of its bright limb come from where the sun really is
+const moonU = { L: { value: new V3() }, a: { value: 1 } };
+const moonS = new THREE.Mesh(new THREE.SphereGeometry(27, 48, 32), new THREE.ShaderMaterial({ uniforms: moonU, fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
+  vertexShader: 'varying vec3 vN,vP; void main(){ vN=normalize(mat3(modelMatrix)*normal); vP=normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'uniform vec3 L; uniform float a; varying vec3 vN,vP; float h(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); } float n(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); } void main(){ float d=dot(normalize(vN),L); float lit=smoothstep(-.03,.12,d); float m=n(vP*2.2+4.)*.62+n(vP*5.+9.)*.38; float alb=mix(.6,1.,smoothstep(.4,.6,m)); vec3 c=vec3(.97,.96,.9)*alb*(lit*(.8+.2*d)+.028); gl_FragColor=vec4(c*a,1.); }' }));
+moonS.renderOrder = -8; scene.add(moonS); const mv = new V3();
+
+// ---------- clouds: flat boxes, and a darker line of them for the June storm
+const box = new THREE.BoxGeometry(1, 1, 1), NC = 64, NS = 14, clouds = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: .93, fog: false, depthWrite: false }), NC + NS);
+clouds.frustumCulled = false; clouds.renderOrder = -5; scene.add(clouds);
+const cl0 = []; for (let k = 0; k < NC; k++) cl0.push([hash2(k, 1) * 700 - 260, 96 + hash2(k, 2) * 26, hash2(k, 3) * 700 - 260, 20 + hash2(k, 4) * 26, 4 + hash2(k, 5) * 3.5, 14 + hash2(k, 6) * 18, hash2(k * 7, 11)]);
+for (let k = 0; k < NC + NS; k++) clouds.setColorAt(k, new THREE.Color().setScalar(k < NC ? .93 + .07 * hash2(k, 8) : .8 + .2 * hash2(k, 8)));
+const M4 = new THREE.Matrix4();
+function drawClouds(time) {
+  const cover = cl(E.oc * 1.15, 0, 1);
+  for (let k = 0; k < NC; k++) { const c = cl0[k], s = sst(c[6] - .07, c[6] + .07, cover * 1.05), x = ((c[0] + time * (1.2 + E.wind * 2.5) + 260) % 700 + 700) % 700 - 260;
+    M4.makeScale(c[3] * s, c[4] * s, c[5] * s); M4.setPosition(x, c[1], c[2]); clouds.setMatrixAt(k, M4); }
+  const adv = lerp(-170, 70, sst(.36, .56, E.m === 3 ? E.p : 0));
+  for (let k = 0; k < NS; k++) { const s = E.storm; M4.makeScale(46 * s, 12 * s, 30 * s); M4.setPosition(adv + (k % 2) * 34 + hash2(k, 21) * 8, 66 + (k % 3) * 5, -70 + k * 24); clouds.setMatrixAt(NC + k, M4); }
+  clouds.instanceMatrix.needsUpdate = true;
+  let c = mix([1, 1, 1], [.6, .62, .66], E.oc * .7); c = mix(c, [.24, .26, .31], E.storm * .8); c = mix(c, [1, .7, .52], E.tw * .6 * (1 - E.oc));
+  const dl = .12 + .88 * sst(-8, 6, E.elev); clouds.material.color.setRGB(c[0] * dl, c[1] * dl, c[2] * dl);
+  clouds.material.opacity = .93 * (1 - sst(70, 100, camera.position.y)); clouds.visible = clouds.material.opacity > .02;
+}
+
+// ---------- stars (they turn about the pole), with the Pleiades and the grey patch in Andromeda
+const starG = new THREE.BufferGeometry(), NST = 1500, sp = new Float32Array(NST * 3), ss = new Float32Array(NST);
+for (let k = 0; k < NST; k++) { const u = hash2(k, 31) * 2 - 1, a = hash2(k, 32) * 6.283, r = Math.sqrt(1 - u * u); sp[k * 3] = r * Math.cos(a) * 1000; sp[k * 3 + 1] = u * 1000; sp[k * 3 + 2] = r * Math.sin(a) * 1000; ss[k] = 1 + 2.6 * Math.pow(hash2(k, 33), 6); }
+const POLE = new V3(0, Math.sin(LAT), -Math.cos(LAT)), starQ = T => new THREE.Quaternion().setFromAxisAngle(POLE, -(clockOf(T % 1) / 24 + T / 12) * 2 * Math.PI);
+{ // place the two named objects so they stand high on a November evening
+  const q0 = starQ(8.79).invert(), put = (k, dir, size) => { const v = dir.clone().normalize().applyQuaternion(q0); sp[k * 3] = v.x * 1000; sp[k * 3 + 1] = v.y * 1000; sp[k * 3 + 2] = v.z * 1000; ss[k] = size; };
+  for (let q = 0; q < 7; q++) put(q, new V3(.35 + (hash2(q, 41) - .5) * .04, .55 + (hash2(q, 42) - .5) * .04, -.76 + (hash2(q, 43) - .5) * .04), 2.3);
+  put(7, new V3(-.1, .72, -.7), 7.5); }
+starG.setAttribute('position', new THREE.BufferAttribute(sp, 3)); starG.setAttribute('size', new THREE.BufferAttribute(ss, 1));
+const starU = { uA: { value: 0 }, uPx: { value: 1 } };
+const stars = new THREE.Points(starG, new THREE.ShaderMaterial({ uniforms: starU, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
+  vertexShader: 'attribute float size; uniform float uPx; varying float vS; void main(){ vS=size; gl_PointSize=size*uPx; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'uniform float uA; varying float vS; void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.05,d); float dim=vS>5.?.22:1.; gl_FragColor=vec4(vec3(.95,.97,1.)*a*uA*dim,1.); }' }));
+stars.frustumCulled = false; stars.renderOrder = -8; scene.add(stars);
+
+// ---------- rain, snow and falling leaves: points that fall in a box around what you are looking at
+function fall(n, kindId) {
+  const g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), sd = new Float32Array(n), cc = new Float32Array(n * 3), LC = [0xd9432b, 0xe8a52e, 0x9c4a2c, 0xe6bf3a, 0xb9954a].map(C);
+  for (let k = 0; k < n; k++) { p[k * 3] = hash2(k, 51 + kindId); p[k * 3 + 1] = hash2(k, 52 + kindId); p[k * 3 + 2] = hash2(k, 53 + kindId); sd[k] = hash2(k, 54); const c = LC[k % 5]; cc[k * 3] = c[0]; cc[k * 3 + 1] = c[1]; cc[k * 3 + 2] = c[2]; }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('seed', new THREE.BufferAttribute(sd, 1)); g.setAttribute('aCol', new THREE.BufferAttribute(cc, 3));
+  const u = { uT: { value: 0 }, uFall: { value: 1 }, uWind: { value: 0 }, uSize: { value: 1 }, uPx: { value: 1 }, uC: { value: new V3() }, uBox: { value: new V3(170, 80, 170) }, uCol: { value: new THREE.Color() }, uA: { value: 1 }, uKind: { value: kindId } };
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, fog: false,
+    vertexShader: 'attribute float seed; attribute vec3 aCol; uniform float uT,uFall,uWind,uSize,uPx,uKind; uniform vec3 uC,uBox; varying vec3 vC; void main(){ vec3 p=position; float sp=.75+.5*seed; p.y=fract(p.y-uT*uFall*sp); p.x=fract(p.x+uT*uWind*sp+ (uKind>.5? sin(uT*(1.+seed)+seed*40.)*.012:0.)); p.z=fract(p.z+(uKind>.5? cos(uT*(.8+seed)+seed*17.)*.012:0.)); p=(p-.5)*uBox+uC; vC=aCol; vec4 mv=modelViewMatrix*vec4(p,1.); gl_PointSize=clamp(uSize*uPx/-mv.z,1.,40.); gl_Position=projectionMatrix*mv; }',
+    fragmentShader: 'uniform vec3 uCol; uniform float uA,uKind; varying vec3 vC; void main(){ vec2 c=gl_PointCoord-.5; float a; vec3 col=uCol; if(uKind<.5){ a=smoothstep(.09,.0,abs(c.x))*smoothstep(.5,.2,abs(c.y)); } else if(uKind<1.5){ a=smoothstep(.5,.15,length(c)); } else { a=step(abs(c.x),.36)*step(abs(c.y),.26); col=vC*uCol; } gl_FragColor=vec4(col,a*uA); }' }));
+  m.frustumCulled = false; scene.add(m); return m;
+}
+const rainP = fall(2600, 0), snowP = fall(3200, 1), leafP = fall(700, 2);
+
+// ---------- drawing layers for the small things that move: boxes, lights, smoke
+const MAXM = 700, mobs = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), MAXM); mobs.castShadow = true; mobs.frustumCulled = false;
+mobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mobs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXM * 3), 3); mobs.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(mobs);
+const Eu = new THREE.Euler(), Qn = new THREE.Quaternion(), Pv = new V3(), Sv = new V3();
+const M = LF.M = { n: 0, box(x, y, z, sx, sy, sz, c, ry, rx, rz) {
+  if (M.n >= MAXM) return; const a = mobs.instanceMatrix.array, o = M.n * 16;
+  if (ry || rx || rz) { Eu.set(rx || 0, ry || 0, rz || 0, 'YXZ'); Qn.setFromEuler(Eu); M4.compose(Pv.set(x, y, z), Qn, Sv.set(sx, sy, sz)); M4.toArray(a, o); }
+  else { a[o] = sx; a[o + 1] = a[o + 2] = a[o + 3] = a[o + 4] = 0; a[o + 5] = sy; a[o + 6] = a[o + 7] = a[o + 8] = a[o + 9] = 0; a[o + 10] = sz; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1; }
+  const ca = mobs.instanceColor.array; ca[M.n * 3] = c[0]; ca[M.n * 3 + 1] = c[1]; ca[M.n * 3 + 2] = c[2]; M.n++; } };
+function layer(max, additive) {
+  const g = new THREE.BufferGeometry(), p = new Float32Array(max * 3), c = new Float32Array(max * 4), s = new Float32Array(max);
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aCol', new THREE.BufferAttribute(c, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('size', new THREE.BufferAttribute(s, 1).setUsage(THREE.DynamicDrawUsage));
+  const u = { uPx: { value: 1 } };
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, fog: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: 'attribute vec4 aCol; attribute float size; uniform float uPx; varying vec4 vC; void main(){ vC=aCol; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=clamp(size*uPx/-mv.z,1.5,90.); gl_Position=projectionMatrix*mv; }',
+    fragmentShader: additive ? 'varying vec4 vC; void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.0,d); gl_FragColor=vec4(vC.rgb*a*a*vC.a,1.); }' : 'varying vec4 vC; void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.12,d); gl_FragColor=vec4(vC.rgb,a*vC.a); }' }));
+  m.frustumCulled = false; scene.add(m);
+  const L = { n: 0, m: m, u: u, pt(x, y, z, size, r, gg, b, al) { if (L.n >= max) return; const k = L.n++; p[k * 3] = x; p[k * 3 + 1] = y; p[k * 3 + 2] = z; c[k * 4] = r; c[k * 4 + 1] = gg; c[k * 4 + 2] = b; c[k * 4 + 3] = al === undefined ? 1 : al; s[k] = size; },
+    end() { g.setDrawRange(0, L.n); g.attributes.position.needsUpdate = true; g.attributes.aCol.needsUpdate = true; g.attributes.size.needsUpdate = true; } };
+  return L;
+}
+const Sm = LF.Sm = layer(900, false), G = LF.G = layer(3600, true);
+// lightning bolt and the red curtain of an aurora
+const boltG = new THREE.BufferGeometry(); boltG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3));
+const bolt = new THREE.Line(boltG, new THREE.LineBasicMaterial({ color: 0xf4f6ff, fog: false })); bolt.frustumCulled = false; bolt.visible = false; scene.add(bolt);
+LF.strike = function (x, z, seedv) { const a = boltG.attributes.position.array; for (let k = 0; k < 12; k++) { const t = k / 11; a[k * 3] = x + (hash2(k, seedv) - .5) * 14 * (1 - t) + t * 0; a[k * 3 + 1] = lerp(68, LF.gy(x, z), t); a[k * 3 + 2] = z + (hash2(k + 9, seedv) - .5) * 14 * (1 - t); } boltG.attributes.position.needsUpdate = true; };
+LF.bolt = bolt; LF.flash = 0;
+const auU = { uA: { value: 0 }, uT: { value: 0 } };
+const aurora = new THREE.Mesh(new THREE.PlaneGeometry(900, 150, 60, 1), new THREE.ShaderMaterial({ uniforms: auU, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  vertexShader: 'uniform float uT; varying vec2 vU; void main(){ vU=uv; vec3 p=position; p.z+=sin(p.x*.012+uT*.25)*40.+sin(p.x*.031-uT*.17)*14.; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }',
+  fragmentShader: 'uniform float uA,uT; varying vec2 vU; void main(){ float b=.55+.45*sin(vU.x*46.+uT*.5+sin(vU.x*9.-uT*.2)*3.); float v=smoothstep(0.,.25,vU.y)*smoothstep(1.,.3,vU.y); vec3 c=mix(vec3(.85,.12,.2),vec3(.9,.35,.5),vU.y); gl_FragColor=vec4(c*b*v*uA*.55,1.); }' }));
+aurora.position.set(88, 110, -520); aurora.frustumCulled = false; aurora.renderOrder = -7; scene.add(aurora); LF.auroraU = auU;
+
+// ---------- apply the environment to the scene each frame
+const tmpC = new THREE.Color();
+LF.applyEnv = function (time, target, pxScale) {
+  const mk = E.moonUp * E.moonLit, sI = E.sunI, mI = (.14 + .13 * mk) * E.night * (1 - .6 * E.oc), useSun = sI >= mI * .9;
+  if (useSun) E.lightDir.copy(E.sunDir); else { mv.set(E.moonDir.x, Math.max(.28, E.moonDir.y), E.moonDir.z).normalize(); E.lightDir.set(-.35, .8, .45).normalize().lerp(mv, sst(0, .12, mk)).normalize(); }
+  sun.target.position.set(target.x, 0, target.z); sun.position.set(target.x + E.lightDir.x * 320, E.lightDir.y * 320, target.z + E.lightDir.z * 320);
+  if (useSun) { sun.color.setRGB(E.sunCol[0], E.sunCol[1], E.sunCol[2]); sun.intensity = sI * 1.02; } else { sun.color.setRGB(.62, .72, 1); sun.intensity = mI; }
+  hemi.color.setRGB(lerp(E.top[0], E.hor[0], .6) * .6 + .4 * E.dayl + .1, lerp(E.top[1], E.hor[1], .6) * .6 + .4 * E.dayl + .12, lerp(E.top[2], E.hor[2], .6) * .6 + .4 * E.dayl + .2);
+  hemi.groundColor.setRGB(.3 + .25 * E.S, .27 + .26 * E.S, .23 + .3 * E.S);
+  hemi.intensity = lerp(.36, .6, E.dayl) + .1 * E.oc * E.dayl + .08 * E.S * E.dayl + LF.flash * 1.6;
+  skyU.top.value.setRGB(E.top[0], E.top[1], E.top[2]); skyU.hor.value.setRGB(E.hor[0], E.hor[1], E.hor[2]); skyU.sunDir.value.copy(E.sunDir); skyU.sunCol.value.setRGB(E.sunCol[0], E.sunCol[1], E.sunCol[2]); skyU.glow.value = sst(-8, 4, E.elev) * (1 - E.oc * .8);
+  dome.position.copy(camera.position);
+  const fa = Math.max(E.fog, E.haze * .5, E.rain * .55, E.snow * .65); scene.fog.color.setRGB(E.hor[0], E.hor[1], E.hor[2]); scene.fog.near = lerp(300, 12, fa); scene.fog.far = lerp(1050, 170, fa);
+  sunS.position.copy(camera.position).addScaledVector(E.sunDir, 1000); sunS.material.color.setRGB(E.sunCol[0], E.sunCol[1] * (1 - E.haze * .35), E.sunCol[2] * (1 - E.haze * .6)); sunS.material.opacity = (1 - E.oc * .85) * (1 - E.fog); sunS.visible = E.sunDir.y > -.05;
+  moonS.position.copy(camera.position).addScaledVector(E.moonDir, 1000); moonS.lookAt(camera.position); moonU.L.value.copy(E.moonSun); moonU.a.value = E.moonUp * (1 - E.oc * .8) * (1 - E.fog) * lerp(.3, 1, E.night); moonS.visible = moonU.a.value > .01;
+  drawClouds(time);
+  stars.position.copy(camera.position); stars.quaternion.copy(starQ(E.T)); starU.uA.value = E.night * (1 - E.oc * .9) * (1 - E.fog); starU.uPx.value = pxScale / 420; stars.visible = E.night > .02;
+  // precipitation
+  const uc = [target.x, 40, target.z];
+  let u = rainP.material.uniforms; rainP.visible = E.rain > .01; rainP.geometry.setDrawRange(0, Math.floor(2600 * E.rain)); u.uT.value = time; u.uFall.value = 2.2; u.uWind.value = .25 * E.wind; u.uSize.value = 1.5; u.uPx.value = pxScale; u.uC.value.set(uc[0], uc[1], uc[2]); u.uCol.value.setRGB(.75 * (.3 + .7 * E.dayl), .8 * (.3 + .7 * E.dayl), .9 * (.3 + .7 * E.dayl)); u.uA.value = .5;
+  u = snowP.material.uniforms; snowP.visible = E.snow > .01; snowP.geometry.setDrawRange(0, Math.floor(3200 * E.snow)); u.uT.value = time; u.uFall.value = .22 + .2 * E.bz; u.uWind.value = .1 * E.wind + .35 * E.bz; u.uSize.value = .7 + .5 * E.bz; u.uPx.value = pxScale; u.uC.value.set(uc[0], uc[1], uc[2]); const sb = .35 + .65 * E.dayl; u.uCol.value.setRGB(sb, sb, sb * 1.03); u.uA.value = .9;
+  const lfall = LF.leafFall(E.T); u = leafP.material.uniforms; leafP.visible = lfall > .01; leafP.geometry.setDrawRange(0, Math.floor(700 * lfall)); u.uT.value = time; u.uFall.value = .1; u.uWind.value = .05; u.uSize.value = .7; u.uPx.value = pxScale; u.uBox.value.set(150, 26, 150); u.uC.value.set(target.x, LF.gy(target.x, target.z) + 11, target.z); const lb = .25 + .75 * E.dayl; u.uCol.value.setRGB(lb, lb, lb); u.uA.value = .95;
+  G.u.uPx.value = pxScale; Sm.u.uPx.value = pxScale; auU.uT.value = time;
+};
+LF.beginLayers = () => { M.n = 0; G.n = 0; Sm.n = 0; };
+LF.endLayers = () => { mobs.count = M.n; mobs.instanceMatrix.needsUpdate = true; mobs.instanceColor.needsUpdate = true; G.end(); Sm.end(); };
+})();
