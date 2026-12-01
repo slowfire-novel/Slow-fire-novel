@@ -1,0 +1,134 @@
+'use strict';
+/* ui.js: the camera, the almanac overlay, and the loop that turns the year. */
+(function () {
+const LF = window.LF, THREE = window.THREE, D = window.LF_DATA;
+const { renderer, scene, camera, E, gy, cl, lerp, sst, N } = LF;
+const $ = id => document.getElementById(id), DEG = Math.PI / 180;
+const SPEEDS = [['慢', 90], ['中', 45], ['快', 14]], BRANCH = '子丑寅卯辰巳午未申酉戌亥';
+let T = .3, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, speedIx = 1, time = 0, auto = true, dirty = true, modal = null, wasPlaying = false, snap = 0, frame = 0;
+
+// where the camera goes each month: [from p, x, z, distance, azimuth, polar, look-up]
+const SH = [
+  [[0, 30, 56, 78, -20, 56, 0]],
+  [[0, 43, 70, 50, 12, 54, 0], [.24, 137, 51, 48, -25, 50, 0], [.33, 141, 45, 34, 24, 56, 0], [.42, 43, 70, 38, 12, 52, 0], [.54, 30, 66, 96, 70, 68, 0], [.64, 84, 46, 50, 20, 60, 0]],
+  [[0, 106, 84, 72, -24, 58, 0], [.56, 78, 80, 44, 14, 58, 0], [.68, 104, 70, 70, 36, 60, 0]],
+  [[0, 60, 56, 100, 60, 62, 0], [.32, 56, 60, 112, 84, 70, .1], [.6, 70, 50, 86, 30, 62, 0], [.82, 48, 58, 60, 20, 68, .05]],
+  [[0, 40, 68, 80, -30, 56, 0], [.16, 152, 48, 54, 18, 54, 0], [.6, 146, 108, 46, 24, 60, .05], [.75, 112, 96, 92, 150, 76, .22], [.89, 150, 130, 60, 10, 68, .05]],
+  [[0, 44, 98, 40, 70, 60, 0], [.16, 30.5, 100.5, 15, 20, 28, 0], [.52, 78, 80, 40, 18, 56, 0], [.7, 30.5, 100.5, 16, 40, 30, 0]],
+  [[0, 60, 24, 62, 12, 56, 0], [.26, 63, 44, 30, 30, 58, 0], [.6, 70, 40, 70, -20, 58, 0]],
+  [[0, 72, 108, 108, 38, 60, 0], [.22, 37, 128, 50, 20, 58, 0], [.42, 34, 100, 70, -30, 54, 0], [.5, 43, 70, 46, 12, 56, 0], [.8, 84, 46, 50, 16, 60, 0]],
+  [[0, 84, 44, 46, 16, 58, 0], [.1, 78, 80, 48, 20, 58, 0], [.2, 78, 84, 80, 8, 76, .3], [.56, 78, 82, 70, 20, 70, .12], [.64, 126, 150, 60, 0, 82, .42], [.845, 84, 50, 70, 0, 80, .3], [.87, 84, 60, 90, 0, 84, .4]],
+  [[0, 84, 46, 56, 18, 60, 0], [.56, 148, 70, 44, 20, 62, 0], [.66, 126, 84, 54, 14, 62, 0]],
+  [[0, 30, 48, 84, -16, 58, 0], [.66, 84, 46, 58, 18, 62, 0]],
+  [[0, 96, 88, 60, 0, 62, 0], [.13, 88, 88, 150, 20, 56, 0], [.37, 14, 45, 44, 62, 62, 0], [.66, 88, 80, 120, -24, 56, 0]]];
+const cam = { tx: 30, ty: 16, tz: 56, dist: 78, az: -20 * DEG, pol: 56 * DEG, lift: 0 }, goal = Object.assign({}, cam), target = new THREE.Vector3();
+function shot() {
+  const L = SH[E.m]; let s = L[0]; for (const q of L) if (E.p >= q[0]) s = q;
+  goal.tx = s[1]; goal.tz = s[2]; goal.dist = s[3]; goal.az = (s[4] + Math.sin(time * .045) * 9) * DEG; goal.pol = s[5] * DEG; goal.lift = s[6];
+  for (const P of LF.people) if (P.a > .4) { goal.tx = P.pos.x; goal.tz = P.pos.z; goal.dist = P.k === 2 || P.k === 7 ? 34 : 44; goal.pol = 54 * DEG; goal.lift = 0; goal.ty = P.pos.y - 3.4; return; }
+  goal.ty = gy(goal.tx, goal.tz);
+}
+function moveCam(dt) {
+  if (auto) { shot(); const k = 1 - Math.exp(-dt * (snap > 0 ? 6 : .95)); snap = Math.max(0, snap - dt);
+    let da = goal.az - cam.az; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    cam.tx += (goal.tx - cam.tx) * k; cam.ty += (goal.ty - cam.ty) * k; cam.tz += (goal.tz - cam.tz) * k; cam.dist += (goal.dist - cam.dist) * k; cam.az += da * k; cam.pol += (goal.pol - cam.pol) * k; cam.lift += (goal.lift - cam.lift) * k; }
+  else cam.ty += (gy(cl(cam.tx, 0, N - 1), cl(cam.tz, 0, N - 1)) - cam.ty) * (1 - Math.exp(-dt * 3));
+  const st = Math.sin(cam.pol), x = cam.tx + cam.dist * st * Math.sin(cam.az), z = cam.tz + cam.dist * st * Math.cos(cam.az); let y = cam.ty + cam.dist * Math.cos(cam.pol);
+  if (x > 0 && z > 0 && x < N && z < N) y = Math.max(y, gy(x, z) + 2.5);
+  camera.position.set(x, y, z); camera.lookAt(cam.tx, cam.ty + cam.lift * cam.dist, cam.tz); target.set(cam.tx, cam.ty, cam.tz);
+}
+function setAuto(v) { auto = v; $('follow').setAttribute('aria-pressed', v); if (v) snap = .6; }
+
+// ---------- pointer control: drag to turn, wheel or pinch to zoom, two fingers or right button to move
+const cv = renderer.domElement, ptr = new Map(); let downAt = null, pinch = 0;
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); if (ptr.size === 1) downAt = [e.clientX, e.clientY, performance.now()]; else { downAt = null; const a = [...ptr.values()]; pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); } });
+cv.addEventListener('pointermove', e => {
+  const q = ptr.get(e.pointerId); if (!q) return; const dx = e.clientX - q[0], dy = e.clientY - q[1]; q[0] = e.clientX; q[1] = e.clientY;
+  if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6) return;
+  if (auto) setAuto(false);
+  const pan = (mx, my) => { const s = cam.dist * .0016, ca = Math.cos(cam.az), sa = Math.sin(cam.az); cam.tx = cl(cam.tx - (mx * ca + my * sa) * s, 0, N); cam.tz = cl(cam.tz - (-mx * sa + my * ca) * s, 0, N); };
+  if (ptr.size >= 2) { const a = [...ptr.values()], d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); if (pinch > 0) cam.dist = cl(cam.dist * pinch / d, 10, 260); pinch = d; pan(dx * .5, dy * .5); }
+  else if (q[2] === 2 || e.shiftKey) pan(dx, dy);
+  else { cam.az -= dx * .006; cam.pol = cl(cam.pol - dy * .005, 12 * DEG, 88 * DEG); }
+});
+function up(e) { const q = ptr.get(e.pointerId); ptr.delete(e.pointerId); pinch = 0; if (q && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 500) tap(e.clientX, e.clientY); downAt = null; }
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptr.delete(e.pointerId); downAt = null; });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (auto) setAuto(false); cam.dist = cl(cam.dist * Math.exp(e.deltaY * .0012), 10, 260); }, { passive: false });
+const v3 = new THREE.Vector3();
+function tap(x, y) {
+  const r = cv.getBoundingClientRect(); let best = null, bd = 1e9;
+  for (const P of LF.people) { if (P.a < .3 || !P.sprite) continue; v3.copy(P.pos).project(camera); if (v3.z > 1) continue;
+    const sx = (v3.x * .5 + .5) * r.width + r.left, sy = (-v3.y * .5 + .5) * r.height + r.top, rad = Math.max(26, P.r * (r.height / (2 * Math.tan(camera.fov * DEG / 2))) / camera.position.distanceTo(P.pos));
+    const d = Math.hypot(sx - x, sy - y); if (d < rad * 1.25 && d < bd) { bd = d; best = P; } }
+  if (best) openPerson(best);
+}
+
+// ---------- overlay
+const bar = $('bar'), LABEL = ['三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '一', '二'];
+LABEL.forEach(l => { const s = document.createElement('span'); s.textContent = l; bar.appendChild(s); });
+const cells = [...bar.querySelectorAll('span')];
+function jump(t, keep) { T = ((t % 12) + 12) % 12; dirty = true; snap = 1.2; if (!keep) setAuto(true); }
+function barAt(e) { const r = bar.getBoundingClientRect(); jump(cl((e.clientX - r.left) / r.width, 0, .9999) * 12, !auto); }
+let scrub = false;
+bar.addEventListener('pointerdown', e => { scrub = true; bar.setPointerCapture(e.pointerId); barAt(e); });
+bar.addEventListener('pointermove', e => { if (scrub) barAt(e); }); bar.addEventListener('pointerup', () => { scrub = false; }); bar.addEventListener('pointercancel', () => { scrub = false; });
+bar.addEventListener('keydown', e => { if (e.key === 'ArrowRight') jump(T + .1, true); else if (e.key === 'ArrowLeft') jump(T - .1, true); else if (e.key === 'PageDown') jump(Math.floor(T) + 1, true); else if (e.key === 'PageUp') jump(Math.floor(T) - 1, true); else return; e.preventDefault(); });
+function setPlay(v) { playing = v; $('play').textContent = v ? '暂停' : '继续'; $('play').setAttribute('aria-label', v ? '暂停' : '继续'); }
+$('play').onclick = () => setPlay(!playing);
+$('speed').onclick = () => { speedIx = (speedIx + 1) % 3; $('speed').textContent = '速度：' + SPEEDS[speedIx][0]; };
+$('follow').onclick = () => setAuto(!auto);
+addEventListener('keydown', e => { if (e.target.closest && e.target.closest('#bar,button,input')) return; if (e.key === ' ') { setPlay(!playing); e.preventDefault(); } else if (e.key === 'Escape') closeModal(); });
+function openModal(el) { closeModal(); modal = el; el.hidden = false; wasPlaying = playing; setPlay(false); el.querySelector('.x').focus(); }
+function closeModal() { if (!modal) return; modal.hidden = true; modal = null; if (wasPlaying) setPlay(true); }
+for (const id of ['card', 'list']) $(id).addEventListener('click', e => { if (e.target === $(id)) closeModal(); });
+$('cx').onclick = closeModal; $('lx').onclick = closeModal;
+function card(img, name, sub, full) { $('cimg').src = img; $('cimg').alt = name; $('cname').textContent = name; $('csub').textContent = sub; $('cfull').textContent = full; openModal($('card')); $('card').firstElementChild.scrollTop = 0; }
+function openPerson(P) { card(P.d.img, P.d.name, D.months[P.d.m].name + '宜' + D.months[P.d.m].yi + ' · 赋中之人', P.d.full); }
+$('mbtn').onclick = () => { const m = D.months[E.m]; card(m.img, m.name + '宜' + m.yi, '《拉法叶赋》', m.full); };
+$('who').onclick = () => openModal($('list'));
+let chipP = null; $('chip').onclick = () => { if (chipP) openPerson(chipP); };
+function buildList() {
+  const box = $('wholist'); box.textContent = '';
+  LF.people.forEach(P => { const b = document.createElement('button'), im = document.createElement('img'), sm = document.createElement('small'); im.src = P.thumb || P.d.img; im.alt = ''; b.appendChild(im); b.appendChild(document.createTextNode(P.d.name)); sm.textContent = D.months[P.d.m].name; b.appendChild(sm);
+    b.onclick = () => { closeModal(); jump(P.d.m + P.d.p0 + .025); setPlay(true); }; box.appendChild(b); });
+}
+let lastCap = '', lastM = -1;
+function hud() {
+  const m = E.m, md = D.months[m];
+  if (m !== lastM) { lastM = m; $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
+  const h = E.clock % 24, hh = Math.floor(h), mm = Math.floor((h - hh) * 60), br = BRANCH[Math.floor(((h + 1) % 24) / 2)];
+  $('clock').textContent = br + '时 ' + hh + ':' + String(mm - mm % 10).padStart(2, '0') + '　全文与图 ›';
+  let c = md.cap[0][1]; for (const q of md.cap) if (E.p >= q[0]) c = q[1];
+  if (c !== lastCap) { lastCap = c; const el = $('cap'); el.classList.add('out'); setTimeout(() => { el.textContent = c; el.classList.remove('out'); }, 260); }
+  $('thumb').style.left = (T / 12 * 100) + '%'; bar.setAttribute('aria-valuenow', T.toFixed(1)); bar.setAttribute('aria-valuetext', md.name);
+  let act = null; for (const P of LF.people) if (P.a > .3) act = P;
+  if (act !== chipP) { chipP = act; const ch = $('chip'); ch.hidden = !act; if (act) { ch.querySelector('img').src = act.thumb || act.d.img; ch.querySelector('span').textContent = '遇见 ' + act.d.name; } }
+}
+
+// ---------- size, loop, and a guard for slow machines
+let px = Math.min(devicePixelRatio || 1, 2), pxScale = 1000;
+function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(px); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 50 : 40; camera.updateProjectionMatrix(); pxScale = renderer.domElement.height / (2 * Math.tan(camera.fov * DEG / 2)); }
+addEventListener('resize', resize); resize();
+let last = performance.now(), acc = 0, cnt = 0, stage = 0;
+function paints(force) {
+  const s = frame % 6;
+  if (force || s === 0) LF.paintTerrain(E); if (force || s === 1) LF.paintTrees(E); if (force || s === 2) LF.paintCrops(E);
+  if (force || s === 3) LF.paintWater(E, time); if (force || s === 4) { LF.paintWindows(E); LF.paintRoofs(E); } if (force || s === 5) LF.paintMush(E);
+}
+function step(dt) {
+  time += dt; if (playing && !scrub) T = (T + dt / SPEEDS[speedIx][1]) % 12;
+  LF.env(T); moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); LF.endLayers();
+  paints(dirty); dirty = false; renderer.render(scene, camera); frame++; if (frame % 10 === 0) hud();
+}
+function loop(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now; step(dt);
+  if (stage < 2 && !document.hidden) { acc += dt; cnt++; if (cnt === 100) { const avg = acc / cnt; if (avg > .036) { if (stage === 0) { LF.setShadows(false); px = Math.min(px, 1.25); } else px = 1; resize(); } stage++; acc = 0; cnt = 0; } }
+  requestAnimationFrame(loop);
+}
+LF.api = { jump: (t, a) => { jump(t); if (a === false) setAuto(false); }, step: step, cam: cam, setAuto: setAuto, get T() { return T; }, setPlay: setPlay, openPerson: k => openPerson(LF.people[k]) };
+LF.loadPortraits(buildList);
+LF.env(T); shot(); Object.assign(cam, goal); step(.016); hud();
+$('load').classList.add('gone'); LF.ready = true;
+if (!window.LF_MANUAL) requestAnimationFrame(t => { last = t; loop(t); });
+})();
