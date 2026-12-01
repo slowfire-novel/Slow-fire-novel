@@ -60,6 +60,7 @@ const GR = H([[0, 0x9f9160], [.45, 0x97935a], [.95, 0x6fa53f], [2.2, 0x4f9438], 
 const TF = H([[0, 0xa39a62], [.5, 0x8fa052], [1, 0x66b044], [3, 0x55a83c], [6.5, 0x5cb040], [7.6, 0x74a544], [8.6, 0x9a9a58], [9.5, 0xa39a62]]);
 const WH = H([[0, 0x7d8f4a], [.3, 0x6a9a3c], [1.5, 0x5a9636], [2.6, 0x6aa23a], [3.2, 0xb9b048], [3.6, 0xd6b24e], [4.05, 0xd6b24e], [4.2, 0xb89c5a], [6.3, 0xa08a55], [6.6, 0x5a4630], [7.2, 0x5f5234], [7.6, 0x6f8a3c], [9, 0x74883f], [11.9, 0x7d8f4a]]);
 const CS = H([[0, 0x6b5638], [1.2, 0x4f3d2a], [2.4, 0x55432c], [4, 0x4a4428], [7.2, 0x5a4a30], [7.9, 0xa8905a], [9.5, 0x9a8858], [11.9, 0x7a6a48]]);
+const PRC = H([[.5, 0x7a6b4e], [1.5, 0x6e7844], [2.5, 0x628c42], [3.5, 0x5b8940], [4.5, 0x708e3e], [5.5, 0x8e9240], [6.5, 0xa68b3c], [7.5, 0xb26a2e], [8.5, 0x8c6238], [9.5, 0xa4946e], [10.5, 0xb5aa8e], [11.5, 0x988a68]]);   // the course's tallgrass, March to February
 const RD = LF.reedCol = H([[0, 0xd2c7a0], [1.2, 0xc9bc92], [2, 0x7fa04a], [3, 0x5f8f3a], [6, 0x6f8f40], [7.2, 0xb09a55], [8, 0xc6b685], [10, 0xd2c7a0]]);
 const LIT = [0xb5622c, 0xc2983a, 0x8a5a34, 0xc9a53a, 0xb9a04a, 0x9a7a4a, 0xe8c22e, 0x6e563a].map(C), OLD = C(0x6e563a);
 const snowC = [.93, .95, .98], patch = new Float32Array(N * N), snowTh = new Float32Array(N * N), litter = LF.litter, litterType = LF.litterType;
@@ -68,7 +69,7 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = I(i, j), k =
 const P = { sand: C(0xb9a77c), rock: C(0xa39a84), road: C(0x4a4a4e), pave: C(0x8f8c85), track: C(0xb5533c), court: C(0x3f6f9f), trail: C(0xa89c84), wfloor: C(0x5b4a32), reedsoil: C(0x7d7350), bell: C(0x8a7ce2), green: C(0x6fbf4f), greenW: C(0xa5a56a) };
 
 LF.paintTerrain = function (E) {
-  const T = E.T, S = E.S, a = tCol.array, g0 = kf(GR, T), tf = kf(TF, T), cs = kf(CS, T), gg = mix(P.greenW, P.green, sst(.4, 1.1, T) * (1 - sst(8.4, 9.4, T)));
+  const T = E.T, S = E.S, a = tCol.array, g0 = kf(GR, T), tf = kf(TF, T), cs = kf(CS, T), prc = kf(PRC, T), gg = mix(P.greenW, P.green, sst(.4, 1.1, T) * (1 - sst(8.4, 9.4, T)));
   const litA = sst(7.45, 8.2, T) * (1 - .6 * sst(9.6, 11.5, T)) + (T < 1.4 ? (1 - sst(0, 1.4, T)) * .4 : 0), age = T < 2 ? 1 : sst(8.3, 9.6, T);
   const gkA = sst(8.44, 8.58, T) * (1 - sst(9.6, 10.6, T)), bell = pulse(T, 1.1, 1.95, .2), candy = pulse(T, 7.97, 8.1, .02), wetm = 1 - .22 * E.wet, frost = E.frost, sroad = E.Sroad;
   const whc = {};
@@ -92,6 +93,7 @@ LF.paintTerrain = function (E) {
       case 10: r = P.track[0]; g = P.track[1]; b = P.track[2]; sn = .7; break;
       case 11: r = P.court[0]; g = P.court[1]; b = P.court[2]; sn = .7; break;
       case 14: r = P.trail[0] * v; g = P.trail[1] * v; b = P.trail[2] * v; break;
+      case 17: r = prc[0] * (v + (pt - .5) * .2); g = prc[1] * (v + (pt - .5) * .1); b = prc[2] * v; soft = true; break;
       case 13: r = P.reedsoil[0] * v; g = P.reedsoil[1] * v; b = P.reedsoil[2] * v; break;
       default: r = g = b = .5;
     }
@@ -273,7 +275,7 @@ LF.leafFall = T => pulse(T, 7.45, 8.5, .25) + pulse(T, 8.44, 8.62, .04) * .6;
 const crops = [];
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = I(i, j), k = kind[c];
   if (k === K.CORN) crops.push([i + .5, h[c], j + .5, 0, rnd[c], hash2(fld[c], 3), (i % 13) / 13]);
-  else if (k === K.REED && !(i >= 9 && i <= 22 && j >= 39 && j <= 48)) for (let q = 0; q < 2; q++) crops.push([i + .25 + .5 * hash2(i + q, j), h[c], j + .25 + .5 * hash2(i, j + q + 9), 1, hash2(i * 3 + q, j * 7), 0, 0]); }
+  else if (k === K.REED && !(i >= 9 && i <= 22 && j >= 39 && j <= 48) && !(flag[c] & F.GOLF)) for (let q = 0; q < 2; q++) crops.push([i + .25 + .5 * hash2(i + q, j), h[c], j + .25 + .5 * hash2(i, j + q + 9), 1, hash2(i * 3 + q, j * 7), 0, 0]); }
 const cropM = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), crops.length); cropM.castShadow = true; cropM.receiveShadow = true; cropM.frustumCulled = false;
 cropM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cropM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(crops.length * 3), 3); scene.add(cropM);
 const CH = [[0, 0], [1.95, 0], [2.5, .22], [3.5, .7], [4.13, 1], [5, 2.3], [5.5, 2.7], [7.2, 2.6], [11.9, 2.6]];

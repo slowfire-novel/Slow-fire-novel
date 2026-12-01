@@ -64,7 +64,7 @@ LF.env = function (T) {
 const sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 { const sc = sun.shadow.camera; sc.left = -100; sc.right = 100; sc.top = 100; sc.bottom = -100; sc.near = 20; sc.far = 620; sun.shadow.bias = -.0005; sun.shadow.normalBias = .45; }
 scene.add(sun); scene.add(sun.target);
-const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4036, .5); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4036, .5); scene.add(hemi); LF.sun = sun; LF.hemi = hemi;   // (the gym moves the shared layers into its own scene)
 scene.fog = new THREE.Fog(0xffffff, 200, 900);
 LF.setShadows = on => { sun.castShadow = on; renderer.shadowMap.enabled = on; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); };
 
@@ -154,15 +154,15 @@ function fall(n, kindId, P) {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('seed', new THREE.BufferAttribute(sd, 1)); g.setAttribute('aCol', new THREE.BufferAttribute(cc, 3));
   const u = { uT: { value: 0 }, uFall: { value: 1 }, uWind: { value: 0 }, uSize: { value: 1 }, uPx: { value: 1 }, uC: { value: new V3() }, uBox: { value: new V3(170, 80, 170) }, uCol: { value: new THREE.Color() }, uA: { value: 1 }, uKind: { value: kindId } };
   const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, fog: false,
-    vertexShader: 'attribute float seed; attribute vec3 aCol; uniform float uT,uFall,uWind,uSize,uPx,uKind; uniform vec3 uC,uBox; varying vec3 vC; varying float vSd; void main(){ vec3 p=position; float sp=.75+.5*seed; vSd=seed; if(uKind<2.5){ p.y=fract(p.y-uT*uFall*sp); p.x=fract(p.x+uT*uWind*sp+ (uKind>.5? sin(uT*(1.+seed)+seed*40.)*.012:0.)); p.z=fract(p.z+(uKind>.5? cos(uT*(.8+seed)+seed*17.)*.012:0.)); p=(p-.5)*uBox+uC; } vC=aCol; vec4 mv=modelViewMatrix*vec4(p,1.); gl_PointSize=clamp(uSize*uPx/-mv.z,1.,uKind<.5?120.:40.); gl_Position=projectionMatrix*mv; }',
-    fragmentShader: 'uniform vec3 uCol; uniform float uA,uKind,uT; varying vec3 vC; varying float vSd; void main(){ vec2 c=gl_PointCoord-.5; float a; vec3 col=uCol; if(uKind<.5){ a=smoothstep(.035,.0,abs(c.x))*smoothstep(.5,.1,abs(c.y)); } else if(uKind<1.5){ a=smoothstep(.5,.15,length(c)); } else { float an=vSd*40.+(uKind<2.5?uT*(1.2+vSd*2.):0.); vec2 q=mat2(cos(an),-sin(an),sin(an),cos(an))*c*2.; float th=atan(q.x,q.y); float r=length(q); float sh; if(vC.g>.7) sh=step(abs(th),1.2)*(.96-.1*cos(th*9.)); else if(vC.r<.78) sh=(.6+.13*cos(th*7.))*(.72+.28*abs(cos(th))); else sh=.48+.5*pow(abs(cos(th*2.5)),.8); a=max(step(r,sh),step(abs(q.x),.07)*step(q.y,-.15)*step(-.98,q.y)); col=vC*uCol*(1.-.22*step(abs(q.x),.05)*step(r,sh)); } gl_FragColor=vec4(col,a*uA); }' }));
+    vertexShader: 'attribute float seed; attribute vec3 aCol; uniform float uT,uFall,uWind,uSize,uPx,uKind; uniform vec3 uC,uBox; varying vec3 vC; varying float vSd; varying float vF; void main(){ vec3 p=position; float sp=.75+.5*seed; vSd=seed; if(uKind<2.5){ p.y=fract(p.y-uT*uFall*sp); p.x=fract(p.x+uT*uWind*sp+ (uKind>.5? sin(uT*(1.+seed)+seed*40.)*.012:0.)); p.z=fract(p.z+(uKind>.5? cos(uT*(.8+seed)+seed*17.)*.012:0.)); p=(p-.5)*uBox+uC; } vC=aCol; vec4 mv=modelViewMatrix*vec4(p,1.); vF=uKind<1.5?smoothstep(2.5,9.,-mv.z):1.; gl_PointSize=clamp(uSize*uPx/-mv.z,1.,uKind<.5?64.:40.); gl_Position=projectionMatrix*mv; }',
+    fragmentShader: 'uniform vec3 uCol; uniform float uA,uKind,uT; varying vec3 vC; varying float vSd; varying float vF; void main(){ vec2 c=gl_PointCoord-.5; float a; vec3 col=uCol; if(uKind<.5){ a=smoothstep(.035,.0,abs(c.x))*smoothstep(.5,.1,abs(c.y)); } else if(uKind<1.5){ a=smoothstep(.5,.15,length(c)); } else { float an=vSd*40.+(uKind<2.5?uT*(1.2+vSd*2.):0.); vec2 q=mat2(cos(an),-sin(an),sin(an),cos(an))*c*2.; float th=atan(q.x,q.y); float r=length(q); float sh; if(vC.g>.7) sh=step(abs(th),1.2)*(.96-.1*cos(th*9.)); else if(vC.r<.78) sh=(.6+.13*cos(th*7.))*(.72+.28*abs(cos(th))); else sh=.48+.5*pow(abs(cos(th*2.5)),.8); a=max(step(r,sh),step(abs(q.x),.07)*step(q.y,-.15)*step(-.98,q.y)); col=vC*uCol*(1.-.22*step(abs(q.x),.05)*step(r,sh)); } gl_FragColor=vec4(col,a*uA*vF); }' }));
   m.frustumCulled = false; scene.add(m); return m;
 }
 const rainP = fall(2600, 0), snowP = fall(3200, 1), leafP = fall(700, 2), gleafP = LF.groundLeaves ? fall(LF.groundLeaves.n, 3, LF.groundLeaves) : null;
 
 // ---------- drawing layers for the small things that move: boxes, lights, smoke
 const MAXM = 4600, mobs = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), MAXM); mobs.castShadow = true; mobs.frustumCulled = false;
-mobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mobs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXM * 3), 3); mobs.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(mobs);
+mobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mobs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXM * 3), 3); mobs.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(mobs); LF.mobs = mobs;
 const Eu = new THREE.Euler(), Qn = new THREE.Quaternion(), Pv = new V3(), Sv = new V3();
 const M = LF.M = { n: 0, box(x, y, z, sx, sy, sz, c, ry, rx, rz) {
   if (M.n >= MAXM) return; const a = mobs.instanceMatrix.array, o = M.n * 16;

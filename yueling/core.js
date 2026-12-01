@@ -45,9 +45,9 @@ Geo.prototype.box = function (x0, y0, z0, x1, y1, z1, col, roofs) {
 LF.Geo = Geo;
 
 // ---------- the ground
-const K = LF.K = { GRASS: 0, WATER: 1, BOG: 2, CREEK: 3, SAND: 4, ROAD: 5, WHEAT: 6, CORN: 7, WOODS: 8, TURF: 9, TRACK: 10, COURT: 11, PAVE: 12, REED: 13, TRAIL: 14, GREEN: 15, ROCK: 16 };
-const F = LF.F = { FLOOD: 1, SLOPE: 2, TOWN: 4, LAWN: 8, RES: 16, GOLF: 32, NOTREE: 64, RIGHT: 128 };
-const h = new Int16Array(N * N), kind = new Uint8Array(N * N), rnd = new Float32Array(N * N), flag = new Uint8Array(N * N),
+const K = LF.K = { GRASS: 0, WATER: 1, BOG: 2, CREEK: 3, SAND: 4, ROAD: 5, WHEAT: 6, CORN: 7, WOODS: 8, TURF: 9, TRACK: 10, COURT: 11, PAVE: 12, REED: 13, TRAIL: 14, GREEN: 15, ROCK: 16, PRAIRIE: 17 };   // PRAIRIE: the golf course's native tallgrass (Celery Bog Prairie Links)
+const F = LF.F = { FLOOD: 1, SLOPE: 2, TOWN: 4, LAWN: 8, RES: 16, GOLF: 32, NOTREE: 64, RIGHT: 128, GROVE: 256 };   // GROVE: a few framing trees on the course
+const h = new Int16Array(N * N), kind = new Uint8Array(N * N), rnd = new Float32Array(N * N), flag = new Uint16Array(N * N),
   edge = new Float32Array(N * N), ru = new Float32Array(N * N), fld = new Uint8Array(N * N);
 const I = (i, j) => j * N + i, inb = (i, j) => i >= 0 && j >= 0 && i < N && j < N;
 
@@ -152,18 +152,15 @@ spots.track = t => { const L = 11, R = 4.3, per = 2 * L + 2 * Math.PI * R; let s
 // tennis courts beside the golf course
 rect(59, 40, 67, 47, c => { if (kind[c] === K.GRASS) { kind[c] = K.TURF; flag[c] |= F.NOTREE; } });
 rect(60, 41, 62, 46, c => { kind[c] = K.COURT; }); rect(64, 41, 66, 46, c => { kind[c] = K.COURT; });
-// golf: fairways, rough and eighteen greens
-const greens = LF.greens = [];
-rect(44, 10, 75, 37, (c, i, j) => { if (kind[c] === K.GRASS && (flag[c] & F.RIGHT) && !(flag[c] & F.SLOPE)) { flag[c] |= F.GOLF; if (fbm(i * .09 + 3, j * .09 + 8) > .40) kind[c] = K.TURF; } });
-for (let g = 0; g < 18; g++) { const gi = 46 + (g % 6) * 5 + Math.floor(hash2(g, 5) * 3), gj = 12 + Math.floor(g / 6) * 9 + Math.floor(hash2(g, 9) * 5);
-  if (!(flag[I(gi, gj)] & F.GOLF)) continue; rect(gi - 1, gj - 1, gi + 2, gj + 2, c => { if (flag[c] & F.GOLF) flag[c] |= F.NOTREE; });
-  rect(gi, gj, gi + 2, gj + 2, c => { if (flag[c] & F.GOLF) { kind[c] = K.GREEN; flag[c] |= F.NOTREE; } }); greens.push([gi + 1, gj + 1]);
-  const bs = g % 2 ? 3 : -2; rect(gi + bs, gj + (g % 3), gi + bs + 1, gj + (g % 3) + 1, c => { if ((flag[c] & F.GOLF) && kind[c] !== K.GREEN) { kind[c] = K.SAND; flag[c] |= F.NOTREE; } }); }
-// the SK hynix plant's site in the north-west corner, levelled to 24, and its access road: east along z 8-9 from the gate at (42, 10), then south along x 69-70 to the campus road
+// the SK hynix plant's site in the north-west corner, levelled to 24, and its access road: from the gate at (42, 10) a little east, north along x 43-44,
+// east along z 1-2 past the golf course and through the top of the fields, then south along x 96-97 to the campus road at z 42
 for (let j = 0; j < 16; j++) for (let i = 0; i < 44; i++) { const c = I(i, j); h[c] = 24; kind[c] = K.GRASS; flag[c] |= F.NOTREE; }
-for (let i = 42; i < 71; i++) for (let j = 8; j < 10; j++) { const c = I(i, j); kind[c] = K.ROAD; flag[c] |= F.NOTREE; flag[c] &= ~F.GOLF; }
-for (let j = 10; j < 28; j++) for (let i = 69; i < 71; i++) { const c = I(i, j); kind[c] = K.ROAD; flag[c] |= F.NOTREE; flag[c] &= ~F.GOLF; }
-for (let i = 68; i < 71; i++) { const c = I(i, 27); kind[c] = K.ROAD; flag[c] |= F.NOTREE; flag[c] &= ~F.GOLF; }
+{ const road = (i0, j0, i1, j1) => { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = I(i, j); kind[c] = K.ROAD; flag[c] |= F.NOTREE; flag[c] &= ~F.GOLF; } };
+  road(42, 9, 44, 10); road(43, 1, 44, 10); road(43, 1, 97, 2); road(96, 1, 97, 42); }
+// golf: the course's ground is reserved here, before the woods, trails and fields are laid, as the old course reserved it;
+// Celery Bog Prairie Links itself is laid out after them (below, after the bare rock), so it threads the woods and fields that stand
+const golfHeld = [];   // the old course's turf, held as turf while the woods are laid (so the woods keep to where they stood), then given back to the new course
+rect(44, 10, 75, 37, (c, i, j) => { if (kind[c] === K.GRASS && (flag[c] & F.RIGHT) && !(flag[c] & F.SLOPE)) { flag[c] |= F.GOLF; if (fbm(i * .09 + 3, j * .09 + 8) > .40) { kind[c] = K.TURF; golfHeld.push(c); } } });
 // the airport south-west of campus (the university is known for flight) and the kart oval where April's race is run; each takes the nearest flat, open ground
 function flatSpot(w, d, cx, cz) { let best = null, bd = 1e9; for (let j = 4; j < N - d - 4; j++) for (let i = 4; i < N - w - 4; i++) { const dd = Math.hypot(i + w / 2 - cx, j + d / 2 - cz); if (dd >= bd) continue; let lo = 99, hi = 0, ok = true;
     for (let b = 0; b < d && ok; b++) for (let a = 0; a < w; a++) { const c = I(i + a, j + b), k = kind[c]; if ((k !== K.GRASS && k !== K.WHEAT && k !== K.CORN) || (flag[c] & (F.TOWN | F.GOLF | F.NOTREE | F.SLOPE | F.FLOOD)) || !(flag[c] & F.RIGHT) || (i + a > 10 && i + a < 52 && j + b > 78 && j + b < 122)) { ok = false; break; } lo = Math.min(lo, h[c]); hi = Math.max(hi, h[c]); }
@@ -222,6 +219,56 @@ function house(i0, j0, w, d, tag) {
 hall('north hall', 72, 68, 11, 4, 4); hall('west hall', 71, 75, 3, 9, 3); spots.east = hall('east hall', 91, 72, 4, 10, 3);
 hall('hall w1', 56, 64, 8, 4, 4); hall('hall w2', 58, 72, 7, 5, 3); hall('hall w3', 56, 80, 5, 5, 4);
 spots.rec = hall('rec centre', 71, 92, 10, 6, 3, { col: C(0xa39680), tag: 'rec' });
+// the climbing gym's north door and its apron to Third Street (designed by Gemini Neon)
+// North entrance & paved apron for the climbing gym (x 75.2-76.8, z 90-92, base y 24)
+function buildGymDoorStatic(B) {
+var cPave = [0.58, 0.56, 0.53], cCurb = [0.46, 0.45, 0.43];
+var cFrame = [0.20, 0.21, 0.23], cCanopy = [0.30, 0.31, 0.33];
+var cGlass = [0.28, 0.36, 0.42], cSconce = [0.18, 0.19, 0.21];
+var cWarmWall = [0.70, 0.63, 0.52], cWarmSide = [0.62, 0.56, 0.47];
+var cWarmFlr = [0.58, 0.54, 0.47], cWarmCeil = [0.76, 0.70, 0.58];
+var cMatIn = [0.24, 0.27, 0.33];
+
+// Curb (z 89.92-90.00), lower two steps (z 90.00-90.665), and continuous top step + apron (z 90.665-91.46)
+B.box(76.00, 23.03, 89.96, 3.00, 0.06, 0.08, cCurb);
+B.box(76.00, 23.17, 90.165, 3.00, 0.34, 0.33, cPave); // top 23.34
+B.box(76.00, 23.335, 90.4975, 3.00, 0.67, 0.335, cPave); // top 23.67
+B.box(76.00, 23.50, 91.0625, 3.00, 1.00, 0.795, cPave); // top 24.00, ends cleanly at z 91.46
+// Apron flanks outside portal jambs (z 91.46-91.98, never under vestibule floor)
+B.box(74.83, 23.50, 91.72, 0.66, 1.00, 0.52, cPave);
+B.box(77.17, 23.50, 91.72, 0.66, 1.00, 0.52, cPave);
+
+// Solid threshold (z 91.46-91.56, top 24.02) and solid vestibule floor (z 91.56-91.84, top 24.06)
+B.box(76.00, 23.52, 91.51, 1.68, 1.00, 0.10, cCurb);
+B.box(76.00, 23.56, 91.70, 1.68, 1.00, 0.28, cWarmFlr);
+
+// Shallow warm-lit vestibule walls & ceiling (strictly in front of building wall at z 92.00)
+B.box(76.00, 24.72, 91.88, 1.68, 1.44, 0.08, cWarmWall); // back wall, front face z 91.84
+B.box(76.00, 25.38, 91.70, 1.60, 0.06, 0.28, cWarmCeil); // ceiling
+B.box(76.00, 25.31, 91.70, 0.24, 0.08, 0.16, cSconce); // small ceiling lamp hood
+B.box(75.23, 24.72, 91.70, 0.06, 1.32, 0.28, cWarmSide); // west wall
+B.box(76.77, 24.72, 91.70, 0.06, 1.32, 0.28, cWarmSide); // east wall
+
+// Glimpse of crash mat (sits cleanly on y 24.06) & coloured holds on vestibule back wall
+B.box(76.00, 24.13, 91.81, 1.48, 0.14, 0.06, cMatIn);
+B.box(75.56, 24.64, 91.82, 0.10, 0.07, 0.04, [0.92, 0.78, 0.18]);
+B.box(75.78, 24.92, 91.82, 0.09, 0.07, 0.04, [0.92, 0.78, 0.18]);
+B.box(76.06, 24.74, 91.82, 0.09, 0.07, 0.04, [0.24, 0.68, 0.34]);
+B.box(76.34, 24.98, 91.82, 0.09, 0.07, 0.04, [0.86, 0.31, 0.24]);
+B.box(76.48, 24.60, 91.82, 0.09, 0.07, 0.04, [0.18, 0.44, 0.86]);
+
+// Outer portal frame, transom, canopy, and flanking sconces
+B.box(75.16, 24.72, 91.68, 0.10, 1.46, 0.42, cFrame);
+B.box(76.84, 24.72, 91.68, 0.10, 1.46, 0.42, cFrame);
+B.box(76.00, 25.44, 91.68, 1.78, 0.10, 0.42, cFrame);
+B.box(76.00, 25.66, 91.88, 1.62, 0.32, 0.06, cGlass);
+B.box(76.00, 25.52, 91.34, 2.08, 0.08, 0.72, cCanopy);
+B.box(74.92, 25.12, 91.86, 0.10, 0.16, 0.12, cSconce);
+B.box(77.08, 25.12, 91.86, 0.10, 0.16, 0.12, cSconce);
+}
+
+buildGymDoorStatic({ box: (cx, cy, cz, sx, sy, sz, c) => B.box(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, c) });
+
 spots.studio = hall('studio', 58, 100, 8, 4, 4, { tag: 'studio' }); hall('dorm', 56, 92, 9, 4, 5); hall('dorm 2', 72, 101, 8, 4, 5);
 { const y = lot(78, 85, 2, 2, 0); if (y >= 0) { const br = C(0x8a4636); B.box(78, y, 85, 80, y + 15, 87, br); B.box(77.7, y + 15, 84.7, 80.3, y + 15.6, 87.3, col.stone);
     B.box(78.2, y + 15.6, 85.2, 79.8, y + 16.8, 86.8, C(0x5f8f7a), roofs); B.box(78.6, y + 16.8, 85.6, 79.4, y + 18.2, 86.4, C(0x5f8f7a), roofs);
@@ -254,7 +301,7 @@ for (const j of [63, 68, 76, 81, 92, 97, 104, 109]) for (const i of [119, 125, 1
   for (const gx of [36.1, 49.9]) { B.box(gx - .08, y, 68.48, gx + .08, y + 1.2, 68.6, col.white); B.box(gx - .08, y, 71.4, gx + .08, y + 1.2, 71.52, col.white); B.box(gx - .08, y + 1.12, 68.48, gx + .08, y + 1.2, 71.52, col.white); }
   for (let k = 0; k < 6; k++) { const x = 38.5 + k * 1.9; B.box(x, y + .45, 73.75, x + .08, y + .55, 74.85, col.white); B.box(x, y, 73.75, x + .08, y + .5, 73.83, col.white); B.box(x, y, 74.77, x + .08, y + .5, 74.85, col.white); }
   for (const cx of [61.5, 65.5]) B.box(cx - 1.5, h[I(61, 43)], 43.96, cx + 1.5, h[I(61, 43)] + .45, 44.04, col.white); spots.tennis = [61.5, h[I(61, 43)], 43.5];
-  for (const g of greens) { const gy = h[I(g[0], g[1])]; B.box(g[0] - .04, gy, g[1] - .04, g[0] + .04, gy + 1.5, g[1] + .04, col.white); B.box(g[0] + .04, gy + 1.1, g[1] - .03, g[0] + .6, gy + 1.5, g[1] + .03, C(0xd43d2f)); } }
+  }   // (the nine pin flags are drawn each frame in life.js, so the hole in play can take its flag out)
 if (LF.airport) { const a = LF.airport, y = a.y; B.box(a.x0 + 1, y, a.z - 3.6, a.x0 + 5, y + 1.8, a.z - 1.6, col.conc); B.box(a.x0 + .8, y + 1.8, a.z - 3.8, a.x0 + 5.2, y + 2.1, a.z - 1.4, col.slab);                 // a hangar
   const jx = a.x0 + 8, jz = a.z - 2.4; B.box(jx, y + .25, jz - .16, jx + 2.4, y + .6, jz + .16, col.white); B.box(jx + .9, y + .32, jz - 1.1, jx + 1.4, y + .4, jz + 1.1, col.white); B.box(jx, y + .5, jz - .04, jx + .4, y + 1, jz + .04, C(0xb5332a)); B.box(jx, y + .5, jz - .45, jx + .3, y + .56, jz + .45, col.white); }   // a small jet on the apron
 // bridges: the road bridge and the footbridge to the depot
@@ -304,6 +351,210 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 }
 // bare rock where the bluff is sheer
 for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const c = I(i, j); if (kind[c] !== K.WOODS && kind[c] !== K.GRASS) continue; const lo = Math.min(h[c - 1], h[c + 1], h[c - N], h[c + N]); if (h[c] - lo >= 4) kind[c] = K.ROCK; }
+// golf: Celery Bog Prairie Links, nine holes (10-18) laid through native tallgrass around the bog (designed by Gemini Neon)
+for (const c of golfHeld) if (kind[c] === K.TURF) kind[c] = K.GRASS;
+// ---------- C1: Celery Bog Prairie Links (Concept A) — LF.holes & load-time ground
+{
+const HOLES = LF.holes = [
+{ n: 10, par: 4, tee: [65, 28], green: [65, 6], th: 25, gh: 25, len: 22, wp: null,
+pins: [[65, 6], [64.2, 5.2], [66.1, 6.9]], slope: [ 0.014, 0.018, -0.004] },
+{ n: 11, par: 4, tee: [68, 6], green: [88, 6], th: 24, gh: 24, len: 20, wp: null,
+pins: [[88, 6], [89.0, 5.3], [87.1, 7.0]], slope: [-0.016, 0.012, 0.004] },
+{ n: 12, par: 3, tee: [86, 9], green: [72, 11], th: 24, gh: 24, len: 14, wp: null,
+pins: [[72, 11], [71.1, 10.3], [73.0, 11.8]], slope: [ 0.018, -0.016, 0.005] },
+{ n: 13, par: 4, tee: [70, 15], green: [48, 15], th: 25, gh: 24, len: 22, wp: null,
+pins: [[48, 15], [47.2, 14.1], [49.0, 15.9]], slope: [ 0.020, 0.010, -0.005] },
+{ n: 14, par: 4, tee: [47, 18], green: [47, 38], th: 24, gh: 24, len: 20, wp: null,
+pins: [[47, 38], [46.2, 38.9], [48.1, 37.2]], slope: [-0.015, -0.018, 0.004] },
+{ n: 15, par: 4, tee: [39, 34], green: [13, 35], th: 24, gh: 25, len: 26, wp: [28, 34.4],
+pins: [[13, 35], [12.1, 34.3], [13.9, 35.9]], slope: [ 0.024, -0.012, -0.005] },
+{ n: 16, par: 5, tee: [10, 38], green: [37, 54], th: 28, gh: 24, len: 34, wp: [15, 52],
+pins: [[37, 54], [36.0, 53.3], [38.0, 54.8]], slope: [ 0.018, -0.014, 0.005] },
+{ n: 17, par: 3, tee: [45, 48], green: [34, 42], th: 24, gh: 22, len: 13, wp: null,
+pins: [[34, 42], [33.2, 41.3], [34.9, 42.8]], slope: [-0.020, 0.015, -0.006] },
+{ n: 18, par: 4, tee: [45, 44], green: [62, 26], th: 24, gh: 25, len: 24, wp: [50, 35],
+pins: [[62, 26], [61.2, 25.2], [63.1, 26.8]], slope: [ 0.017, 0.011, -0.003] }   // (round 4) softer
+];
+LF.greens = HOLES.map((ho, k) => ho.pins[Math.floor(hash2(k, 41) * ho.pins.length)].slice());   // (integration) the pin the golf scene will cut on each hole
+
+const PR = K.PRAIRIE != null ? K.PRAIRIE : 17;
+const LOCKED = F.TOWN | F.RES;
+// Clearance guard for the rerouted SK hynix road (z 0-3, x 42-45 z 0-11, x 95-98)
+const inRoadClear = (i, j) => j <= 3 || i >= 95 || (i >= 42 && i <= 45 && j <= 11) || (i < 45 && j < 17);   // (integration) and the plant's levelled site
+// Distance from cell center (x,z) to segment AB
+const segDist = (x, z, a, b) => {
+const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
+return Math.hypot(x - (a[0] + dx * u), z - (a[1] + dz * u));
+};
+const holePts = ho => ho.wp ? [ho.tee, ho.wp, ho.green] : [ho.tee, ho.green];
+const minHoleDist = (x, z, ho) => {
+const pts = holePts(ho); let best = 999;
+for (let k = 0; k < pts.length - 1; k++) best = Math.min(best, segDist(x, z, pts[k], pts[k + 1]));
+return best;
+};
+const canPaint = (c, i, j, allowSlope) => {
+if (inRoadClear(i, j)) return false;
+const k = kind[c];
+if (k !== K.GRASS && k !== K.TURF) return false;
+if (flag[c] & LOCKED) return false;
+if (!allowSlope && (flag[c] & F.SLOPE)) return false;
+return true;
+};
+
+// 1. Native Indiana tallgrass PRAIRIE envelope around the nine corridors (feathered with fbm)
+rect(7, 4, 94, 58, (c, i, j) => {
+if (!canPaint(c, i, j, i < 42)) return;
+let d = 999;
+for (let m = 0; m < HOLES.length; m++) d = Math.min(d, minHoleDist(i + 0.5, j + 0.5, HOLES[m]));
+const reach = 4.8 + fbm(i * 0.14 + 2, j * 0.14 + 7) * 3.0;
+if (d <= reach) { kind[c] = PR; flag[c] |= F.GOLF; }
+});
+
+// 2. Narrow organic TURF landing ribbons (NOTREE so flight lanes stay playable; Par 3s stay wild prairie)
+for (let m = 0; m < HOLES.length; m++) {
+const ho = HOLES[m];
+if (ho.par === 3) continue;
+const pts = holePts(ho);
+for (let s = 0; s < pts.length - 1; s++) {
+const a = pts[s], b = pts[s + 1];
+const x0 = Math.max(7, Math.floor(Math.min(a[0], b[0]) - 4));
+const x1 = Math.min(94, Math.ceil(Math.max(a[0], b[0]) + 4));
+const z0 = Math.max(4, Math.floor(Math.min(a[1], b[1]) - 4));
+const z1 = Math.min(58, Math.ceil(Math.max(a[1], b[1]) + 4));
+rect(x0, z0, x1, z1, (c, i, j) => {
+if (inRoadClear(i, j)) return;
+const k = kind[c];
+if (k !== PR && k !== K.GRASS && k !== K.TURF) return;
+// Keep existing landmark trees T(32,33) and T(28,54) clear of fairway NOTREE
+if ((i === 32 && j === 33) || (i === 28 && j === 54)) return;
+const hw = ho.n === 15 ? 1.35 : 1.75; // narrower pinch on H15 between woods and bog
+const wob = (fbm(i * 0.22 + m, j * 0.22) - 0.5) * 0.65;
+if (segDist(i + 0.5, j + 0.5, a, b) <= hw + wob) {
+kind[c] = K.TURF; flag[c] |= F.GOLF | F.NOTREE;
+}
+});
+}
+}
+// H16 south meadow layup pad skirting south of T(28,54)
+rect(23, 54, 33, 56, (c, i, j) => {
+if (kind[c] === PR || kind[c] === K.GRASS) { kind[c] = K.TURF; flag[c] |= F.GOLF | F.NOTREE; }
+});
+
+// 3. Natural blowout SAND bunkers (7 traps across the 9 holes, 2x2 or 3x2)
+const BUNKERS = [
+[61, 7, 63, 9], // H10 front-left green guard
+[78, 7, 81, 9], // H11 fairway right blowout
+[73, 12, 75, 14], // H12 front-right Par 3 guard
+[49, 11, 51, 13], // H13 greenside right
+[49, 26, 51, 28], // H14 blind-crest right catcher
+[33, 52, 35, 54], // H16 greenside left bowl
+[58, 27, 61, 29] // H18 terrace-lip front-left guard (Gemini's round-4 move to [57,24,59,26] sat in front of the cut pin (61.2, 25.2): careful phones' par-or-better on the 18th fell from 66% to 39%, so it stays here)
+];
+for (let k = 0; k < BUNKERS.length; k++) {
+const b = BUNKERS[k];
+rect(b[0], b[1], b[2], b[3], (c, i, j) => {
+if (!inRoadClear(i, j) && (kind[c] === PR || kind[c] === K.TURF || kind[c] === K.GRASS)) {
+kind[c] = K.SAND; flag[c] |= F.GOLF | F.NOTREE;
+}
+});
+}
+
+// 4. Local flattening for Tee pads (2x3 aligned to hole) & rounded 5x5 Greens (+ 1-cell collar)
+for (let m = 0; m < HOLES.length; m++) {
+const ho = HOLES[m], tx = Math.round(ho.tee[0]), tz = Math.round(ho.tee[1]);
+const gx = Math.round(ho.green[0]), gz = Math.round(ho.green[1]);
+const dx = gx - tx, dz = gz - tz, horiz = Math.abs(dx) >= Math.abs(dz);
+// Tee pad flattened locally + tiny launch pocket free of trees
+rect(tx - 1, tz - 1, tx + (horiz ? 2 : 2), tz + (horiz ? 2 : 2), (c, i, j) => {
+if (inRoadClear(i, j)) return;
+h[c] = ho.th; kind[c] = K.TURF; flag[c] |= F.GOLF | F.NOTREE;
+});
+const ang = Math.atan2(dz, dx);
+for (let s = 1; s <= 3; s++) {
+const ci = Math.round(tx + Math.cos(ang) * s), cj = Math.round(tz + Math.sin(ang) * s);
+if (ci > 0 && ci < N - 1 && cj > 0 && cj < N - 1) flag[I(ci, cj)] |= F.NOTREE;
+}
+// (integration) a wider launch lane: no crown within ~1.6 of the first 6 units of the line (a redbud at (43, 46) stood in front of the 17th tee and stopped every shot)
+{ const ca = Math.cos(ang), sa = Math.sin(ang);
+  rect(tx - 7, tz - 7, tx + 8, tz + 8, (c, i, j) => { const ux = i + .5 - tx, uz = j + .5 - tz, al = ux * ca + uz * sa, pe = Math.abs(-ux * sa + uz * ca); if (al > -.5 && al < 6.5 && pe < 1.6 + al * .12) flag[c] |= F.NOTREE; }); }
+
+// Green: 5x5 rounded (r^2 <= 5.2 => 21 cells) flattened to gh; 1-cell turf/reed collar
+const isPen = ho.n === 17;
+rect(gx - 3, gz - 3, gx + 4, gz + 4, (c, i, j) => {
+if (inRoadClear(i, j)) return;
+const d2 = (i - gx) * (i - gx) + (j - gz) * (j - gz);
+if (d2 <= 5.2) {
+h[c] = ho.gh; kind[c] = K.GREEN; flag[c] |= F.GOLF | F.NOTREE;
+} else if (d2 <= 10.5) {
+if (isPen) {
+// Ring the bog peninsula with natural reeds at h = 22 (leave boardwalk slot z=42 east open)
+if ((kind[c] === K.BOG || kind[c] === K.REED) && !(j === 42 && i >= gx + 2)) {
+h[c] = 22; kind[c] = K.REED; flag[c] |= F.GOLF | F.NOTREE;
+}
+} else if (kind[c] === PR || kind[c] === K.GRASS || kind[c] === K.TURF) {
+kind[c] = K.TURF; flag[c] |= F.GOLF | F.NOTREE;
+}
+}
+});
+}
+
+// (round 4) the 18th's apron and the lawn to the clubhouse level at 25; a sightline cut through the shore reeds from the 17th tee
+{
+// Smooth H18 apron & sunken h=24 pocket between H18 green (62,26) and clubhouse (65-67,29-31)
+rect(59, 24, 66, 30, (c, i, j) => {
+if (inRoadClear(i, j)) return;
+const k = kind[c];
+if (k === K.GREEN || k === K.TURF || k === PR || k === K.TRAIL) {
+const d2 = (i - 62) * (i - 62) + (j - 26) * (j - 26);
+if (d2 <= 10.5 || (i >= 61 && i <= 65 && j >= 26 && j <= 29)) h[c] = 25;
+}
+});
+
+// Open a clean sightline window through the tall shore reeds between H17 tee (45,48) & peninsula (34,42)
+// (sets F.GOLF on REED cells inside the narrow corridor so tall static reed stalks omit them)
+rect(36, 42, 46, 49, (c, i, j) => {
+if (kind[c] === K.REED && segDist(i + 0.5, j + 0.5, [45, 48], [34, 42]) <= 2.35) {
+flag[c] |= F.GOLF | F.NOTREE;
+}
+});
+}
+// 5. Minimal 1-cell TRAIL walking paths connecting green -> next tee through prairie
+const WALKS = [
+[[65, 6], [68, 6]], [[88, 6], [86, 9]], [[72, 11], [70, 15]],
+[[48, 15], [47, 18]], [[47, 38], [39, 34]], [[13, 35], [10, 38]],
+[[37, 54], [45, 48]], [[41, 42], [45, 44]], [[62, 26], [65, 29]]
+];
+for (let w = 0; w < WALKS.length; w++) {
+const a = WALKS[w][0], b = WALKS[w][1], steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.4);
+for (let s = 0; s <= steps; s++) {
+const i = Math.round(a[0] + (b[0] - a[0]) * (s / steps));
+const j = Math.round(a[1] + (b[1] - a[1]) * (s / steps));
+const c = I(i, j);
+if (!inRoadClear(i, j) && (kind[c] === PR || kind[c] === K.GRASS)) {
+kind[c] = K.TRAIL; flag[c] |= F.GOLF | F.NOTREE;
+}
+}
+}
+
+// 6. Sparing F.GROVE framing accents (~13 cells -> ~7 trees; preserves open prairie character)
+const GROVES = [
+[68, 18, 70, 20], // frames H10 right / masks old road scar
+[90, 4, 92, 6], // NE prairie corner behind H11 green
+[52, 18, 54, 19], // separates H13 green from H14 tee
+[66, 23, 68, 25] // backdrop behind H18 green & clubhouse
+];
+for (let g = 0; g < GROVES.length; g++) {
+const r = GROVES[g];
+rect(r[0], r[1], r[2], r[3], (c, i, j) => {
+if (!inRoadClear(i, j) && !(flag[c] & F.NOTREE) && (kind[c] === PR || kind[c] === K.GRASS)) {
+flag[c] |= F.GROVE;
+}
+});
+}
+// (integration) the clubhouse's ground, from Gemini's C2
+rect(65, 29, 68, 32, (c) => { h[c] = 25; kind[c] = K.PAVE; flag[c] |= F.GOLF | F.NOTREE; });
+}
 
 // a glade in the west woods where August's mushrooms can be seen from above
 rect(24, 94, 37, 107, (c, i, j) => { if (Math.hypot(i - 30, j - 100) < 6.3) flag[c] |= F.NOTREE; });
@@ -373,7 +624,74 @@ B.box(158.15, y + 1.80, 150.85, 160.5, y + 1.98, 155.15, cRoof);
 trough(168.8, 147.8);
 }
 initFarmPasture();
-B.box(41.2, 24, 8.1, 42.6, 24.07, 9.9, col.conc);   // the concrete apron at the plant's gate
+B.box(41.2, 24, 9.1, 44.4, 24.07, 10.9, col.conc);   // the gate apron (Gemini round 2: the trucks enter on z 10)
+// ---------- C2: Static golf structures via B.box (runs right after C1 in core.js)
+{
+const OAK = C(0x6e5338), DKW = C(0x4a3623), PLK = C(0x8a6d4b), BRK = C(0x8c4432),
+CRM = C(0xd9ceb8), SLT = C(0x3a4048), STN = C(0x7c7a74), WIN = C(0xd8b468);
+
+// 1. 1-cell timber boardwalk from Hole 17 peninsula (36.5, 42) across reeds/water to shore (41.5, 42)
+for (let i = 37; i <= 41; i++) flag[I(i, 42)] |= F.GOLF | F.NOTREE;
+const by = 22.18; // slightly above peninsula h=22 and bog surface BOGY=21.72
+// Longitudinal stringers & low side kerbs
+B.box(36.4, by - 0.10, 42.10, 41.6, by, 42.22, DKW);
+B.box(36.4, by - 0.10, 42.78, 41.6, by, 42.90, DKW);
+B.box(36.5, by + 0.08, 42.06, 41.5, by + 0.15, 42.14, OAK);
+B.box(36.5, by + 0.08, 42.86, 41.5, by + 0.15, 42.94, OAK);
+// Transverse weathered planks + submerged pilings every 1.25u
+for (let x = 36.5; x < 41.5; x += 0.36) {
+const shade = (hash2(Math.floor(x * 10), 42) - 0.5) * 0.05;
+B.box(x, by, 42.08, x + 0.30, by + 0.08, 42.92, [PLK[0] + shade, PLK[1] + shade, PLK[2] + shade]);
+}
+for (let x = 37.0; x <= 41.2; x += 1.35) {
+B.box(x - 0.07, 21.0, 42.06, x + 0.07, by + 0.38, 42.20, DKW);
+B.box(x - 0.07, 21.0, 42.80, x + 0.07, by + 0.38, 42.94, DKW);
+}
+
+// (round 4) a two-step timber landing from the boardwalk up onto the east bank
+{
+const by = 22.18, PLK = C(0x8a6d4b), DKW = C(0x4a3623);
+B.box(41.45, by + 0.22, 42.10, 41.88, by + 0.34, 42.90, PLK);
+B.box(41.85, by + 0.52, 42.10, 42.30, by + 0.64, 42.90, PLK);
+B.box(41.45, 21.80, 42.14, 42.26, by + 0.52, 42.86, DKW);
+}
+// 2. Clubhouse shelter at (65-67, 29-31), flattened to h = 25, west veranda facing H18 green
+// (integration) the clubhouse's ground is levelled with the course in C1
+const cy = 25;
+// Stone plinth & timber veranda deck
+B.box(65.0, cy, 29.0, 68.0, cy + 0.22, 32.0, STN);
+B.box(65.05, cy + 0.22, 29.1, 66.15, cy + 0.30, 31.9, PLK);
+// Brick lower room & cream clapboard upper band
+B.box(66.1, cy + 0.22, 29.2, 67.9, cy + 1.25, 31.8, BRK);
+B.box(66.1, cy + 1.25, 29.2, 67.9, cy + 1.95, 31.8, CRM);
+// Warm west-facing doorway & two windows overlooking H18
+B.box(66.04, cy + 0.30, 30.25, 66.12, cy + 1.35, 30.75, DKW);
+B.box(66.04, cy + 0.85, 29.45, 66.12, cy + 1.45, 30.00, WIN);
+B.box(66.04, cy + 0.85, 31.00, 66.12, cy + 1.45, 31.55, WIN);
+// Three west veranda timber posts + beam
+for (const pz of [29.22, 30.50, 31.78]) B.box(65.14, cy + 0.30, pz - 0.07, 65.28, cy + 1.92, pz + 0.07, DKW);
+B.box(65.12, cy + 1.88, 29.12, 65.30, cy + 2.00, 31.88, DKW);
+// Stepped slate gable roof overhanging the porch
+B.box(64.80, cy + 1.95, 28.85, 68.15, cy + 2.20, 32.15, SLT);
+B.box(65.15, cy + 2.20, 29.15, 67.80, cy + 2.45, 31.85, SLT);
+B.box(65.55, cy + 2.45, 29.55, 67.40, cy + 2.68, 31.45, SLT);
+// Small brick chimney on east end
+B.box(67.25, cy + 2.20, 29.60, 67.65, cy + 3.05, 30.00, BRK);
+// Veranda bench
+B.box(65.55, cy + 0.50, 29.35, 65.85, cy + 0.58, 30.05, OAK);
+B.box(65.58, cy + 0.30, 29.40, 65.82, cy + 0.50, 29.50, DKW);
+B.box(65.58, cy + 0.30, 29.90, 65.82, cy + 0.50, 30.00, DKW);
+
+// 3. Two minimal static overlook benches on scenic tees (offset away from golfDraw's active bench)
+const addBench = (x, z, y) => {
+B.box(x - 0.42, y + 0.24, z - 0.14, x + 0.42, y + 0.31, z + 0.14, OAK);
+B.box(x - 0.34, y, z - 0.11, x - 0.24, y + 0.24, z + 0.11, DKW);
+B.box(x + 0.24, y, z - 0.11, x + 0.34, y + 0.24, z + 0.11, DKW);
+};
+addBench(8.6, 37.2, 28); // H16 Western Knoll overlook
+addBench(46.5, 49.3, 24); // H17 Celery Bog overlook
+}
+   // the concrete apron at the plant's gate
 // ---------- trees: 0 maple 1 hickory 2 oak 3 tulip tree 4 redbud 5 sycamore 6 ginkgo 7 spruce
 const trees = LF.trees = [];
 function addTree(x, z, type, scale) {
@@ -383,8 +701,8 @@ function addTree(x, z, type, scale) {
 for (let bj = 0; bj < N; bj += 2) for (let bi = 0; bi < N; bi += 2) {
   const i = bi + (hash2(bi + 900, bj + 33) < .5 ? 0 : 1), j = bj + (hash2(bi + 5, bj + 771) < .5 ? 0 : 1); if (!inb(i, j)) continue;
   const c = I(i, j), k = kind[c], f = flag[c]; if (f & F.NOTREE) continue;
-  const e = edge[c], bank = e < 6.5 && (k === K.WOODS || k === K.GRASS);   // 紫荆夹岸: redbuds line both banks
-  let p = 0; if (bank) p = .85; else if (k === K.WOODS) p = .5; else if (k === K.GRASS) p = (f & F.TOWN) ? .2 : (f & F.GOLF) ? .1 : .05; else if (k === K.ROCK) p = .12;
+  const e = edge[c], bank = e < 6.5 && (k === K.WOODS || k === K.GRASS || k === K.PRAIRIE);   // 紫荆夹岸: redbuds line both banks
+  let p = 0; if (bank) p = .85; else if (f & F.GROVE) p = .55; else if (k === K.PRAIRIE) p = .06; else if (k === K.WOODS) p = .5; else if (k === K.GRASS) p = (f & F.TOWN) ? .2 : (f & F.GOLF) ? .1 : .05; else if (k === K.ROCK) p = .12;
   if (hash2(bi + 77, bj + 19) > p) continue;
   const rr = hash2(bi + 3, bj + 91); let type;
   if (bank) type = rr < .74 ? 4 : 5;
