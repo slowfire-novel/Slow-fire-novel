@@ -122,7 +122,7 @@ function drawClouds(time) {
   for (let k = 0; k < NCI; k++) { const c = CI[k], s = sst(c[3] - .1, c[3] + .1, ciA * 1.1), x = wrap(c[0] + wx * .3);     // mares' tails: a long thread with a hook at one end
     M4.makeScale(c[2] * s, .5 * s, 2.2 * s); M4.setPosition(x, 186, c[1]); cirr.setMatrixAt(n++, M4); M4.makeScale(c[2] * .2 * s, .5 * s, 1.7 * s); M4.setPosition(x - c[2] * .52, 188.5, c[1] + 4); cirr.setMatrixAt(n++, M4); }
   const ax = wrap(120 + wx * .45), as = sst(.02, .25, acA);
-  for (let k = 0; k < NAC; k++) { const gi = k % 12, gj = k / 12 | 0, s = as * (.7 + .5 * hash2(k, 71)); M4.makeScale(8 * s, 1.4 * s, 6.5 * s); M4.setPosition(ax + gi * 12.5 + (gj % 2) * 6, 150, -60 + gj * 11.5 + Math.sin(gi * .7) * 3); cirr.setMatrixAt(n++, M4); }   // a mackerel sky: small tiles in ranks
+  for (let k = 0; k < NAC; k++) { const gi = k % 12, gj = k / 12 | 0, s = as * (.7 + .5 * hash2(k, 71)); M4.makeScale(8 * s, 1.4 * s, 6.5 * s); M4.setPosition(ax + gi * 12.5 + (gj % 2) * 6 + (hash2(k, 72) - .5) * 7, 150 + (hash2(k, 74) - .5) * 2, -60 + gj * 11.5 + Math.sin(gi * .7) * 3 + (hash2(k, 73) - .5) * 6); cirr.setMatrixAt(n++, M4); }   // a mackerel sky: small tiles in ranks
   for (let k = 0; k < NCT; k++) { M4.makeScale(560 * ctA, .8 * ctA, 1.5 * ctA); M4.setPosition(60 + k * 40, 208 + k * 3, -120 + k * 150); cirr.setMatrixAt(n++, M4); }
   cirr.instanceMatrix.needsUpdate = true;
   let c = mix([1, 1, 1], [.6, .62, .66], cl(E.oc * .7 + stA * .2, 0, 1)); c = mix(c, [.24, .26, .31], E.storm * .8); c = mix(c, [1, .7, .52], E.tw * .6 * (1 - E.oc));
@@ -161,7 +161,7 @@ function fall(n, kindId, P) {
 const rainP = fall(2600, 0), snowP = fall(3200, 1), leafP = fall(700, 2), gleafP = LF.groundLeaves ? fall(LF.groundLeaves.n, 3, LF.groundLeaves) : null;
 
 // ---------- drawing layers for the small things that move: boxes, lights, smoke
-const MAXM = 1100, mobs = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), MAXM); mobs.castShadow = true; mobs.frustumCulled = false;
+const MAXM = 3400, mobs = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), MAXM); mobs.castShadow = true; mobs.frustumCulled = false;
 mobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mobs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXM * 3), 3); mobs.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(mobs);
 const Eu = new THREE.Euler(), Qn = new THREE.Quaternion(), Pv = new V3(), Sv = new V3();
 const M = LF.M = { n: 0, box(x, y, z, sx, sy, sz, c, ry, rx, rz) {
@@ -209,8 +209,8 @@ LF.applyEnv = function (time, target, pxScale) {
   sunS.position.copy(camera.position).addScaledVector(E.sunDir, 1000); sunS.material.color.setRGB(E.sunCol[0], E.sunCol[1] * (1 - E.haze * .35), E.sunCol[2] * (1 - E.haze * .6)); sunS.material.opacity = (1 - E.oc * .85) * (1 - E.fog); sunS.visible = E.sunDir.y > -.05;
   moonS.position.copy(camera.position).addScaledVector(E.moonDir, 1000); moonS.lookAt(camera.position); moonU.L.value.copy(E.moonSun); moonU.a.value = E.moonUp * (1 - E.oc * .8) * (1 - E.fog) * lerp(.3, 1, E.night); moonS.visible = moonU.a.value > .01;
   drawClouds(time);
-  stars.position.copy(camera.position); stars.quaternion.copy(starQ(E.T)); starU.uA.value = E.night * (1 - E.oc * .9) * (1 - E.fog); starU.uPx.value = pxScale / 270; stars.visible = E.night > .02;
-  if (gleafP) { const T = E.T, la = (sst(7.45, 8.2, T) * (1 - .7 * sst(9.6, 11.5, T)) + (T < 1.4 ? (1 - sst(0, 1.4, T)) * .35 : 0)) * (1 - sst(.15, .5, E.S)), gu = gleafP.material.uniforms; gleafP.visible = la > .02; gu.uSize.value = .62; gu.uPx.value = pxScale; gu.uA.value = Math.min(1, la * 1.3); gu.uCol.value.setScalar(.3 + .7 * E.dayl); }
+  stars.position.copy(camera.position); stars.quaternion.copy(starQ(E.T)); starU.uA.value = E.night * (1 - E.oc * .9) * (1 - E.fog) * (1 + .9 * (LF.dark || 0)); starU.uPx.value = pxScale / 270; stars.visible = E.night > .02;
+  if (gleafP) { const T = E.T, la = (sst(7.45, 8.2, T) * (1 - .7 * sst(9.6, 11.5, T)) + (T < 1.4 ? (1 - sst(0, 1.4, T)) * .35 : 0)) * (1 - sst(.15, .5, E.S)), gu = gleafP.material.uniforms; gleafP.visible = la > .02; gu.uSize.value = .62; gu.uPx.value = pxScale; gu.uA.value = Math.min(1, la * 1.3); { const lt = .3 + .7 * E.dayl, ag = T < 2 ? 1 : sst(8.4, 9.3, T); gu.uCol.value.setRGB(lt * (1 - .3 * ag), lt * (1 - .48 * ag), lt * (1 - .5 * ag)); } }   // the fallen leaves brown as winter comes
   // precipitation
   const uc = [target.x, 40, target.z];
   let u = rainP.material.uniforms; rainP.visible = E.rain > .01; rainP.geometry.setDrawRange(0, Math.floor(2600 * E.rain)); u.uT.value = time; u.uFall.value = 2.2; u.uWind.value = .25 * E.wind; u.uSize.value = 4.2; u.uPx.value = pxScale; u.uC.value.set(uc[0], uc[1], uc[2]); u.uCol.value.setRGB(.75 * (.3 + .7 * E.dayl), .8 * (.3 + .7 * E.dayl), .9 * (.3 + .7 * E.dayl)); u.uA.value = .5;

@@ -21,6 +21,7 @@ const SH = [
   [[0, 84, 46, 56, 18, 60, 0], [.56, 148, 70, 44, 20, 62, 0], [.66, 126, 84, 54, 14, 62, 0]],
   [[0, 30, 48, 84, -16, 58, 0], [.66, 84, 46, 58, 18, 62, 0]],
   [[0, 96, 88, 60, 0, 62, 0], [.13, 88, 88, 150, 20, 56, 0], [.37, 14, 45, 44, 62, 62, 0], [.66, 88, 80, 120, -24, 56, 0]]];
+if (LF.kart) SH[1].splice(4, 0, [.485, (LF.kart.x0 + LF.kart.x1) / 2, LF.kart.z, 22, 20, 54, 0]);   // April: a look at the kart race between the match and the whirlwind
 const cam = { tx: 30, ty: 16, tz: 56, dist: 78, az: -20 * DEG, pol: 56 * DEG, lift: 0 }, goal = Object.assign({}, cam), target = new THREE.Vector3();
 function shot() {
   const L = SH[E.m]; let s = L[0]; for (const q of L) if (E.p >= q[0]) s = q;
@@ -96,7 +97,7 @@ function buildList() {
 let lastCap = '', lastM = -1;
 function hud() {
   const m = E.m, md = D.months[m];
-  if (m !== lastM) { lastM = m; $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
+  if (m !== lastM) { lastM = m; $('act').textContent = ACT[m][0]; styLabel(); $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
   const h = E.clock % 24, hh = Math.floor(h), mm = Math.floor((h - hh) * 60), br = BRANCH[Math.floor(((h + 1) % 24) / 2)];
   $('clock').textContent = br + '时 ' + hh + ':' + String(mm - mm % 10).padStart(2, '0') + '　全文与图 ›';
   let c = md.cap[0][1]; for (const q of md.cap) if (E.p >= q[0]) c = q[1];
@@ -118,17 +119,18 @@ function paints(force) {
 }
 function step(dt) {
   time += dt;
+  if (LF.act) { dirty = true; if (LF.camAt) { cam.tx = LF.camAt[0]; cam.tz = LF.camAt[1]; } if (time > actEnd) { LF.act = null; press('act', false); setPlay(actWas); setAuto(true); } }
   if (recOn && !recA.paused && recA.readyState >= 1 && !scrub) { const a = recA.currentTime; let m = 0; while (m < 11 && a >= REC[m + 1]) m++;   // the reading leads: the preface over a March morning, the coda over a February evening
     T = a < REC[0] ? .3 + .06 * a / REC[0] : a >= REC[12] ? Math.min(11.72, 11.62 + (a - REC[12]) * .001) : Math.min(m + .9999, m + (a - REC[m]) / (REC[m + 1] - REC[m])); dirty = dirty || frame % 6 === 0; }
   else if (playing && !scrub) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
     T = (T + dt * LF.lerp(1.14, .55, on) / SPEEDS[speedIx][1]) % 12; }
   sound(dt);
   LF.env(T); moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); LF.endLayers();
-  paints(dirty); dirty = false; renderer.render(scene, camera); frame++; if (frame % 10 === 0) hud();
+  paints(dirty); dirty = false; draw(); frame++; if (frame % 10 === 0) hud();
 }
 function loop(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now; step(dt);
-  if (stage < 2 && !document.hidden) { acc += dt; cnt++; if (cnt === 100) { const avg = acc / cnt; if (avg > .036) { if (stage === 0) { LF.setShadows(false); px = Math.min(px, 1.25); } else px = 1; resize(); } stage++; acc = 0; cnt = 0; } }
+  if (stage < 2 && !document.hidden) { acc += dt; cnt++; if (cnt === 100) { const avg = acc / cnt; if (avg > .036) { if (stage === 0) { LF.setShadows(false); px = Math.min(px, 1.25); styleOn = false; press('sty', false); styLabel(); } else px = 1; resize(); } stage++; acc = 0; cnt = 0; } }
   requestAnimationFrame(loop);
 }
 // ---------- sound, off until asked for. Weather and small animals are synthesised here, so there is nothing to fetch.
@@ -159,6 +161,23 @@ $('rec').onclick = () => { recOn = !recOn; press('rec', recOn); if (!recOn) { re
   if (!recA.src) recA.src = REC_URL; const t0 = recAt(T); if (recA.readyState >= 1) recA.currentTime = t0; else recA.addEventListener('loadedmetadata', () => { recA.currentTime = t0; }, { once: true });
   recA.play().catch(() => { recOn = false; press('rec', false); $('rec').textContent = '朗诵打不开'; }); setPlay(true); };
 recA.addEventListener('ended', () => { recOn = false; press('rec', false); });
+// ---------- one thing to do in each month besides watching: [label, camera x, z, distance, azimuth, polar, look-up, seconds, hour of the day]
+const ACT = [['惊鸟', 28, 38, 34, 20, 62, .05, 10, 15], ['踢球', 43, 70, 20, 12, 52, 0, 8, 14.5], ['抛帽', 78.5, 80, 20, 20, 58, .08, 8, 15], ['聚萤', 0, 0, 0, 0, 0, 0, 10, 21.7], ['漂流', 0, 0, 16, 30, 56, 0, 14, 14], ['催菌', 30.5, 100.5, 10.5, 20, 34, 0, 10, 10.5],
+  ['挥杆', 60, 24, 24, 30, 58, .05, 8, 10.5], ['生火', 36, 128, 15, 20, 36, 0, 12, 15.5], ['观星', 126, 150, 60, 0, 82, .42, 12, 22.5], ['点烛', 144, 96, 30, 24, 56, .03, 12, 20.5], ['拨烬', 84, 46, 34, 16, 58, .08, 10, 6.6], ['滑橇', 10, 44, 24, 62, 58, 0, 9, 13]];
+let actEnd = 0, actWas = false;
+$('act').onclick = () => { if (LF.act) return; const m = Math.floor(T), a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(a[8]), true); setAuto(false); if (a[3]) Object.assign(cam, { tx: a[1] || cam.tx, tz: a[2] || cam.tz, dist: a[3], az: a[4] * DEG, pol: a[5] * DEG, lift: a[6] });
+  LF.camAt = null; LF.act = { m: m, t0: time, dur: a[7] }; actEnd = time + a[7]; setPlay(false); press('act', true); };
+// ---------- painting styles: the picture is drawn once more through a filter that changes with the month
+// each row: saturation, colour steps, paper grain, ink outline | brush dabs, dots, ink wash, warmth
+const STY = [['淡彩', .85, 0, .5, .15, .35, 0, 0, 0], ['印象', 1.15, 0, .2, 0, 1, 0, 0, .05], ['青绿', 1.1, 6, .35, .35, 0, 0, 0, -.15], ['风暴', .9, 0, .15, 0, .5, 0, 0, -.1], ['点彩', 1.2, 0, .1, 0, 0, 1, 0, .05], ['细描', 1, 0, .25, .35, 0, 0, 0, 0],
+  ['平涂', 1.35, 7, 0, 0, 0, 0, 0, 0], ['浮世绘', 1.05, 5, .35, .42, 0, 0, 0, .05], ['后印象', 1.25, 0, .15, .2, 1.4, 0, 0, 0], ['暖光', .95, 0, .2, 0, .3, 0, 0, .6], ['水墨', .1, 4, .6, .3, 0, 0, 1, 0], ['雪版画', .8, 6, .3, .35, 0, 0, 0, -.1]];
+const RT = new THREE.WebGLRenderTarget(4, 4), PS = new THREE.Scene(), PC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), PU = { tD: { value: RT.texture }, uRes: { value: new THREE.Vector2(1, 1) }, A: { value: new THREE.Vector4() }, B: { value: new THREE.Vector4() } };
+PS.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: PU, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D tD; uniform vec2 uRes; uniform vec4 A,B; varying vec2 vU; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float lum(vec3 c){ return dot(c,vec3(.3,.59,.11)); } void main(){ float sat=A.x, lev=A.y, grain=A.z, edge=A.w, dab=B.x, dots=B.y, ink=B.z, warm=B.w; vec3 c=texture2D(tD,vU).rgb; if(dab>0.){ float a=sin(vU.x*5.+vU.y*3.)*2.+cos(vU.y*7.-vU.x*2.)*2.+(dab>1.2?vU.x*8.+sin(vU.y*12.)*1.5:0.); vec2 dr=vec2(cos(a),sin(a))*(.7+1.1*dab)/uRes; vec3 s=c; for(int k=1;k<=3;k++){ float f=float(k)*(1.+.6*h(vU*uRes+float(k))); s+=texture2D(tD,vU+dr*f).rgb+texture2D(tD,vU-dr*f).rgb; } c=mix(c,s/7.,.65); c*=.95+.1*h(floor(vU*uRes/3.)); } if(dots>0.){ vec2 q=vU*uRes/5.; float d=length(fract(q)-.5), k=h(floor(q)); vec3 t=k<.33?vec3(1.18,.95,.9):k<.66?vec3(.92,1.12,.95):vec3(.92,.96,1.2); c=mix(c*.9,c*t*1.08,smoothstep(.5,.25,d)*dots); } if(edge>0.){ vec2 px=1.5/uRes; float e=abs(lum(texture2D(tD,vU+vec2(px.x,0.)).rgb)-lum(texture2D(tD,vU-vec2(px.x,0.)).rgb))+abs(lum(texture2D(tD,vU+vec2(0.,px.y)).rgb)-lum(texture2D(tD,vU-vec2(0.,px.y)).rgb)); c*=1.-clamp(e*2.2-.04,0.,1.)*edge; } float L=lum(c); c=mix(vec3(L),c,sat); if(lev>0.) c=floor(c*lev+.5)/lev; if(ink>0.){ float t=floor(L*4.+.5)/4.; vec3 k=mix(vec3(.08,.08,.1),vec3(.93,.9,.84),t); float red=clamp((c.r-max(c.g,c.b)*1.25)*3.,0.,1.); c=mix(c,mix(k,vec3(.72,.2,.16),red),ink); } c*=vec3(1.+.14*warm,1.+.02*warm,1.-.2*warm); if(grain>0.){ float n=h(floor(vU*uRes/2.))*.5+h(floor(vU*uRes/9.)+5.)*.5; c*=1.-grain*.32*(n-.5); c=mix(c,c*vec3(1.,.98,.94)+.02,grain*.3); } gl_FragColor=vec4(c,1.); }' })));
+let styleOn = true;
+function draw() { if (!styleOn) { renderer.render(scene, camera); return; } const cvs = renderer.domElement, s = STY[Math.floor(T)]; if (RT.width !== cvs.width || RT.height !== cvs.height) { RT.setSize(cvs.width, cvs.height); PU.uRes.value.set(cvs.width, cvs.height); }
+  PU.A.value.set(s[1], s[2], s[3], s[4]); PU.B.value.set(s[5], s[6], s[7], s[8]); renderer.setRenderTarget(RT); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(PS, PC); }
+const styLabel = () => { $('sty').textContent = styleOn ? '画风：' + STY[Math.floor(T)][0] : '画风：原色'; };
+$('sty').onclick = () => { styleOn = !styleOn; press('sty', styleOn); styLabel(); };
 LF.api = { jump: (t, a) => { jump(t); if (a === false) setAuto(false); }, step: step, cam: cam, setAuto: setAuto, get T() { return T; }, setPlay: setPlay, openPerson: k => openPerson(LF.people[k]) };
 LF.loadPortraits(buildList);
 LF.env(T); shot(); Object.assign(cam, goal); step(.016); hud();
