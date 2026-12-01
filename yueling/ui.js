@@ -14,7 +14,7 @@ const SH = [
   [[0, 106, 84, 72, -24, 58, 0], [.56, 78, 80, 44, 14, 58, 0], [.68, 104, 70, 70, 36, 60, 0]],
   [[0, 60, 56, 100, 60, 62, 0], [.32, 56, 60, 112, 84, 70, .1], [.6, 70, 50, 86, 30, 62, 0], [.82, 48, 58, 60, 20, 68, .05]],
   [[0, 40, 68, 80, -30, 56, 0], [.16, 152, 48, 54, 18, 54, 0], [.6, 146, 108, 46, 24, 60, .05], [.75, 112, 96, 92, 150, 76, .22], [.89, 150, 130, 60, 10, 68, .05]],
-  [[0, 44, 98, 40, 70, 60, 0], [.16, 30.5, 100.5, 15, 20, 28, 0], [.52, 78, 80, 40, 18, 56, 0], [.7, 30.5, 100.5, 16, 40, 30, 0]],
+  [[0, 44, 98, 40, 70, 60, 0], [.16, 30.5, 100.5, 10.5, 20, 34, 0], [.52, 78, 80, 40, 18, 56, 0], [.7, 30.5, 100.5, 11.5, 40, 36, 0]],
   [[0, 60, 24, 62, 12, 56, 0], [.26, 63, 44, 30, 30, 58, 0], [.6, 70, 40, 70, -20, 58, 0]],
   [[0, 72, 108, 108, 38, 60, 0], [.22, 37, 128, 50, 20, 58, 0], [.42, 34, 100, 70, -30, 54, 0], [.5, 43, 70, 46, 12, 56, 0], [.8, 84, 46, 50, 16, 60, 0]],
   [[0, 84, 44, 46, 16, 58, 0], [.1, 78, 80, 48, 20, 58, 0], [.2, 78, 84, 80, 8, 76, .3], [.56, 78, 82, 70, 20, 70, .12], [.64, 126, 150, 60, 0, 82, .42], [.845, 84, 50, 70, 0, 80, .3], [.87, 84, 60, 90, 0, 84, .4]],
@@ -133,7 +133,7 @@ function loop(now) {
 }
 // ---------- sound, off until asked for. Weather and small animals are synthesised here, so there is nothing to fetch.
 // The recitation is the site's own recording; while it plays it sets the pace, and each month lasts as long as its reading.
-const REC = [226.1, 271.0, 381.5, 532.3, 697.9, 837.8, 1012.8, 1116.5, 1261.9, 1447.3, 1587.1, 1732.5, 1937.8], REC_URL = (location.pathname.indexOf('/yueling/') >= 0 ? '../' : 'https://slowfire-novel.github.io/Slow-fire-novel/') + 'music/lfy_recitation.mp3', recA = new Audio(); recA.preload = 'none';
+const REC = [226.1, 271.0, 381.5, 532.3, 697.9, 837.8, 1012.8, 1116.5, 1261.9, 1447.3, 1587.1, 1732.5, 1937.8], REC_URL = (location.pathname.indexOf('/yueling/') >= 0 ? '../' : '') + 'music/lfy_recitation.mp3', recA = new Audio(); recA.preload = 'none';
 let AC = null, SN = null, sndOn = false, recOn = false, thunderAt = -9, chirpAt = 0;
 const recAt = t => { const m = Math.floor(t); return REC[m] + (t - m) * (REC[m + 1] - REC[m]); }, press = (id, v) => $(id).setAttribute('aria-pressed', v);
 function sndInit() {

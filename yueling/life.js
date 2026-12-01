@@ -2,8 +2,9 @@
 /* life.js: what happens in each month of the fu, drawn fresh every frame, and the eleven people as portrait medallions. */
 (function () {
 const LF = window.LF, THREE = window.THREE;
-const { M, G, Sm, E, C, mix, sst, lerp, pulse, cl, hash2, spots, gy, RIV, CRK, roadY, WY, BOGY, hwAt, N, K, kind, I, camera } = LF;
+const { M, G, Sm, E, C, mix, sst, lerp, pulse, cl, hash2, spots, gy, RIV, CRK, roadY, hwAt, N, K, kind, I, camera } = LF;
 const fr = x => x - Math.floor(x), TAU = Math.PI * 2, SKIN = [.86, .7, .58];
+let WY = LF.WY, BOGY = LF.BOGY;   // these follow the water's level through the year
 const SHIRT = [0xd9534f, 0x4a7fc1, 0xe8b23a, 0x5aa469, 0x8e6bbf, 0xe07b39, 0xf2f2f0, 0x39424e].map(C);
 const NPCR = [[68.5, 30, 68.5, 110, 1.5], [70, 42, 100, 42], [70, 52, 96, 52], [130.5, 62, 130.5, 116, 1.5], [144, 64, 144, 114], [118, 74, 156, 74], [118, 102, 156, 102], [70, 88.5, 87, 88.5, 1.6], [110, 88.5, 152, 88.5, 1.6], [74.5, 75.5, 82.5, 83.5, .3], [75, 84, 83, 76, .3], [133, 90, 142, 90, .4], [133, 99.3, 142, 99.3, .4], [47, 88.5, 66, 88.5, 1.6]];
 const LEAFC = [[.85, .45, .15], [.9, .72, .2], [.7, .25, .15]], FOAM = [.86, .9, .93], CRKREV = LF.nearest(RIV, CRK[0][0], CRK[0][1])[0] < LF.nearest(RIV, CRK[CRK.length - 1][0], CRK[CRK.length - 1][1])[0];
@@ -32,7 +33,14 @@ function embers(amt) { for (let k = 0; k < LF.chim.length; k += 2) { const c = L
 LF.life = function (time, target) {
   const m = E.m, p = E.p, T = E.T, night = E.night, dayl = E.dayl, lit = .3 + .7 * dayl;
   LF.bolt.visible = false; LF.flash = 0; LF.auroraU.uA.value = 0;
+  WY = LF.riverY(E); BOGY = LF.bogY(E);
 
+  // --- fog on the river on August and September mornings; dew that glints on the grass at sunrise in July and August; frost that glints in November and December
+  if ((m === 5 || m === 6) && p < .3) { const fa = (1 - sst(.14, .28, p)) * (1 - E.rain); if (fa > .01) for (let k = 0; k < 40; k++) { const q = path(RIV, .04 + .92 * fr(k / 40 + time * .0015), (hash2(k, 66) - .5) * 9); Sm.pt(q[0], WY + 1.2 + 2.2 * hash2(k, 67), q[1], 11 + 6 * hash2(k, 68), .86, .88, .9, .2 * fa); } }
+  { const dew = (m === 4 || m === 5) && p < .4 ? sst(-3, 2, E.elev) * (1 - sst(12, 24, E.elev)) * (1 - E.rain) : 0, fz = (m === 8 || m === 9) ? E.frost : 0, gl = Math.max(dew, fz);
+    if (gl > .02) { const bx = Math.floor(target.x), bz = Math.floor(target.z); for (let k = 0; k < 90; k++) { const x = bx + Math.floor((hash2(k, 71) - .5) * 60) + .5, z = bz + Math.floor((hash2(k, 72) - .5) * 60) + .5; if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
+        const kd = kind[I(Math.floor(x), Math.floor(z))]; if (kd !== K.GRASS && kd !== K.TURF && kd !== K.GREEN) continue; const tw = Math.max(0, Math.sin(time * 2.2 + k * 1.7));
+        G.pt(x + hash2(k, 73) * .6 - .3, gy(x, z) + .1, z + hash2(k, 74) * .6 - .3, fz > dew ? 1.1 : 1.3, fz > dew ? .9 : .8, .95, 1, gl * tw * .7); } } }
   // --- every month: the river and the creek flow. Flecks of foam ride them downstream; in autumn the flecks are fallen leaves; under ice nothing moves
   if (E.ice < .75) { const fall = m === 7 || m === 8, a = 1 - E.ice;
     for (let k = 0; k < 46; k++) { const u = fr(time * .0045 + k / 46 + hash2(k, 61) * .02), q = path(RIV, .03 + u * .94, (hash2(k, 62) - .5) * 1.4 * hwAt(.03 + u * .94)); M.box(q[0], WY + .04, q[1], .5 * a, .05, .17 * a, fall ? LEAFC[k % 3] : FOAM); }

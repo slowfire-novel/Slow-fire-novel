@@ -111,7 +111,7 @@ LF.paintTerrain = function (E) {
 const RIVC = C(0x3f6f7c), MUD = C(0x6f6c50), BOGC = C(0x35544f), ICEC = C(0xd3e0e8);
 LF.paintWater = function (E, time) {
   const a = wCol.array, T = E.T, mud = (1 - sst(.9, 1.9, T)) * .7 + sst(11.6, 12, T) * .5, ice = E.ice, sky = E.hor;
-  const base = mix(mix(RIVC, MUD, mud), sky, .22), bog = mix(BOGC, sky, .18);
+  const base = mix(mix(RIVC, MUD, mud), sky, .22), bog = mix(BOGC, sky, .18), wp = water.geometry.attributes.position.array, rivY = LF.riverY(E), bogY = LF.bogY(E);
   for (let c = 0; c < N * N; c++) {
     const s = watS[c]; if (s < 0) continue; const k = kind[c], i = c % N, j = c / N | 0, sh = 1 + (k === K.WATER ? .1 * Math.sin(LF.ru[c] * 520 - time * 1.7 + edge[c] * .7) * (1 - sst(.55, .9, ice))   // bands of light ride the river downstream, slowly: 不激不驰
       : .06 * Math.sin(time * 1.3 + i * .9 + j * .7) * (1 - ice * (k === K.BOG ? 1 : 0)));
@@ -119,9 +119,9 @@ LF.paintWater = function (E, time) {
     if (k === K.BOG) { r = bog[0] * sh; g = bog[1] * sh; b = bog[2] * sh; const q = ((i + .5 - 28) / 14) ** 2 + ((j + .5 - 44) / 10) ** 2; ia = sst(.05, .2, ice - (1 - q / .55) * .75); }
     else { r = base[0] * sh; g = base[1] * sh; b = base[2] * sh; if (edge[c] > -1.3 || k === K.CREEK) ia = sst(.55, .9, ice) * .7; }
     if (ia > 0) { const w = lerp(1, 1.06, E.S); r = lerp(r, ICEC[0] * w, ia); g = lerp(g, ICEC[1] * w, ia); b = lerp(b, ICEC[2] * w, ia); }
-    const o = s * 3; a[o] = a[o + 3] = a[o + 6] = a[o + 9] = r; a[o + 1] = a[o + 4] = a[o + 7] = a[o + 10] = g; a[o + 2] = a[o + 5] = a[o + 8] = a[o + 11] = b;
+    const o = s * 3, wy = k === K.BOG ? bogY : rivY; wp[o + 1] = wp[o + 4] = wp[o + 7] = wp[o + 10] = wy; a[o] = a[o + 3] = a[o + 6] = a[o + 9] = r; a[o + 1] = a[o + 4] = a[o + 7] = a[o + 10] = g; a[o + 2] = a[o + 5] = a[o + 8] = a[o + 11] = b;
   }
-  wCol.needsUpdate = true;
+  wCol.needsUpdate = true; water.geometry.attributes.position.needsUpdate = true;
 };
 
 // ---------- buildings, windows, roofs
@@ -233,11 +233,27 @@ trees.forEach((t, ti) => {
     if (t.type === 3) for (let q = 0; q < 3; q++) lf.push([t.x + (q - 1) * .9, cy + ry + .45, t.z + ((q * 7) % 3 - 1) * .8, .7, 8 * 48 + q * 5]);
   }
 });
+// tufts in the open ground: a knot of small dark blocks, as in the stills of 《牛来》
+for (let c = 0; c < N * N; c++) { if (kind[c] !== K.GRASS || (flag[c] & (F.TOWN | F.NOTREE | F.GOLF | F.LAWN)) || rnd[c] < .975) continue; const i = c % N + .5, j = (c / N | 0) + .5, y = h[c];
+  lf.push([i, y + .5, j, .3, 7 * 48, 1]); for (let q = 0; q < 4; q++) lf.push([i + Math.cos(q * 1.571 + c) * .27, y + .22 + (q % 2) * .12, j + Math.sin(q * 1.571 + c) * .27, .26, 7 * 48, 0]); }
+// bark with a grain and leaves with a speckle, instead of flat colour
+function grain(fn) { const cv = document.createElement('canvas'); cv.width = cv.height = 16; const g = cv.getContext('2d'), d = g.createImageData(16, 16); for (let k = 0; k < 256; k++) { const v = fn(k % 16, k >> 4); d.data[k * 4] = d.data[k * 4 + 1] = d.data[k * 4 + 2] = v; d.data[k * 4 + 3] = 255; } g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; return t; }
+const leafTex = grain((x, y) => 255 - 46 * hash2(x * 3 + 1, y * 5 + 2) - (hash2(x + 7, y + 3) > .8 ? 60 : 0)), barkTex = grain((x, y) => 255 - 70 * hash2(x * 11 + 2, 3) - (hash2(x, y * 3 + 1) > .86 ? 45 : 0));
 const box = new THREE.BoxGeometry(1, 1, 1), M4 = new THREE.Matrix4();
-const trunks = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), tr.length); trunks.castShadow = true;
+const trunks = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ map: barkTex }), tr.length); trunks.castShadow = true;
 tr.forEach((t, k) => { M4.makeScale(t[3], t[4], t[5]); M4.setPosition(t[0], t[1], t[2]); trunks.setMatrixAt(k, M4); trunks.setColorAt(k, new THREE.Color(BARK[t[6]][0], BARK[t[6]][1], BARK[t[6]][2])); });
 scene.add(trunks);
-const leaves = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), lf.length); leaves.castShadow = true; leaves.receiveShadow = true;
+// boulders on the bluff: big rounded rocks, bluish in the shade
+{ const rk = []; for (let c = 0; c < N * N; c++) { if (!(flag[c] & F.SLOPE) || !(flag[c] & F.RIGHT) || rnd[c] > .016) continue; const i = c % N, j = c / N | 0, y = h[c], s = 1.2 + rnd[c] * 60;
+    rk.push([i + .5, y + s * .32, j + .5, s * 1.5, s * .7, s * 1.2], [i + .5 + .1 * s, y + s * .78, j + .45, s * .95, s * .5, s * .8]); }
+  const rm = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ map: barkTex }), Math.max(1, rk.length)); rk.forEach((r, k) => { M4.makeScale(r[3], r[4], r[5]); M4.setPosition(r[0], r[1], r[2]); rm.setMatrixAt(k, M4); rm.setColorAt(k, new THREE.Color(.5 + .06 * (k % 3), .48 + .05 * (k % 2), .6)); });
+  rm.castShadow = true; rm.receiveShadow = true; scene.add(rm); }
+// fallen leaves: leaf-shaped flecks where the litter lies, drawn by the sky script's particle shader
+{ const GLC = [0xd9502b, 0xdfa030, 0x9c4a2c, 0xe2a52e, 0xd6a840, 0xb9954a, 0xf0c92a, 0x8a6a45].map(C), gp = [], gc = [];
+  for (let c = 0; c < N * N; c++) { if (LF.litter[c] < .3 || topS[c] < 0) continue; const i = c % N, j = c / N | 0, col = GLC[LF.litterType[c] % 8], nn = LF.litter[c] > .6 ? 2 : 1;
+    for (let q = 0; q < nn; q++) { const v = .94 + .1 * hash2(c, q + 9); gp.push(i + hash2(c, q + 3), h[c] + .14, j + hash2(c + 5, q)); gc.push(Math.min(1, col[0] * v), col[1] * v, col[2] * v); } }
+  LF.groundLeaves = { n: gp.length / 3, pos: new Float32Array(gp), col: new Float32Array(gc) }; }
+const leaves = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ map: leafTex }), lf.length); leaves.castShadow = true; leaves.receiveShadow = true;
 leaves.instanceMatrix.setUsage(THREE.DynamicDrawUsage); leaves.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(lf.length * 3), 3); leaves.instanceColor.setUsage(THREE.DynamicDrawUsage);
 leaves.frustumCulled = false; trunks.frustumCulled = false; scene.add(leaves);
 const tab = new Float32Array(9 * 48 * 4);
@@ -278,22 +294,50 @@ LF.paintCrops = function (E) {
 
 // ---------- August mushrooms in the three woods
 const mush = [], jacks = LF.jacks = [];
+const MB = (x, y, z, sx, sy, sz, col, u) => { mush.push([x, y, z, sx, sy, sz, col, u]); };   // centre and size of one block
+const SP = {
+  // 硫磺菌: overlapping orange fans with a bright yellow rim, in tiers up an old trunk (dx, dz point away from the wood)
+  shelf(x, y, z, dx, dz, S, u) { for (let q = 0; q < 5; q++) { const w = (1 - q * .13) * S, o = (.42 + (q % 2) * .12) * S, sd = (q % 2 ? .22 : -.22) * S, cx = x + dx * o - dz * sd, cz = z + dz * o + dx * sd, cy = y + q * .34 * S;
+      MB(cx, cy, cz, w * (dx ? .8 : 1.05), .1 * S, w * (dz ? .8 : 1.05), 0xf7d23c, u + q * .02); MB(cx - dx * .09 * S, cy + .06 * S, cz - dz * .09 * S, w * (dx ? .66 : .9), .12 * S, w * (dz ? .66 : .9), 0xf08a1c, u + q * .02); } },
+  // 靛蓝乳菇: indigo all through, the cap sunk in the middle inside a paler ring; a broken one bleeds blue-green
+  indigo(x, y, z, S, u, broken) { MB(x, y + .22 * S, z, .2 * S, .44 * S, .2 * S, 0x5f7fd6, u); MB(x, y + .47 * S, z, .5 * S, .08 * S, .5 * S, 0x3a5fc8, u); MB(x, y + .55 * S, z, .78 * S, .1 * S, .78 * S, 0x2f4fb8, u);
+    for (let q = 0; q < 4; q++) MB(x + (q % 2 ? .27 : -.27) * S, y + .63 * S, z + (q < 2 ? .27 : -.27) * S, .26 * S, .08 * S, .26 * S, 0x8fa6e0, u); MB(x, y + .6 * S, z, .22 * S, .04 * S, .22 * S, 0x24409a, u);
+    if (broken) { MB(x + .46 * S, y + .5 * S, z, .12 * S, .14 * S, .2 * S, 0x2aa58a, u); MB(x + .5 * S, y + .3 * S, z, .06 * S, .22 * S, .06 * S, 0x2aa58a, u); } },
+  // 鸟巢菌: fingernail cups, each with its eggs, crowded on a scrap of wood
+  nest(x, y, z, S, u) { MB(x, y + .04 * S, z, 1.4 * S, .08 * S, .52 * S, 0x5a4634, u); for (let q = 0; q < 5; q++) { const cx = x + (q - 2) * .27 * S, cz = z + ((q % 2) - .5) * .2 * S, cy = y + .08 * S, r = .1 * S;
+      MB(cx - r, cy + .07 * S, cz, .04 * S, .14 * S, .24 * S, 0x8a6a45, u); MB(cx + r, cy + .07 * S, cz, .04 * S, .14 * S, .24 * S, 0x8a6a45, u); MB(cx, cy + .07 * S, cz - r, .2 * S, .14 * S, .04 * S, 0x9a7a52, u); MB(cx, cy + .07 * S, cz + r, .2 * S, .14 * S, .04 * S, 0x9a7a52, u);
+      MB(cx - .03 * S, cy + .04 * S, cz, .07 * S, .05 * S, .07 * S, 0xd9d4c4, u); MB(cx + .04 * S, cy + .04 * S, cz + .03 * S, .06 * S, .05 * S, .06 * S, 0xbfb8a6, u); } },
+  // 鹅膏: all white; a cup at the foot, a skirt at the waist, a smooth cap. Lovely and deadly
+  amanita(x, y, z, S, u) { MB(x, y + .1 * S, z, .34 * S, .2 * S, .34 * S, 0xe9e4d6, u); MB(x, y + .62 * S, z, .15 * S, 1.05 * S, .15 * S, 0xf7f5ee, u); MB(x, y + .86 * S, z, .4 * S, .04 * S, .4 * S, 0xf2efe6, u); MB(x, y + .8 * S, z, .3 * S, .1 * S, .3 * S, 0xf7f5ee, u);
+    MB(x, y + 1.17 * S, z, .92 * S, .1 * S, .92 * S, 0xfbfaf5, u); MB(x, y + 1.26 * S, z, .7 * S, .1 * S, .7 * S, 0xffffff, u); MB(x, y + 1.34 * S, z, .4 * S, .07 * S, .4 * S, 0xfffdf6, u); },
+  // 类脐菇: orange, crowded at a tree's root with the stems meeting at the foot; the gills shine green at night
+  jack(x, y, z, S, u) { for (let q = 0; q < 7; q++) { const an = q * .9, r = (.18 + .1 * (q % 3)) * S, hg = (.45 + .12 * (q % 3)) * S, cx = x + Math.cos(an) * r, cz = z + Math.sin(an) * r;
+      MB(x + Math.cos(an) * r * .5, y + hg * .5, z + Math.sin(an) * r * .5, .1 * S, hg, .1 * S, 0xd9772a, u + q * .01); MB(cx, y + hg, cz, .3 * S, .05 * S, .3 * S, 0xf2a03a, u + q * .01); MB(cx, y + hg + .06 * S, cz, .4 * S, .08 * S, .4 * S, 0xe8621c, u + q * .01); MB(cx, y + hg + .1 * S, cz, .14 * S, .04 * S, .14 * S, 0xc24e14, u + q * .01);
+      if (q % 2 === 0) jacks.push([cx, y + hg - .02 * S, cz, u]); } },
+  // 鸡油菌: golden vases under the oaks, the rim rolled and wavy, blunt ridges running down the stem
+  chant(x, y, z, S, u) { for (let q = 0; q < 4; q++) { const cx = x + (q % 2) * .42 * S - .2 * S, cz = z + (q >> 1) * .4 * S - .2 * S, s = S * (.8 + .15 * (q % 3));
+      MB(cx, y + .12 * s, cz, .1 * s, .24 * s, .1 * s, 0xf2c94a, u); MB(cx, y + .28 * s, cz, .2 * s, .1 * s, .2 * s, 0xf5d062, u); MB(cx, y + .38 * s, cz, .34 * s, .08 * s, .34 * s, 0xf2b632, u);
+      MB(cx + .14 * s, y + .44 * s, cz + .1 * s, .16 * s, .07 * s, .2 * s, 0xf7c23c, u); MB(cx - .14 * s, y + .42 * s, cz - .08 * s, .16 * s, .06 * s, .18 * s, 0xe9a82a, u); MB(cx, y + .37 * s, cz, .12 * s, .05 * s, .12 * s, 0xd9962a, u); } }
+};
 trees.forEach((t, ti) => {
   if (kind[t.c] !== K.WOODS || !(flag[t.c] & F.RIGHT) || hash2(ti, 77) > .5) return;
   const inW = (t.x > 14 && t.x < 48 && t.z > 82 && t.z < 118) || (t.x > 94 && t.x < 122 && t.z > 40 && t.z < 68) || (t.x > 4 && t.x < 54 && t.z > 14 && t.z < 34); if (!inW) return;
-  const kd = Math.floor(hash2(ti, 5) * 5), u = hash2(ti, 9), ax = t.x + (hash2(ti, 1) - .5) * 2.2, az = t.z + (hash2(ti, 2) - .5) * 2.2, gy = LF.gy(ax, az);
-  if (kd === 0) for (let q = 0; q < 3; q++) mush.push([t.x + .34, t.y + .7 + q * .32, t.z + (q - 1) * .12, .5, .1, .5, 0xf08a1c, u]);             // sulphur shelf on the trunk
-  else if (kd === 1) { mush.push([ax, gy + .16, az, .1, .32, .1, 0x8fa6e0, u]); mush.push([ax, gy + .36, az, .38, .1, .38, 0x3a5fc8, u]); }             // indigo milk cap
-  else if (kd === 2) { mush.push([ax, gy + .28, az, .09, .56, .09, 0xf2efe6, u]); mush.push([ax, gy + .58, az, .34, .09, .34, 0xfaf8f0, u]); }           // amanita
-  else if (kd === 3) { for (let q = 0; q < 4; q++) mush.push([t.x + .5 + (q % 2) * .26, t.y + .14, t.z + .4 + (q >> 1) * .26, .22, .28, .22, 0xf07a22, u]); jacks.push([t.x + .6, t.y + .3, t.z + .5, u]); } // jack-o'-lantern
-  else for (let q = 0; q < 3; q++) mush.push([ax + q * .3, gy + .1, az + (q % 2) * .25, .2, .2, .2, 0xf2b632, u]);                                       // chanterelles
+  let kd = Math.floor(hash2(ti, 5) * 6); if (t.type === 2 && hash2(ti, 6) < .5) kd = 4;                                  // chanterelles keep to the oaks
+  const u = hash2(ti, 9), an = hash2(ti, 1) * 6.283, ax = t.x + Math.cos(an) * 1.5, az = t.z + Math.sin(an) * 1.5, gy = LF.gy(ax, az), big = Math.max(.8, t.r / 2.2), S = .85 + .25 * hash2(ti, 3);
+  if (kd === 0) SP.shelf(t.x + .26 * big, t.y + .7, t.z, 1, 0, S * .9, u);
+  else if (kd === 1) { SP.indigo(ax, gy, az, S, u, hash2(ti, 8) < .3); SP.indigo(ax + .8 * S, LF.gy(ax + .8 * S, az + .3), az + .3, S * .7, u + .05, false); }
+  else if (kd === 2) SP.amanita(ax, gy, az, S, u);
+  else if (kd === 3) SP.jack(t.x + .45 * big, t.y, t.z + .35 * big, S, u);
+  else if (kd === 4) SP.chant(ax, gy, az, S * 1.1, u);
+  else SP.nest(ax, gy, az, S * 1.1, u);
 });
-{ const gl = LF.spots.glade, X = gl[0], Z = gl[2], gY = (x, z) => LF.gy(x, z), ly = LF.gy(30, 101) + .6;
-  for (let q = 0; q < 5; q++) mush.push([28.7 + q * .85, ly + .02 + (q % 2) * .1, 101.95 + (q % 2) * .05, .8, .14, .5, 0xf08a1c, q * .12]);
-  for (let q = 0; q < 4; q++) { const x = X - 2.4 + q * .8, z = Z - 2.6 + (q % 2) * .7, y = gY(x, z); mush.push([x, y + .25, z, .22, .5, .22, 0x8fa6e0, .3 + q * .1]); mush.push([x, y + .58, z, .78, .2, .78, 0x3a5fc8, .3 + q * .1]); }
-  for (let q = 0; q < 3; q++) { const x = X + 1.6 + q * 1, z = Z - 2.2 + q * .7, y = gY(x, z); mush.push([x, y + .5, z, .18, 1, .18, 0xf2efe6, .5 + q * .12]); mush.push([x, y + .62, z, .42, .07, .42, 0xf2efe6, .5 + q * .12]); mush.push([x, y + 1.08, z, .88, .2, .88, 0xfaf8f0, .5 + q * .12]); }
-  { const sy = LF.gy(27, 99) + .7; for (let q = 0; q < 6; q++) mush.push([27.2 + (q % 3) * .4, sy + .15 + (q % 2) * .1, 98.75 + Math.floor(q / 3) * .45, .42, .34, .42, 0xf07a22, .2 + q * .05]); jacks.push([27.6, sy + .5, 99, .2]); jacks.push([27.3, sy + .4, 99.2, .3]); }
-  for (let q = 0; q < 6; q++) { const x = X + 2.2 + (q % 3) * .5, z = Z + 2 + Math.floor(q / 3) * .5, y = gY(x, z); mush.push([x, y + .2, z, .4, .4, .4, 0xf2b632, .6 + q * .05]); } }
+{ const gl = LF.spots.glade, X = gl[0], Z = gl[2], gY = (x, z) => LF.gy(x, z), ly = LF.gy(30, 101) + .6;   // the glade in 麦林 shows all six, larger
+  for (let q = 0; q < 3; q++) SP.shelf(28.7 + q * 1.15, ly - .42, 102.3, 0, 1, 1.05, .08 + q * .05);
+  SP.nest(30.3, ly, 101.9, 1.5, .4);
+  for (let q = 0; q < 3; q++) { const x = X - 2.6 + q * 1.05, z = Z - 2.6 + (q % 2) * .8; SP.indigo(x, gY(x, z), z, 1.3 - q * .12, .3 + q * .1, q === 2); }
+  SP.amanita(X + 1.8, gY(X + 1.8, Z - 2), Z - 2, 1.35, .5); SP.amanita(X + 3.1, gY(X + 3.1, Z - .9), Z - .9, 1.1, .62);
+  SP.jack(27.9, gY(27.9, 99.8), 99.8, 1.35, .2); SP.jack(26.6, gY(26.6, 98.6), 98.6, 1.05, .28);
+  SP.chant(X + 2.4, gY(X + 2.4, Z + 2.2), Z + 2.2, 1.45, .6); SP.chant(X + 3.6, gY(X + 3.6, Z + 3.1), Z + 3.1, 1.15, .68); }
 const mushM = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), Math.max(1, mush.length)); mushM.frustumCulled = false; mushM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 mush.forEach((p, k) => mushM.setColorAt(k, new THREE.Color(p[6]))); scene.add(mushM);
 LF.mushUp = (T, u) => sst(5.18 + u * .3, 5.26 + u * .3, T) * (1 - sst(6 + u * .3, 6.1 + u * .3, T));
