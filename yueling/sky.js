@@ -12,10 +12,11 @@ LF.pOfClock = h => { for (let k = 1; k < CK.length; k++) if (h <= CK[k][1]) retu
 const SPELL = [[.16, .34, .8], [.27, .36, .7], [.3, .55, .85], null, null, [.2, .34, .8], [.45, .53, .65], [.1, .24, .85], [.3, .52, .9], [.14, .6, .95], [.2, .62, .95], [.36, .52, .7]];
 const OC = [.42, .36, .55, .28, .34, .3, .1, .26, .18, .6, .52, .45];
 const SKY = { dt: C(0x3d7fd6), dh: C(0xbfdcf2), nt: C(0x060a18), nh: C(0x101a34), tw: C(0xf0a060), twt: C(0x5a5fa8), gt: C(0x8d969d), gh: C(0xc5cacd), st: C(0x3d444e), hz: C(0xd8b98c), hzt: C(0xb9b3a0) };
-// the real moon at 20:00 on the 16th of each month, March 2026 to February 2027: [elongation from the sun, ecliptic latitude] in degrees,
+// the real moon at 20:00 on one night of each month, March 2026 to February 2027: the 16th from June on, and in spring, when the 16th has no moon,
+// the half-moon nights of 25 March, 24 April and 23 May: [elongation from the sun, ecliptic latitude] in degrees,
 // from Meeus's lunar series; the 赋 puts November's meteors on 月半之后夜, and every month's night here is that night
-const MOON = [[334.0, -.8], [353.2, 3.5], [2.3, 5.0], [26.7, 3.2], [35.5, 0], [54.3, -4.0], [69.5, -5.2], [71.8, -4.1], [85.0, -.5], [87.7, 2.6], [104.8, 5.2], [125.7, 3.8]];
-const D16 = [75, 106, 136, 167, 197, 228, 259, 289, 320, 350, 381, 412], EPS = 23.44 * Math.PI / 180;
+const MOON = [[92.6, 4.6], [101.3, 1.9], [96.5, -.4], [26.7, 3.2], [35.5, 0], [54.3, -4.0], [69.5, -5.2], [71.8, -4.1], [85.0, -.5], [87.7, 2.6], [104.8, 5.2], [125.7, 3.8]];
+const D16 = [84, 114, 143, 167, 197, 228, 259, 289, 320, 350, 381, 412], EPS = 23.44 * Math.PI / 180;
 function altaz(dec, H, out) { const sE = Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(H), el = Math.asin(sE); let A = Math.acos(cl((Math.sin(dec) - sE * Math.sin(LAT)) / (Math.cos(el) * Math.cos(LAT)), -1, 1)); if (Math.sin(H) > 0) A = 2 * Math.PI - A; out.set(Math.sin(A) * Math.cos(el), Math.sin(el), -Math.cos(A) * Math.cos(el)); return el; }
 const E = LF.E = { sunDir: new V3(), moonDir: new V3(), moonSun: new V3(), lightDir: new V3(), top: [0, 0, 0], hor: [0, 0, 0], sunCol: [1, 1, 1] };
 

@@ -116,15 +116,17 @@ const RJ = 88, DECK = 7; let wmin = N, wmax = 0;
 for (let i = 0; i < N; i++) if (kind[I(i, RJ)] === K.WATER || kind[I(i, RJ + 1)] === K.WATER) { wmin = Math.min(wmin, i); wmax = Math.max(wmax, i); }
 const bw0 = wmin - 3, bw1 = wmax + 3, hr = new Float32Array(N);
 for (let i = 0; i < N; i++) hr[i] = Math.max(h[I(i, RJ)], h[I(i, RJ + 1)]);
-{ let r = DECK, done = false; for (let i = bw0; i >= 44; i--) { const o = hr[i]; if (!done) { if (i < bw0 - 4 && r >= o) { done = true; } else { hr[i] = r; r += ((bw0 - i) % 3 === 2 ? 0 : 1); } } } }
-{ let r = DECK, done = false; for (let i = bw1; i < 160; i++) { const o = hr[i]; if (!done) { if (r <= o) done = true; else { hr[i] = r; r -= ((i - bw1) % 2 === 1 ? 1 : 0); } } } }
+// the bridge springs from the top of the bluff, comes down slowly across the valley to stand well above the river, and from the east bank the road goes down a ramp to the plain
+let iTop = bw0; while (iTop > 46 && hr[iTop] < 21) iTop--;
+const yTop = hr[iTop], DE = 10, deckY = x => lerp(yTop, DE, cl((x - iTop - 1) / (bw1 - iTop - 1), 0, 1));
+{ let r = DE, done = false; for (let i = bw1; i < 160; i++) { const o = hr[i]; if (!done) { if (r <= o) done = true; else { hr[i] = r; r -= ((i - bw1) % 2 === 1 ? 1 : 0); } } } }
 for (let i = 44; i < 160; i++) {
-  if (i > bw0 && i < bw1) continue;
+  if (i > iTop && i < bw1) continue;
   for (let jj = RJ; jj <= RJ + 1; jj++) { const c = I(i, jj); h[c] = hr[i]; kind[c] = K.ROAD; flag[c] |= F.NOTREE; }
   for (const jj of [RJ - 1, RJ + 2]) { const c = I(i, jj); if (h[c] < hr[i] - 1) h[c] = hr[i] - 1; flag[c] |= F.NOTREE; }
 }
-LF.bridge = { i0: bw0, i1: bw1 + 1, y: DECK, j: RJ };
-LF.roadY = x => { const i = cl(Math.floor(x), 0, N - 1); return (i > bw0 && i < bw1) ? DECK : hr[i]; };
+LF.bridge = { i0: iTop + 1, i1: bw1, y: deckY((bw0 + bw1) / 2), j: RJ, yAt: deckY, r0: bw0, r1: bw1 };
+LF.roadY = x => { const i = cl(Math.floor(x), 0, N - 1); return (x > iTop + 1 && x < bw1) ? deckY(x) : hr[i]; };
 function street(i0, j0, i1, j1, res) {
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = I(i, j); if (kind[c] === K.GRASS) { kind[c] = K.ROAD; flag[c] |= F.NOTREE | (res ? F.RES : 0); } }
 }
@@ -240,15 +242,17 @@ for (const j of [63, 68, 76, 81, 92, 97, 104, 109]) for (const i of [119, 125, 1
   for (const cx of [61.5, 65.5]) B.box(cx - 1.5, h[I(61, 43)], 43.96, cx + 1.5, h[I(61, 43)] + .45, 44.04, col.white); spots.tennis = [61.5, h[I(61, 43)], 43.5];
   for (const g of greens) { const gy = h[I(g[0], g[1])]; B.box(g[0] - .04, gy, g[1] - .04, g[0] + .04, gy + 1.5, g[1] + .04, col.white); B.box(g[0] + .04, gy + 1.1, g[1] - .03, g[0] + .6, gy + 1.5, g[1] + .03, C(0xd43d2f)); } }
 // bridges: the road bridge and the footbridge to the depot
-{ const b = LF.bridge; B.box(b.i0, DECK - .6, RJ - .3, b.i1, DECK, RJ + 2.3, col.conc); B.box(b.i0, DECK, RJ, b.i1, DECK + .04, RJ + 2, col.asphalt);
-  B.box(b.i0, DECK, RJ - .3, b.i1, DECK + .5, RJ - .15, col.conc); B.box(b.i0, DECK, RJ + 2.15, b.i1, DECK + .5, RJ + 2.3, col.conc);
-  for (let i = b.i0 + 3; i < b.i1 - 2; i += 5) B.box(i, 1, RJ + .3, i + .8, DECK - .6, RJ + 1.7, col.conc);
+{ const b = LF.bridge;
+  for (let i = b.i0; i < b.i1; i++) { const y = b.yAt(i + .5), g = Math.min(h[I(i, RJ)], h[I(i, RJ + 1)]);   // deck, girder, parapets, and a pier every sixth cell
+    B.box(i, y - .7, RJ - .3, i + 1, y, RJ + 2.3, col.conc); B.box(i, y, RJ, i + 1, y + .04, RJ + 2, col.asphalt); B.box(i, y - 1.3, RJ + .1, i + 1, y - .7, RJ + 1.9, col.slab);
+    B.box(i, y, RJ - .3, i + 1, y + .5, RJ - .15, col.conc); B.box(i, y, RJ + 2.15, i + 1, y + .5, RJ + 2.3, col.conc);
+    if ((i - b.i0) % 6 === 3 && y - 1.6 - g > 1) { B.box(i + .15, g, RJ + .25, i + .85, y - 1.6, RJ + 1.75, col.conc); B.box(i - .1, y - 1.6, RJ - .1, i + 1.1, y - 1.3, RJ + 2.1, col.conc); } }
   let a = N, z = 0; for (let i = 0; i < N; i++) if (kind[I(i, 78)] === K.WATER) { a = Math.min(a, i); z = Math.max(z, i); }
   B.box(a - 2, 5.3, 77.6, z + 4, 5.7, 78.8, C(0x8f8a80)); for (const zz of [77.6, 78.72]) B.box(a - 2, 5.7, zz, z + 4, 6.5, zz + .08, col.steel);
   for (let i = a + 2; i < z; i += 5) B.box(i, 1, 77.9, i + .6, 5.3, 78.5, col.conc); spots.foot = [a - 2, z + 4, 5.7]; }
 // street lamps and the signal at Third Street
 function lamp(x, z) { const y = h[I(Math.floor(x), Math.floor(z))]; B.box(x - .07, y, z - .07, x + .07, y + 2.5, z + .07, C(0x33363a)); B.box(x - .2, y + 2.5, z - .2, x + .2, y + 2.7, z + .2, C(0x33363a)); lamps.push([x, y + 2.45, z]); }
-for (let i = 46; i < 158; i += 7) { if (i > bw0 - 2 && i < bw1 + 2) continue; lamp(i + .5, RJ - .6); }
+for (let i = 46; i < 158; i += 7) { if (i > iTop - 1 && i < bw1 + 2) continue; lamp(i + .5, RJ - .6); }
 for (let j = 62; j < 118; j += 8) if (j < RJ - 3 || j > RJ + 4) lamp(129.5, j + .5);
 for (let j = 30; j < 110; j += 9) if (j < RJ - 3 || j > RJ + 4) lamp(67.5, j + .5);
 for (let i = 72; i < 100; i += 9) { lamp(i + .5, 41.5); lamp(i + 3.5, 52.9); }
