@@ -97,7 +97,7 @@ function buildList() {
 let lastCap = '', lastM = -1;
 function hud() {
   const m = E.m, md = D.months[m];
-  if (m !== lastM) { lastM = m; if (!LF.act) $('act').textContent = ACT[m][0]; styLabel(); $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
+  if (m !== lastM) { lastM = m; $('ride').hidden = m >= 10; if (!LF.act) $('act').textContent = ACT[m][0]; styLabel(); $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
   const h = E.clock % 24, hh = Math.floor(h), mm = Math.floor((h - hh) * 60), br = BRANCH[Math.floor(((h + 1) % 24) / 2)];
   $('clock').textContent = br + '时 ' + hh + ':' + String(mm - mm % 10).padStart(2, '0') + '　全文与图 ›';
   let c = md.cap[0][1]; for (const q of md.cap) if (E.p >= q[0]) c = q[1];
@@ -117,11 +117,14 @@ function paints(force) {
   if (force || s === 0) LF.paintTerrain(E); if (force || s === 1) LF.paintTrees(E); if (force || s === 2) LF.paintCrops(E);
   if (force || s === 3) LF.paintWater(E, time); if (force || s === 4) { LF.paintWindows(E); LF.paintRoofs(E); } if (force || s === 5) LF.paintMush(E);
 }
-function endAct() { if (!LF.act) return; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); $('hud').textContent = ''; $('pad').hidden = true; padOn = false; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas); setAuto(true); dirty = true; }
+function endAct() { if (!LF.act) return; const rideOn = !!LF.act.ride, rd = LF.rider; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); $('hud').textContent = ''; $('pad').hidden = true; padOn = false; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas);
+  if (rideOn) { document.body.classList.remove('ride'); $('gauge').hidden = $('mini').hidden = $('stick').hidden = true; for (const k in LF.keys) LF.keys[k] = false; LF.rider = null;   // the scooter stays where you stopped, and the camera comes down to look at it
+    if (rd) { LF.scoot.mine = { x: rd.x, z: rd.z, y: rd.y, hd: rd.hd }; setAuto(false); cam.tx = rd.x; cam.tz = rd.z; cam.ty = rd.y; cam.dist = 24; cam.pol = 58 * DEG; cam.lift = 0; cam.az = Math.atan2(-Math.cos(rd.hd), -Math.sin(rd.hd)); } }
+  else setAuto(true); dirty = true; }
 function step(dt) {
   time += dt;
   if (LF.act) { const A = LF.act; A.dt = Math.min(dt, .05); A.t += A.dt; A.st += A.dt; if (g.down) g.t += A.dt; if (!A.look) { lookY *= .86; lookP *= .86; }
-    if (A.t > A.dur || Math.floor(T) !== A.m) endAct(); else if (A.clock) T = A.m + LF.pOfClock(A.clock); }
+    if (A.t > A.dur || (!A.ride && Math.floor(T) !== A.m)) endAct(); else if (A.clock) T = A.m + LF.pOfClock(A.clock); }
   if (recOn && !recA.paused && recA.readyState >= 1 && !scrub) { const a = recA.currentTime; let m = 0; while (m < 11 && a >= REC[m + 1]) m++;   // the reading leads: the preface over a March morning, the coda over a February evening
     T = a < REC[0] ? .3 + .06 * a / REC[0] : a >= REC[12] ? Math.min(11.72, 11.62 + (a - REC[12]) * .001) : Math.min(m + .9999, m + (a - REC[m]) / (REC[m + 1] - REC[m])); dirty = dirty || frame % 6 === 0; }
   else if (playing && !scrub) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
@@ -131,7 +134,7 @@ function step(dt) {
   paints(dirty); dirty = false; if (LF.act && LF.fp) { const f = LF.fp, dx = f[3] - f[0], dy = f[4] - f[1], dz = f[5] - f[2], yaw = Math.atan2(dz, dx) + lookY, pit = cl(Math.atan2(dy, Math.hypot(dx, dz)) + lookP, -1.5, 1.5);   // the eye of the one doing it; a drag turns the head
     camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[0] + Math.cos(yaw) * Math.cos(pit), f[1] + Math.sin(pit), f[2] + Math.sin(yaw) * Math.cos(pit)); if (LF.fpRoll) camera.rotateZ(LF.fpRoll); { const fw = (innerWidth < innerHeight ? 80 : 64) + (LF.fpFov || 0); if (Math.abs(camera.fov - fw) > .25) { camera.fov = fw; camera.updateProjectionMatrix(); } }
     const A = LF.act; if (!!A.pad !== padOn) { padOn = !!A.pad; $('pad').hidden = !padOn; } if (A.pad) { $('paddot').style.left = (50 + 46 * A.pad.cx) + '%'; $('paddot').style.top = (50 - 46 * A.pad.cy) + '%'; { const pv = Math.round(100 * A.pad.pw); if (pv !== padPw) { padPw = pv; $('pad').style.setProperty('--pw', pv); } } if (!!A.pad.on !== padLit) { padLit = !!A.pad.on; $('pad').classList.toggle('on', padLit); } }
-    if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || ACT[A.m][0]) + ' ×'; } }
+    if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || (A.ride ? '滑板车' : ACT[A.m][0])) + ' ×'; } if (A.ride) rideUI(A); }
   g.rel = g.tap = null; draw(); frame++; if (frame % 10 === 0) hud();
 }
 function loop(now) {
@@ -149,11 +152,87 @@ function sndInit() {
   const out = AC.createGain(); out.gain.value = 0; out.connect(AC.destination);
   const band = (type, f, q) => { const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = buf; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(out); s.start(); return g; };
   SN = { out: out, buf: buf, rain: band('bandpass', 2600, .5), wind: band('lowpass', 320, .9), cic: band('bandpass', 5400, 7) };
+  { const o = AC.createOscillator(), f = AC.createBiquadFilter(), gn = AC.createGain(); o.type = 'sawtooth'; o.frequency.value = 80; f.type = 'lowpass'; f.frequency.value = 600; f.Q.value = 2; gn.gain.value = 0; o.connect(f); f.connect(gn); gn.connect(out); o.start(); SN.hum = gn; SN.humO = o; SN.humL = f; }   // the scooter's motor
 }
 function blip(f, dur, vol) { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(SN.out); o.start(t); o.stop(t + dur + .02); }
-function thunder() { const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime + .35; s.buffer = SN.buf; fl.type = 'lowpass'; fl.frequency.value = 140; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.6, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + 3); s.connect(fl); fl.connect(g); g.connect(SN.out); s.start(t); s.stop(t + 3.1); }
+// Distance-aware thunder: rolling lowpass noise + close whip-crack + sub-bass boom (designed by Gemini Neon, round 1)
+function thunderG(dist, str, isCG) {
+  var ctx = AC, buf = SN && SN.buf;
+  if (!ctx || ctx.state !== 'running' || !buf) return;
+  var t0 = ctx.currentTime, far = cl(dist / 145, 0, 1), rnd = Math.random, out = SN.out;
+  var vol = cl(str / (1 + dist * dist / 2400), 0.04, 0.68) * (isCG ? 1 : 0.65), maxO = Math.max(0.05, buf.duration - 0.5);
+  var atk = lerp(0.03, 0.72, far), dur = lerp(3.4, 7.6, far) * (0.85 + rnd() * 0.3);
+  // 1. Rolling lowpass rumble with two secondary swells (upper-channel arrivals & bluff echoes)
+  var src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), fc = lerp(360, 72, far) * (isCG ? 1 : 0.78);
+  src.buffer = buf; src.loop = true; lp.type = 'lowpass'; lp.Q.value = lerp(1.6, 0.9, far);
+  lp.frequency.setValueAtTime(fc, t0); lp.frequency.exponentialRampToValueAtTime(Math.max(38, fc * 0.4), t0 + dur);
+  g.gain.setValueAtTime(1e-4, t0); g.gain.linearRampToValueAtTime(vol, t0 + atk);
+  g.gain.linearRampToValueAtTime(vol * (0.42 + rnd() * 0.22), t0 + atk + dur * 0.22);
+  g.gain.linearRampToValueAtTime(vol * (0.50 + rnd() * 0.28), t0 + atk + dur * 0.38);
+  g.gain.exponentialRampToValueAtTime(1e-4, t0 + dur);
+  src.connect(lp).connect(g).connect(out); src.start(t0, rnd() * maxO); src.stop(t0 + dur + 0.05);
+  // 2. Close whip-crack (bandpass noise burst for nearby CG strikes)
+  if (isCG && dist < 55) {
+    var cs = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), cg = ctx.createGain();
+    cs.buffer = buf; cs.loop = true; bp.type = 'bandpass'; bp.Q.value = 0.85; bp.frequency.setValueAtTime(1400, t0); bp.frequency.exponentialRampToValueAtTime(240, t0 + 0.22);
+    cg.gain.setValueAtTime(1e-4, t0); cg.gain.linearRampToValueAtTime(vol * Math.pow(1 - dist / 55, 1.6) * 1.15, t0 + 0.006); cg.gain.exponentialRampToValueAtTime(1e-4, t0 + 0.28);
+    cs.connect(bp).connect(cg).connect(out); cs.start(t0, rnd() * maxO); cs.stop(t0 + 0.32);
+  }
+  // 3. Sub-bass pressure boom (sweeping triangle wave)
+  if (dist < 115) {
+    var osc = ctx.createOscillator(), og = ctx.createGain(), od = lerp(1.1, 2.2, far);
+    osc.type = 'triangle'; osc.frequency.setValueAtTime(lerp(76, 50, far), t0); osc.frequency.exponentialRampToValueAtTime(26, t0 + od * 0.85);
+    og.gain.setValueAtTime(1e-4, t0); og.gain.linearRampToValueAtTime(vol * (isCG ? 0.3 : 0.13), t0 + atk * 0.7); og.gain.exponentialRampToValueAtTime(1e-4, t0 + od);
+    osc.connect(og).connect(out); osc.start(t0); osc.stop(t0 + od + 0.05);
+  }
+}
+LF.thunder = (d, s, cg) => { if (sndOn && AC) thunderG(d, s, cg); };
 function tone(f0, f1, dur, vol, type) { const o = AC.createOscillator(), gn = AC.createGain(), t = AC.currentTime; if (type) o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + Math.min(.012, dur * .3)); gn.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(gn); gn.connect(SN.out); o.start(t); o.stop(t + dur + .03); }
 function nz(type, f0, f1, dur, vol, q, att) { const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), gn = AC.createGain(), t = AC.currentTime; s.buffer = SN.buf; s.loop = true; fl.type = type; fl.Q.value = q || 1; fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + (att || Math.min(.02, dur * .3))); gn.gain.exponentialRampToValueAtTime(.0005, t + dur); s.connect(fl); fl.connect(gn); gn.connect(SN.out); s.start(t, Math.random()); s.stop(t + dur + .05); }
+// animal calls (designed by Gemini Neon, round 1): a goose's two-part honk, a horse's whinny and snort, a cow's moo, a deer's alarm snort
+function playGooseHonk(ctx, out, vol) {
+  var t = ctx.currentTime, o = ctx.createOscillator(), lfo = ctx.createOscillator();
+  var lg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(460, t + 0.08);
+  o.frequency.setValueAtTime(440, t + 0.14); o.frequency.exponentialRampToValueAtTime(360, t + 0.34);
+  lfo.frequency.value = 30; lg.gain.value = 18; lfo.connect(lg); lg.connect(o.frequency);
+  f.type = 'bandpass'; f.frequency.setValueAtTime(920, t); f.Q.value = 4.2;
+  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol * 0.45, t + 0.03); g.gain.linearRampToValueAtTime(vol * 0.15, t + 0.11);
+  g.gain.linearRampToValueAtTime(vol * 0.55, t + 0.15); g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+  o.connect(f); f.connect(g); g.connect(out); o.start(t); lfo.start(t); o.stop(t + 0.4); lfo.stop(t + 0.4);
+}
+function playHorseWhinny(ctx, out, vol) {
+  var t = ctx.currentTime, o = ctx.createOscillator(), lfo = ctx.createOscillator();
+  var lg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(1120, t); o.frequency.exponentialRampToValueAtTime(460, t + 0.78);
+  lfo.frequency.value = 14; lg.gain.value = 70; lfo.connect(lg); lg.connect(o.frequency);
+  f.type = 'bandpass'; f.frequency.setValueAtTime(1700, t); f.frequency.exponentialRampToValueAtTime(620, t + 0.78); f.Q.value = 3.2;
+  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol * 0.35, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 0.82);
+  o.connect(f); f.connect(g); g.connect(out); o.start(t); lfo.start(t); o.stop(t + 0.85); lfo.stop(t + 0.85);
+}
+function playHorseSnort(ctx, out, vol, noiseBuf) {
+  var t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+  var g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+  s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 340; f.Q.value = 2.0;
+  lfo.frequency.value = 24; lg.gain.value = vol * 0.25;
+  g.gain.setValueAtTime(vol * 0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+  lfo.connect(lg); lg.connect(g.gain); s.connect(f); f.connect(g); g.connect(out);
+  s.start(t); lfo.start(t); s.stop(t + 0.26); lfo.stop(t + 0.26);
+}
+function playCowMoo(ctx, out, vol) {
+  var t = ctx.currentTime, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(126, t); o.frequency.linearRampToValueAtTime(150, t + 0.35); o.frequency.linearRampToValueAtTime(110, t + 1.05);
+  f.type = 'lowpass'; f.Q.value = 3.5; f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(520, t + 0.38); f.frequency.linearRampToValueAtTime(250, t + 1.05);
+  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol * 0.42, t + 0.14); g.gain.setValueAtTime(vol * 0.38, t + 0.72); g.gain.exponentialRampToValueAtTime(0.001, t + 1.12);
+  o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + 1.15);
+}
+function playDeerSnort(ctx, out, vol, noiseBuf) {
+  var t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = noiseBuf; f.type = 'bandpass'; f.Q.value = 2.4; f.frequency.setValueAtTime(2300, t); f.frequency.exponentialRampToValueAtTime(880, t + 0.24);
+  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol * 0.55, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + 0.27);
+  s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + 0.3);
+}
 const later = (ms, f) => setTimeout(() => { if (sndOn && AC) f(); }, ms);
 const SFX = { thud: v => { tone(150, 55, .16, .5 * v); nz('lowpass', 500, 120, .12, .5 * v); }, tock: v => { nz('bandpass', 2600, 1200, .05, .8 * v, 3); tone(520, 260, .06, .35 * v); }, tick: v => tone(1900, 1500, .03, .2 * v), plop: v => tone(520, 190, .12, .4 * v),
   ting: v => { tone(1568, 1568, .5, .14 * v); tone(2349, 2349, .35, .07 * v); }, bell: v => { tone(392, 392, 1.6, .2 * v); tone(784, 784, 1.1, .09 * v); tone(1176, 1176, .7, .05 * v); }, swish: v => nz('bandpass', 600, 2800, .22, .35 * v, 1.2), whoosh: v => nz('bandpass', 300, 1400, .7, .45 * v, .8, .2),
@@ -161,13 +240,19 @@ const SFX = { thud: v => { tone(150, 55, .16, .5 * v); nz('lowpass', 500, 120, .
   match: v => nz('bandpass', 5000, 2500, .22, .28 * v, 2), scrape: v => nz('bandpass', 1800, 1100, .16, .22 * v, 3), rustle: v => nz('bandpass', 4200, 2600, .35, .3 * v, 1.5), cheer: v => nz('bandpass', 700, 1500, 1.3, .3 * v, .6, .3), net: v => nz('bandpass', 1500, 600, .25, .3 * v),
   laugh: v => { for (let k = 0; k < 4; k++) later(k * 110, () => tone(600 + k * 70, 480 + k * 50, .09, .07 * v)); }, whistle: v => tone(2850, 2950, .32, .12 * v), flap: v => { for (let k = 0; k < 4; k++) later(k * 90, () => nz('lowpass', 900, 500, .05, .25 * v)); },
   conk: v => { tone(1700, 2100, .09, .12 * v); later(120, () => tone(2300, 2300, .07, .12 * v)); later(230, () => { for (let k = 0; k < 9; k++) later(k * 32, () => tone(3100 + (k % 2) * 380, 3100, .03, .1 * v)); }); },   // the red-winged blackbird's conk-la-ree
-  check: v => tone(2600, 1900, .045, .14 * v), door: v => tone(140, 90, .2, .3 * v) };
+  check: v => tone(2600, 1900, .045, .14 * v), door: v => tone(140, 90, .2, .3 * v),
+  ring: v => { tone(2380, 2360, .45, .1 * v); tone(3570, 3560, .3, .035 * v); later(150, () => { tone(2380, 2360, .55, .1 * v); tone(3570, 3560, .35, .035 * v); }); },   // a thumb bell, twice
+  droneHum: v => { const t = AC.currentTime, f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.value = 440; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * .35, t + .3); g.gain.linearRampToValueAtTime(0, t + .85); f.connect(g); g.connect(SN.out); for (const hz of [166, 173]) { const o = AC.createOscillator(); o.type = 'triangle'; o.frequency.value = hz; o.connect(f); o.start(t); o.stop(t + .9); } },   // the swarm's distant purr (Gemini's recipe)
+  droneChime: v => { for (const hz of [523, 659, 1046]) tone(hz, hz, .55, .07 * v, 'sine'); },   // a formation locks in
+  bellChime: v => { tone(392, 392, 1.3, .14 * v, 'sine'); tone(784, 784, 1.0, .06 * v, 'sine'); tone(1176, 1176, .8, .035 * v, 'sine'); },   // midnight on New Year's Eve
+  gooseHonk: v => playGooseHonk(AC, SN.out, v), horseWhinny: v => playHorseWhinny(AC, SN.out, v), horseSnort: v => playHorseSnort(AC, SN.out, v, SN.buf), cowMoo: v => playCowMoo(AC, SN.out, v), deerSnort: v => playDeerSnort(AC, SN.out, v, SN.buf),
+  beep: v => { tone(1760, 1760, .07, .08 * v); later(110, () => tone(2350, 2350, .09, .08 * v)); }, honk: v => { tone(392, 392, .32, .07 * v, 'square'); tone(494, 494, .32, .05 * v, 'square'); } };
 LF.sfx = (n, v) => { if (sndOn && AC && SFX[n]) SFX[n](v === undefined ? 1 : v); };
 function sound(dt) {
   if (!sndOn || !AC) return; const m = E.m, k = Math.min(1, dt * 4), set = (g, v) => { g.gain.value += (v - g.gain.value) * k; };
   set(SN.out, playing || LF.act ? (recOn && playing ? .2 : .6) : 0); const A = LF.act || 0; set(SN.rain, Math.max(E.rain, A.rain || 0) * .5); set(SN.wind, .04 + .11 * E.wind * (1 + 2 * E.bz) + .08 * E.snow + .3 * (A.wind || 0));
+  if (SN.hum) { set(SN.hum, A.hum ? .05 * A.hum : 0); if (A.humF) { SN.humO.frequency.value += (A.humF - SN.humO.frequency.value) * k; SN.humL.frequency.value = 250 + A.humF * 3; } }
   set(SN.cic, A.cic !== undefined ? .035 * A.cic * (.6 + .4 * Math.sin(time * 2.3)) : (m === 4 || m === 5) && E.dayl > .8 && E.rain < .1 ? .05 * (.6 + .4 * Math.sin(time * 2.3)) : 0);   // cicadas, July and August days
-  if (LF.flash > .4 && time - thunderAt > 1.5) { thunderAt = time; thunder(); }
   if ((!playing && !LF.act) || time < chirpAt || E.rain > .3) return;
   if (m >= 1 && m <= 3 && E.dayl < .5) { blip(2700 + Math.random() * 500, .09, .05); chirpAt = time + .05 + Math.random() * .22; }   // tree frogs, April to June, dusk and night
   else if (m >= 4 && m <= 7 && E.night > .5) { const f = 4300 + Math.random() * 300; for (let q = 0; q < 3; q++) setTimeout(() => { if (sndOn) blip(f, .035, .03); }, q * 55); chirpAt = time + .25 + Math.random() * .5; }   // crickets, July to October nights
@@ -196,6 +281,35 @@ cv.addEventListener('pointermove', e => { if (e.pointerId !== gid || !LF.act) re
 const gUp = e => { if (e.pointerId !== gid) return; gid = -1; if (!LF.act || !g.down) { g.down = false; return; } g.down = false; gN(e);
   if (g.moved < .025 && g.t < .4) g.tap = { x: g.x, y: g.y }; else g.rel = { dx: g.dx, dy: g.dy, len: Math.hypot(g.dx, g.dy), t: g.t, moved: g.moved }; };
 cv.addEventListener('pointerup', gUp); cv.addEventListener('pointercancel', gUp); addEventListener('blur', () => { gid = -1; g.down = false; });
+// ---------- the scooter (acts.js rides it; here: where it starts, the keys, the stick under the finger, the speed on its display, the minimap)
+LF.keys = { up: false, down: false, left: false, right: false, ring: false };
+const RK = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
+addEventListener('keydown', e => { if (!LF.act || !LF.act.ride) return; if (RK[e.key]) LF.keys[RK[e.key]] = true; else if (e.key === ' ') LF.keys.ring = true; else if (e.key === 'Escape') endAct(); else return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+addEventListener('keyup', e => { if (RK[e.key]) LF.keys[RK[e.key]] = false; }, true); addEventListener('blur', () => { for (const k in LF.keys) LF.keys[k] = false; });
+$('ride').onclick = () => { if (LF.act) { endAct(); return; } const m = Math.floor(T); if (m >= 10 || !LF.rideMap) return; const R = LF.rideMap(), S = LF.scoot; let best = null, bd = 1e9;
+  R.corrals.forEach((q, k) => { const p = R.slot(q, 0), d = Math.hypot(p[0] - cam.tx, p[1] - cam.tz); if (d < bd) { bd = d; best = { x: p[0], z: p[1], hd: q.hd, k: k }; } });   // the scooter nearest to where you were looking
+  if (S.mine) { const d = Math.hypot(S.mine.x - cam.tx, S.mine.z - cam.tz); if (d < bd) { bd = d; best = { x: S.mine.x, z: S.mine.z, hd: S.mine.hd, k: -2 }; } }
+  if (!best) return; if (best.k >= 0) S.taken = best.k; else S.mine = null;
+  actWas = playing; setAuto(false); g.down = false; g.rel = g.tap = null; gid = -1; lookY = lookP = 0; hudWas = hintWas = null; spdWas = -1; for (const k in LF.keys) LF.keys[k] = false;
+  LF.act = { m: m, ride: true, from: best, t: 0, dt: 0, s: 0, st: 0, dur: 1e9, look: false, hint: '', hud: '', clock: E.clock }; setPlay(false); press('act', true);
+  camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp', 'ride'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
+let spdWas = -1, miniBase = null;
+function rideUI(A) {
+  const gz = $('gauge'); let on = false; if (A.gOn && A.gauge) { camera.updateMatrixWorld(); v3.set(A.gauge[0], A.gauge[1], A.gauge[2]).project(camera); if (v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1) { on = true; gz.style.transform = 'translate(' + ((v3.x * .5 + .5) * innerWidth).toFixed(1) + 'px,' + ((.5 - v3.y * .5) * innerHeight).toFixed(1) + 'px) translate(-50%,-50%)'; if (A.speed !== spdWas) { spdWas = A.speed; $('gv').textContent = A.speed; } gz.classList.toggle('night', E.night > .3); } }
+  if (gz.hidden === on) gz.hidden = !on;
+  const sk = $('stick'), show = !!(A.stick && g.down); if (show) { const S = Math.min(innerWidth, innerHeight), R = .15 * S, l = Math.hypot(g.dx, g.dy), f = l > .15 ? .15 / l : 1; sk.style.width = sk.style.height = (2 * R).toFixed(0) + 'px'; sk.style.left = (g.px0 - R).toFixed(0) + 'px'; sk.style.top = (g.py0 - R).toFixed(0) + 'px'; $('knob').style.transform = 'translate(' + (g.dx * f * S).toFixed(1) + 'px,' + (g.dy * f * S).toFixed(1) + 'px)'; }
+  if (sk.hidden === show) sk.hidden = !show;
+  if (A.mini && frame % 2 === 0) miniDraw(A.mini);
+}
+function miniMake() { const b = document.createElement('canvas'); b.width = b.height = N; const c = b.getContext('2d'), im = c.createImageData(N, N), R = LF.rideMap(), { kind, h } = LF;
+  const COL = [[118, 160, 84], [70, 120, 172], [78, 112, 100], [80, 132, 172], [200, 190, 150], [72, 72, 76], [196, 176, 110], [150, 160, 80], [50, 92, 52], [100, 172, 90], [190, 100, 80], [90, 120, 150], [152, 152, 148], [150, 150, 110], [172, 152, 112], [124, 194, 112], [130, 120, 110]];
+  for (let q = 0; q < N * N; q++) { const col = COL[kind[q]] || [128, 128, 128], sh = .72 + .28 * cl((h[q] - 2) / 23, 0, 1), o = q * 4; if (R.solid[q]) { im.data[o] = 66; im.data[o + 1] = 56; im.data[o + 2] = 54; } else { im.data[o] = col[0] * sh; im.data[o + 1] = col[1] * sh; im.data[o + 2] = col[2] * sh; } im.data[o + 3] = 255; }
+  c.putImageData(im, 0, 0); c.fillStyle = 'rgb(96,96,100)'; for (const d of R.decks) c.fillRect(d.x0, d.z0, d.x1 - d.x0, d.z1 - d.z0); return b; }
+function miniDraw(q) { const cv2 = $('mini'); if (cv2.hidden) cv2.hidden = false; const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round((cv2.clientWidth || 128) * dpr); if (cv2.width !== W) cv2.width = cv2.height = W;
+  if (!miniBase) miniBase = miniMake(); const c = cv2.getContext('2d'), Z = 2.2, s = W / N * Z, R = LF.rideMap(); c.imageSmoothingEnabled = false;   // (Gemini round 2) zoomed 2.2x round the rider, so the streets read
+  const vw = N / Z, ox = cl(q[0] - vw / 2, 0, N - vw), oz = cl(q[1] - vw / 2, 0, N - vw); c.fillStyle = '#222'; c.fillRect(0, 0, W, W); c.drawImage(miniBase, ox, oz, vw, vw, 0, 0, W, W); c.save(); c.translate(-ox * s, -oz * s);
+  c.fillStyle = '#1fd0cf'; for (const p of R.corrals) c.fillRect(p.x * s - 2 * dpr, p.z * s - 2 * dpr, 4 * dpr, 4 * dpr);
+  c.save(); c.translate(q[0] * s, q[1] * s); c.rotate(q[2]); c.fillStyle = '#fff'; c.strokeStyle = '#111'; c.lineWidth = 1.5 * dpr; c.beginPath(); c.moveTo(7 * dpr, 0); c.lineTo(-5 * dpr, 4.5 * dpr); c.lineTo(-2.5 * dpr, 0); c.lineTo(-5 * dpr, -4.5 * dpr); c.closePath(); c.stroke(); c.fill(); c.restore(); c.restore(); }
 // ---------- painting styles: the picture is drawn once more through a filter that changes with the month
 // each row: saturation, colour steps, paper grain, ink outline | brush dabs, dots, ink wash, warmth
 const STY = [['淡彩', .85, 0, .5, .15, .35, 0, 0, 0], ['印象', 1.15, 0, .2, 0, 1, 0, 0, .05], ['青绿', 1.1, 6, .35, .35, 0, 0, 0, -.15], ['风暴', .9, 0, .15, 0, .5, 0, 0, -.1], ['点彩', 1.2, 0, .1, 0, 0, 1, 0, .05], ['细描', 1, 0, .25, .35, 0, 0, 0, 0],

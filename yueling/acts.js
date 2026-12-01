@@ -464,6 +464,370 @@ function sled() {
     for (let k = 0; k < 2; k++) { const v = fr((st - .6 - k * 1.4) / 3.4), X = lerp(8.6, 31, v * v * .5 + v * .5), Z = CH.z + (k ? 1.2 : -1.1); if (st > .6 + k * 1.4) { M.box(X, hY(X) + .1, Z, .8, .14, .42, SHIRT[k + 4], 0, 0, Math.atan2(hY(X + 1) - hY(X), 1)); person(X, Z, COAT[k + 1], .7, hY(X) + .15); } } }
 }
 
+// ---------- 滑板车: the shared e-scooters, teal, on campus and in town from March to December (the fleet is taken in for January and February).
+// Ridden standing, in first person, anywhere a scooter can go: streets, paths, lawns, the woods floor, the trail by the river and over the road bridge; not into the water, the reeds, the crops, bare rock, a wall, or up the bluff
+const TEAL = [.05, .6, .6], TYRE = [.07, .07, .08], BARC = [.3, .32, .35], PADC = [.76, .76, .73];
+const CORRALS = [[85.5, 86.5, 0], [74.5, 44.5, 0], [64.5, 76.5, Math.PI / 2], [69.5, 96.5, Math.PI / 2], [69.5, 31.5, Math.PI / 2], [121.5, 85.5, 0], [131.5, 91.5, 0], [143.5, 104.5, Math.PI / 2], [100.5, 80.5, 0]];   // the pads where they wait, three to a pad
+LF.scoot = { taken: -1, mine: null };
+let RM = null;
+function rideMap() {
+  if (RM) return RM;
+  const { N, h, flag, rnd, B, bridge: b, trees, F } = LF, NN = N * N, top = new Float32Array(NN), ok = new Uint8Array(NN), rg = new Float32Array(NN), solid = new Uint8Array(NN), obs = new Map(), RO = [];
+  RO[K.ROAD] = 0; RO[K.COURT] = 0; RO[K.PAVE] = .02; RO[K.TRACK] = .05; RO[K.TRAIL] = .25; RO[K.GREEN] = .25; RO[K.TURF] = .35; RO[K.GRASS] = .45; RO[K.SAND] = .8; RO[K.WOODS] = .65;
+  for (let c = 0; c < NN; c++) { top[c] = h[c]; const r = RO[kind[c]]; if (r !== undefined) { ok[c] = 1; rg[c] = kind[c] === K.GRASS && (flag[c] & (F.TOWN | F.LAWN)) ? .32 : r; } }
+  const decks = [{ x0: b.i0, x1: b.i1, z0: b.j + .08, z1: b.j + 1.92, y: x => b.yAt(x) + .04 }];
+  const r = B.rec;   // houses, halls, walls and stands: whatever stands across most of a cell at a rider's height
+  for (let q = 0; q < r.length; q += 6) { const x0 = r[q], y0 = r[q + 1], z0 = r[q + 2], x1 = r[q + 3], y1 = r[q + 4], z1 = r[q + 5];
+    if (x0 >= b.i0 - .3 && x1 <= b.i1 + .3 && z0 >= b.j - .6 && z1 <= b.j + 2.6) continue;   // the road bridge is ridden on, not round
+    for (let j = Math.max(0, Math.floor(z0)); j <= Math.min(N - 1, Math.floor(z1 - 1e-6)); j++) for (let i = Math.max(0, Math.floor(x0)); i <= Math.min(N - 1, Math.floor(x1 - 1e-6)); i++) {
+      const c = I(i, j), g = h[c], ox = Math.min(x1, i + 1) - Math.max(x0, i), oz = Math.min(z1, j + 1) - Math.max(z0, j); if (ox * oz >= .3 && y0 < g + 1.3 && y1 > g + .35) solid[c] = 1; } }
+  const ob = (x, z, rr, y) => { const c = I(Math.floor(x), Math.floor(z)); let a = obs.get(c); if (!a) obs.set(c, a = []); a.push([x, z, rr, y]); };
+  for (const t of trees) ob(t.x, t.z, t.type === 7 ? 1.45 : t.type === 4 ? t.r * .8 : .45 * Math.max(.8, t.r / 2.2), t.y);   // trunks; a spruce or a redbud by its low crown
+  for (let c = 0; c < NN; c++) if ((flag[c] & F.SLOPE) && (flag[c] & F.RIGHT) && rnd[c] <= .016) ob(c % N + .5, (c / N | 0) + .5, .7 * (1.2 + rnd[c] * 60), h[c]);   // the boulders on the bluff
+  for (const l of LF.lamps) ob(l[0], l[2], .12, l[1] - 2.45);
+  for (const f of LF.fences || []) { const L = Math.hypot(f[2] - f[0], f[3] - f[1]); for (let u = 0; u <= L; u += .45) { const x = lerp(f[0], f[2], u / L), z = lerp(f[1], f[3], u / L); ob(x, z, .16, h[I(Math.floor(x), Math.floor(z))]); } }   // the farm's fences
+  RM = { top, ok, rg, solid, obs, decks };
+  const free = (i, j) => { const c0 = I(i, j); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = I(i + di, j + dj); if (!ok[c] || solid[c] || top[c] !== top[c0] || kind[c] === K.ROAD) return false; }
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = obs.get(I(i + di, j + dj)); if (a && a.some(o => Math.hypot(o[0] - i - .5, o[1] - j - .5) < o[2] + .9)) return false; } return true; };
+  const clear = (x, z, hd) => { for (let d = 1; d <= 5; d++) { const px = x + Math.cos(hd) * d, pz = z + Math.sin(hd) * d, c = I(Math.floor(px), Math.floor(pz)); if (!ok[c] || solid[c] || Math.abs(top[c] - top[I(Math.floor(x), Math.floor(z))]) > 1) return false; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = obs.get(I(Math.floor(px) + di, Math.floor(pz) + dj)); if (a && a.some(o => Math.hypot(o[0] - px, o[1] - pz) < o[2] + .6)) return false; } } return true; };   // and the way ahead of it open, so a ride starts on a clear road
+  RM.corrals = CORRALS.map(([x, z, hd]) => { let best = null, bd = 1e9; for (let dj = -5; dj <= 5; dj++) for (let di = -5; di <= 5; di++) { const i = Math.floor(x) + di, j = Math.floor(z) + dj; if (i < 3 || j < 3 || i > N - 4 || j > N - 4 || !free(i, j) || !clear(i + .5, j + .5, hd)) continue; const d = di * di + dj * dj; if (d < bd) { bd = d; best = [i + .5, j + .5]; } }
+    return best && { x: best[0], z: best[1], y: top[I(best[0] | 0, best[1] | 0)], hd: hd, n: 3 }; }).filter(Boolean);
+  RM.slot = (q, k) => { const sx = -Math.sin(q.hd), sz = Math.cos(q.hd), o = (k - (q.n - 1) / 2) * .45; return [q.x + sx * o, q.z + sz * o]; };
+  return RM;
+}
+function deckAt(x, z) { for (const d of RM.decks) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) return d; return null; }
+// the height the wheels run on: a deck, or the ground smoothed between cells, never pulled up by a wall or down by a drop beside it
+function surf(x, z) { const d = deckAt(x, z); if (d) return d.y(x); const N = LF.N, T = RM.top, u = cl(x - .5, 0, N - 1.001), w = cl(z - .5, 0, N - 1.001), i = Math.floor(u), j = Math.floor(w), fu = u - i, fw = w - j, c0 = T[I(cl(Math.floor(x), 0, N - 1), cl(Math.floor(z), 0, N - 1))], k = v => Math.abs(v - c0) > 1.05 ? c0 : v;
+  return lerp(lerp(k(T[I(i, j)]), k(T[I(i + 1, j)]), fu), lerp(k(T[I(i, j + 1)]), k(T[I(i + 1, j + 1)]), fu), fw); }
+// may the wheels go from one point to the next: not into what is blocked, not up a step of more than a block or down one of more than two; on and off a bridge only at its ends
+function pass(x0, z0, x1, z1) { const N = LF.N; if (x1 < 1 || z1 < 1 || x1 > N - 1 || z1 > N - 1) return false;
+  if (LF.plantBlock && LF.plantBlock(x1, z1)) return false;   // the plant's hall and site fence
+  const d1 = deckAt(x1, z1), d0 = deckAt(x0, z0);
+  if (d1) return d1 === d0 || ((x1 - d1.x0 < .8 || d1.x1 - x1 < .8) && Math.abs(d1.y(x1) - surf(x0, z0)) < 1.1);
+  if (d0 && (z1 < d0.z0 || z1 > d0.z1)) return false;
+  const c1 = I(Math.floor(x1), Math.floor(z1)); if (!RM.ok[c1] || RM.solid[c1]) return false;
+  const c0 = I(Math.floor(x0), Math.floor(z0)); if (c0 === c1 && !d0) return true;
+  const dh = RM.top[c1] - (d0 ? d0.y(x0) : RM.top[c0]); return dh < 1.05 && dh > -2.05; }
+const rough = (x, z) => deckAt(x, z) ? 0 : RM.rg[I(cl(Math.floor(x), 0, LF.N - 1), cl(Math.floor(z), 0, LF.N - 1))];
+function near(x, z) { const out = [], i0 = Math.floor(x), j0 = Math.floor(z), y = surf(x, z); for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = RM.obs.get(I(i0 + di, j0 + dj)); if (a) for (const o of a) if (Math.abs(o[3] - y) < 1.6) out.push(o); } return out; }   // only what stands at the wheels' own level: not a tree on the bank below the bridge
+LF.rideMap = rideMap; LF.scooter = scooter; LF.rideMapNear = (x, z) => near(x, z).map(o => o.map(v => +v.toFixed(2)));
+// --- Veo scooter constants & shared scratch buffers (designed by Gemini Neon, round 1) ---
+var SC = {
+  V_MAX: 2.8, V_DOWN: 3.5, V_REV: -0.65, KMH: 24 / 2.8,
+  A_MOT: 2.75, A_BRK: 4.6, A_REV: 1.6, G_SLOPE: 2.70,
+  DRAG_0: 0.30, DRAG_R: 1.40, DRAG_S: 0.60, DRAG_V2: 0.06,
+  WB: 0.55, STR_LO: 0.58, STR_HI: 0.20, WALK_W: 1.45,
+  LEAN_K: 0.14, LEAN_MAX: 0.24, R_SC: 0.18, REV_HOLD: 0.30,
+  EYE_F: -0.04, EYE_H: 0.96, BAR_F: 0.39, BAR_U: 0.76, BASE_PIT: -0.105,
+  DZ_Y: 0.035, DZ_X: 0.045, FULL_UP: 0.22, FULL_DN: 0.20, FULL_X: 0.24,
+  // Palette (no logos or text)
+  TEAL: [.06, .73, .67], DTEAL: [.04, .52, .48], DARK: [.13, .14, .16],
+  GRIP: [.10, .11, .12], METAL: [.76, .79, .82], LENS: [.95, .96, .90],
+  SCR_OFF: [.05, .08, .09], SCR_ON: [.05, .18, .20], TAIL: [.90, .10, .08],
+  SKIN: [.84, .67, .55], GLOVE: [.19, .20, .24], COAT: [.18, .22, .28],
+  SPR_SLV: [.24, .32, .42], FAL_SLV: [.54, .26, .18],
+  SHOE_W: [.22, .24, .28], SHOE_C: [.28, .20, .14]
+};
+var _p0 = [0, 0, 0], _p1 = [0, 0, 0], _p2 = [0, 0, 0], _p3 = [0, 0, 0];
+
+// Third-person scooter (11 boxes, kickstand deploys when parked lean < -0.13)
+function scooter(x, y, z, hd, lean, steer) {
+  lean = lean || 0; steer = steer || 0;
+  var ch = Math.cos(hd), sh = Math.sin(hd), cln = Math.cos(lean), sln = Math.sin(lean);
+  var ry = -hd, sry = -(hd + steer), rx = lean;
+  var cs = Math.cos(steer), ss = Math.sin(steer);
+  // Local (fwd, up, right) with lean around ground contact line -> world
+  function pt(o, f, u, r) {
+    var up = u * cln - r * sln, rt = r * cln + u * sln;
+    o[0] = x + ch * f - sh * rt; o[1] = y + up; o[2] = z + sh * f + ch * rt;
+  }
+  function bx(f, u, r, sx, sy, sz, c, yw) {
+    pt(_p0, f, u, r); M.box(_p0[0], _p0[1], _p0[2], sx, sy, sz, c, yw, rx, 0);
+  }
+  bx(0, .10, 0, .44, .05, .14, SC.TEAL, ry);              // 1 deck chassis
+  bx(-.01, .13, 0, .38, .015, .11, SC.DARK, ry);          // 2 grip tape
+  bx(-.25, .08, 0, .16, .16, .055, SC.DARK, ry);          // 3 rear wheel
+  bx(.27, .08, 0, .16, .16, .055, SC.DARK, sry);          // 4 front wheel
+  bx(-.24, .175, 0, .14, .035, .07, SC.TEAL, ry);         // 5 rear fender
+  bx(-.31, .175, 0, .025, .03, .045, SC.TAIL, ry);        // 6 taillight
+  pt(_p0, .20, .11, 0); pt(_p1, .26, .17, 0);
+  stick(_p0, _p1, .042, SC.TEAL);                         // 7 front neck
+  pt(_p0, .25, .16, 0); pt(_p1, .15, .72, 0);
+  stick(_p0, _p1, .045, SC.TEAL);                         // 8 main stem
+  bx(.15, .72, 0, .034, .034, .34, SC.DARK, sry);         // 9 handlebar
+  bx(.15 + .02 * cs, .73, .02 * ss, .08, .045, .08, SC.DARK, sry); // 10 console
+  // 11 kickstand: touches ground when parked, tucked flat when upright
+  pt(_p0, -.06, .08, -.065);
+  if (lean < -.13) pt(_p1, -.09, 0, -.15); else pt(_p1, -.20, .085, -.072);
+  stick(_p0, _p1, .018, SC.DARK);
+  if (E.night > .15) {
+    pt(_p0, -.33, .175, 0); G.pt(_p0[0], _p0[1], _p0[2], .22, 1, .12, .08, .65 * E.night);
+  }
+}
+
+// First-person ride loop (called once per frame while riding)
+function ride() {
+  rideMap();
+  var dt = A.dt, keys = LF.keys || {}, cars = LF.cars || [];
+  if (first('init')) {
+    A.x = A.from.x; A.z = A.from.z; A.hd = A.from.hd; A.y = surf(A.x, A.z);
+    A.v = 0; A.str = .18; A.lean = -.16; A.pit = 0; A.slp = 0; A.dist = 0;
+    A.kt = 0; A.kb = 0; A.ks = 0; A.revT = 0; A.bellT = 0; A.bumpCd = 0; A.honkCd = 0;
+    A.gauge = [0, 0, 0]; A.mini = [0, 0, 0]; A._r = {}; A.hud = ''; A.gOn = false; A.speed = 0;
+    A.stopT = 0; A.accP = 0; A.headYaw = 0; A.pv = 0; A.revBeep = false;   // (round 2) brake dive, a look round when stopped, the reverse click
+  }
+  A.bumpCd = Math.max(0, A.bumpCd - dt);
+  A.honkCd = Math.max(0, A.honkCd - dt);
+  A.bellT = Math.max(0, A.bellT - dt);
+
+  var thr = 0, brk = 0, strCmd = 0, viewPit = SC.BASE_PIT, r = rough(A.x, A.z);
+  var snow = r < .05 ? (E.Sroad != null ? E.Sroad : E.S * .4) : E.S;
+  var ch = Math.cos(A.hd), sh = Math.sin(A.hd);
+
+  // Beat 0: unlock scan, beep, stand upright, raise gaze to road
+  if (A.s === 0) {
+    A.stick = false; A.hint = '解锁中…'; A.wind = 0; A.hum = 0; A.humF = 90;
+    if (A.st >= .42 && first('beep')) { sfx('beep', .8); A.gOn = true; }
+    var u = sst(.42, 1.12, A.st);
+    A.lean = lerp(-.16, 0, u); A.str = lerp(.18, 0, u);
+    viewPit = lerp(-.46, SC.BASE_PIT, u);
+    if (A.st >= 1.15 || (A.st > .55 && (keys.up || (GS.down && GS.dy < -.06)))) go(1);
+  } else {
+    // Beat 1: active riding
+    A.stick = true; A.gOn = true;
+    A.hint = A.dist < 2.5 ? '上推加速，下拉刹车' : '滑板车';
+
+    // Bell on quick tap or space bar
+    if (TAP || keys.ring) { sfx('ring', .85); A.bellT = .45; keys.ring = false; }
+
+    // Keyboard input ramps
+    A.kt = cl(A.kt + (keys.up ? 3.2 : -5.0) * dt, 0, 1);
+    A.kb = cl(A.kb + (keys.down ? 4.5 : -6.0) * dt, 0, 1);
+    var kd = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (kd) A.ks = cl(A.ks + kd * 3.8 * dt, -1, 1);
+    else A.ks = Math.abs(A.ks) <= 5.5 * dt ? 0 : A.ks - Math.sign(A.ks) * 5.5 * dt;
+
+    // One-finger stick overrides keyboard while dragging
+    if (GS.down && GS.moved) {
+      var dy = -GS.dy, ax = Math.abs(GS.dx);
+      if (dy > SC.DZ_Y) thr = Math.pow(cl((dy - SC.DZ_Y) / (SC.FULL_UP - SC.DZ_Y), 0, 1), 1.35);
+      if (-dy > SC.DZ_Y) brk = Math.pow(cl((-dy - SC.DZ_Y) / (SC.FULL_DN - SC.DZ_Y), 0, 1), 1.35);
+      if (ax > SC.DZ_X) {
+        var sn = Math.sign(GS.dx) * cl((ax - SC.DZ_X) / (SC.FULL_X - SC.DZ_X), 0, 1);
+        strCmd = sn * (.35 + .65 * Math.abs(sn));
+      }
+    } else {
+      thr = A.kt; brk = A.kb; strCmd = A.ks * (.4 + .6 * Math.abs(A.ks));
+    }
+
+    // Slope sampling & grip
+    var grip = cl(1 - .22 * E.rain - .45 * snow - .25 * r, .32, 1);
+    var rawS = cl((surf(A.x + ch * .45, A.z + sh * .45) - surf(A.x - ch * .45, A.z - sh * .45)) / .9, -.85, .85);
+    A.slp += (rawS - A.slp) * Math.min(1, dt * 9);
+    var sinP = A.slp / Math.sqrt(1 + A.slp * A.slp);
+    A.pit = Math.atan(A.slp);
+
+    // Reverse gate: hold back 0.30 s after stopping to kick-walk backward
+    if (brk > .15 && A.v <= .04) A.revT += dt; else if (thr > .05 || brk < .08) A.revT = 0;
+
+    // Longitudinal forces: slope, BLDC motor curve, brake/reverse, rolling + aero drag
+    var acc = -SC.G_SLOPE * sinP;
+    if (thr > 0 && A.v >= -.05) {
+      var gov = A.v < SC.V_MAX * 1.04 ? cl(1 - .72 * (A.v / SC.V_MAX), 0, 1) : 0;
+      acc += thr * SC.A_MOT * gov * (1 - .52 * r - .25 * snow);
+    }
+    var holdBrake = false;
+    if (brk > 0) {
+      if (A.v > .04) {
+        acc -= brk * SC.A_BRK * grip;
+        if (brk > .65 && A.v > 1.3 && grip < .72 && A.bumpCd <= 0) { sfx('swish', .35); A.bumpCd = .45; }
+      } else if (A.revT > SC.REV_HOLD) {
+        if (A.v > SC.V_REV) acc -= brk * SC.A_REV;
+      } else { holdBrake = true; }
+    }
+    var drag0 = SC.DRAG_0 + SC.DRAG_R * r + SC.DRAG_S * snow;
+    var drag2 = (SC.DRAG_V2 + .65 * r) * A.v * A.v + (A.v > SC.V_MAX ? .85 * (A.v - SC.V_MAX) : 0);
+    if (holdBrake) {
+      A.v *= Math.max(0, 1 - 14 * dt); acc = 0;
+    } else if (Math.abs(A.v) > .01) {
+      acc -= Math.sign(A.v) * (drag0 + drag2);
+    } else if (Math.abs(acc) < drag0) {
+      acc = 0; A.v = 0;
+    }
+    var nv = A.v + acc * dt;
+    if (A.v > 0 && nv < 0 && brk > 0 && A.revT <= SC.REV_HOLD) nv = 0;
+    A.v = cl(nv, SC.V_REV, SC.V_DOWN);
+    // (Gemini round 2) brake dive and launch squat; a click when reverse engages; a whoosh downhill; at a stop the gaze lifts to the horizon and a small sideways push looks round
+    var dv = (A.v - A.pv) / Math.max(dt, .01); A.pv = A.v;
+    A.accP += (cl(dv * .006, -.030, .022) - A.accP) * Math.min(1, dt * 8);
+    if (A.revT > SC.REV_HOLD && !A.revBeep) { sfx('tick', .25); A.revBeep = true; }
+    if (A.revT === 0) A.revBeep = false;
+    if (A.v > 2.95 && A.bumpCd <= 0) { sfx('whoosh', .22); A.bumpCd = 1.4; }
+    if (Math.abs(A.v) < .04 && thr < .05 && brk < .05) {
+      A.stopT += dt;
+      if (A.stopT > .35 && Math.abs(strCmd) < .55) { A.headYaw = cl(A.headYaw + strCmd * 1.4 * dt, -.52, .52); strCmd = 0; }
+    } else { A.stopT = 0; A.headYaw *= Math.max(0, 1 - 9 * dt); }
+    viewPit = lerp(SC.BASE_PIT, -.025, sst(.45, 1.35, A.stopT)) + A.accP;
+
+    // Steering (speed-limited bicycle model blended into low-speed foot pivot) & lean
+    var maxStr = lerp(SC.STR_LO, SC.STR_HI, sst(.3, SC.V_MAX, Math.abs(A.v))) * (.72 + .28 * grip);
+    A.str += (strCmd * maxStr - A.str) * Math.min(1, dt * 10);
+    var omega = lerp(strCmd * SC.WALK_W, (A.v / SC.WB) * Math.tan(A.str), sst(.06, .28, Math.abs(A.v)));
+    A.hd += omega * dt;
+    A.lean += (cl(A.v * omega * SC.LEAN_K, -SC.LEAN_MAX, SC.LEAN_MAX) - A.lean) * Math.min(1, dt * 7);
+
+    // Move & resolve collisions: walls/parapets -> trees/posts -> cars
+    ch = Math.cos(A.hd); sh = Math.sin(A.hd);
+    var nx = A.x + ch * A.v * dt, nz = A.z + sh * A.v * dt;
+    var bump = function (imp) {
+      if (imp > .45 && A.bumpCd <= 0) {
+        sfx('thud', cl(imp * .42, .25, .85));
+        A.shk = Math.max(A.shk || 0, cl(imp * .028, .025, .07));
+        A.bumpCd = .35;
+      }
+    };
+    var nose = function (x, z) { return A.v <= .05 || pass(x, z, x + ch * .36, z + sh * .36); };   // (round 2) forward only, 0.36 ahead   // (integration) the front wheel and the bar must not go into a wall either
+    if (!pass(A.x, A.z, nx, nz) || !nose(nx, nz)) {
+      var px = pass(A.x, A.z, nx, A.z) && nose(nx, A.z), pz = pass(A.x, A.z, A.x, nz) && nose(A.x, nz);
+      if (px && !pz) { nz = A.z; bump(Math.abs(sh * A.v)); A.v *= cl(Math.abs(ch) * .92, .2, .92); }
+      else if (pz && !px) { nx = A.x; bump(Math.abs(ch * A.v)); A.v *= cl(Math.abs(sh) * .92, .2, .92); }
+      else { nx = A.x; nz = A.z; bump(Math.abs(A.v)); A.v *= -.15; }
+    }
+    var obs = near(nx, nz);
+    if (LF.roadAnimals) for (var ra = 0; ra < LF.roadAnimals.length; ra++) { var an = LF.roadAnimals[ra]; if (Math.abs(an.x - nx) < 2 && Math.abs(an.z - nz) < 2) obs.push([an.x, an.z, an.type === 'deer' ? .32 : .2, A.y]); }   // a deer or goose on the road is in the way too
+    for (var i = 0; i < obs.length; i++) {
+      var o = obs[i], dx = nx - o[0], dz = nz - o[1], d = Math.hypot(dx, dz), md = o[2] + SC.R_SC;
+      if (d < md && d > 1e-4) {
+        var ux = dx / d, uz = dz / d, tx = o[0] + ux * md, tz = o[1] + uz * md;
+        if (pass(A.x, A.z, tx, tz)) { nx = tx; nz = tz; } else { nx = A.x; nz = A.z; }
+        var vn = -(ch * ux + sh * uz) * A.v;
+        if (vn > .12) {
+          bump(vn);
+          A.hd += Math.sign(-sh * ux + ch * uz || 1) * cl(vn * .14, 0, .22);
+          A.v *= cl(1 - (vn / (Math.abs(A.v) + .1)) * .65, .18, .92);
+        }
+      }
+    }
+    // (Gemini round 2) cars: a nudge to slip past a slower car going the same way, a soft match behind it, a hard knock only head-on or from the side
+    for (var j = 0; j < cars.length; j++) {
+      var c = cars[j], sameDir = ch * c[2] > .45;
+      var behind = (c[0] - nx) * c[2];
+      var adz = Math.abs(nz - c[1]), adx = Math.abs(nx - c[0]);
+      if (sameDir && A.v > .6 && behind > .75 && behind < 3.4 && adz < .50) {
+        var passZ = c[1] > 89 ? 88.95 : 89.05, wantSide = Math.sign(passZ - nz || -c[2]);
+        if (Math.abs(strCmd) < .35) A.hd += wantSide * c[2] * -.42 * dt;
+      }
+      if (!sameDir && (nx - c[0]) * c[2] > .8 && (nx - c[0]) * c[2] < 3.6 && adz < .55 && A.honkCd <= 0) { sfx('honk', .65); A.honkCd = 2.5; }
+      if (adx < .78 && adz < .41) {
+        if (sameDir && behind > .25) {
+          nx = c[0] - c[2] * .80;
+          var slipZ = nz + Math.sign((c[1] > 89 ? 88.9 : 89.1) - nz || -c[2]) * 1.1 * dt;
+          if (pass(A.x, A.z, nx, slipZ)) nz = slipZ;
+          A.v = Math.min(A.v, 1.25);
+        } else {
+          var cx2 = nx, cz2 = nz;
+          if ((.41 - adz) <= (.78 - adx) + .12) cz2 = c[1] + (nz >= c[1] ? .42 : -.42);
+          else cx2 = c[0] + (nx >= c[0] ? .79 : -.79);
+          if (pass(A.x, A.z, cx2, cz2)) { nx = cx2; nz = cz2; } else { nx = A.x; nz = A.z; }
+          if (A.honkCd <= 0) { sfx('honk', .9); A.honkCd = 1.6; }
+          bump(Math.max(Math.abs(A.v), 1.4)); A.v *= .25;
+        }
+      }
+    }
+    A.dist += Math.hypot(nx - A.x, nz - A.z);
+    A.x = nx; A.z = nz; A.y = surf(A.x, A.z);
+    A.wind = cl((Math.abs(A.v) - .6) / 2.6, 0, 1);
+    A.hum = thr > .04 ? cl(.18 + thr * .55 + Math.abs(A.v) / SC.V_MAX * .25, 0, 1) : cl(Math.abs(A.v) / SC.V_MAX * .18, 0, .2);
+    A.humF = 110 + Math.abs(A.v) * 95 + thr * 35;
+  }
+
+  // Publish HUD, audio, minimap, and world rider handle
+  A.speed = Math.round(Math.abs(A.v) * SC.KMH);
+  A.mini[0] = A.x; A.mini[1] = A.z; A.mini[2] = A.hd;
+  A._r.x = A.x; A._r.z = A.z; A._r.y = A.y; A._r.hd = A.hd; A._r.v = A.v; LF.rider = A._r;
+
+  // Orthonormal scooter basis (F pitched, U/R rolled by lean) + surface bob
+  ch = Math.cos(A.hd); sh = Math.sin(A.hd);
+  var cp = Math.cos(A.pit), sp = Math.sin(A.pit), cln = Math.cos(A.lean), sln = Math.sin(A.lean);
+  var Fx = ch * cp, Fy = sp, Fz = sh * cp;
+  var U0x = -ch * sp, U0y = cp, U0z = -sh * sp, R0x = -sh, R0z = ch;
+  var Ux = U0x * cln + R0x * sln, Uy = U0y * cln, Uz = U0z * cln + R0z * sln;
+  var Rx = R0x * cln - U0x * sln, Ry = -U0y * sln, Rz = R0z * cln - U0z * sln;
+  var spdF = sst(.08, 1.4, Math.abs(A.v));
+  var bob = (.002 + .017 * r) * spdF * (.6 * Math.sin(A.dist * 19) + .4 * Math.sin(A.dist * 31));
+  if (A.v < -.05) bob += .012 * Math.sin(A.dist * 12);
+
+  var wp = function (o, f, u2, rt) {
+    o[0] = A.x + Fx * f + Ux * u2 + Rx * rt;
+    o[1] = A.y + Fy * f + Uy * u2 + Ry * rt;
+    o[2] = A.z + Fz * f + Uz * u2 + Rz * rt;
+  };
+  var cs = Math.cos(A.str), ss = Math.sin(A.str);
+  var bp = function (o, df, du, dr) { wp(o, SC.BAR_F + df * cs - dr * ss, SC.BAR_U + du + bob, df * ss + dr * cs); };
+
+  // Camera: look into turns, 85% hill pitch, VOR roll, speed FOV
+  wp(_p0, SC.EYE_F, SC.EYE_H + bob * .45, 0);
+  var lyw = A.hd + A.str * .42 + A.lean * .35 + (A.headYaw || 0), cpit = A.pit * .85 + viewPit;
+  var ccp = Math.cos(cpit);
+  eye(_p0[0], _p0[1], _p0[2], _p0[0] + Math.cos(lyw) * ccp * 10, _p0[1] + Math.sin(cpit) * 10, _p0[2] + Math.sin(lyw) * ccp * 10);
+  LF.fpRoll = -A.lean * .85;
+  LF.fpFov = 7 * sst(.5, 3.3, A.v);
+
+  // First-person scooter geometry (22 boxes)
+  // (Gemini round 2) slimmer sleeves entering from the lower corners, hands round the grips with thumbs, a bar narrow enough for a 390-px phone
+  var ry = -A.hd, sry = -(A.hd + A.str), cold = E.m === 0 || E.m >= 8, sum = E.m >= 3 && E.m <= 5;
+  var handC = cold ? SC.GLOVE : SC.SKIN;
+  var slvC = sum ? SC.SKIN : cold ? SC.COAT : (E.m >= 6 ? SC.FAL_SLV : SC.SPR_SLV);
+  var slvTh = sum ? .032 : cold ? .046 : .038;
+  wp(_p0, .46, .14 + bob, 0); bp(_p1, 0, -.01, 0); stick(_p0, _p1, .034, SC.TEAL);                       // stem
+  bp(_p0, 0, -.044, 0); M.box(_p0[0], _p0[1], _p0[2], .044, .038, .044, SC.DTEAL, sry, A.lean, A.pit);  // collar
+  bp(_p0, 0, 0, -.148); bp(_p1, 0, 0, .148); stick(_p0, _p1, .020, SC.DARK);                            // handlebar
+  bp(_p0, 0, 0, -.112); M.box(_p0[0], _p0[1], _p0[2], .027, .027, .068, SC.GRIP, sry, A.lean, A.pit);  // grips
+  bp(_p0, 0, 0, .112); M.box(_p0[0], _p0[1], _p0[2], .027, .027, .068, SC.GRIP, sry, A.lean, A.pit);
+  bp(_p0, .008, .013, 0); M.box(_p0[0], _p0[1], _p0[2], .060, .022, .068, SC.DARK, sry, A.lean, A.pit); // console
+  bp(_p0, .002, .025, 0); M.box(_p0[0], _p0[1], _p0[2], .044, .006, .054, A.gOn ? SC.SCR_ON : SC.SCR_OFF, sry, A.lean, A.pit);
+  A.gauge[0] = _p0[0]; A.gauge[1] = _p0[1] + .005; A.gauge[2] = _p0[2];
+  bp(_p0, .004, .017, -.066 + (A.bellT > 0 ? .004 * Math.sin(A.bellT * 60) : 0));                       // bell, brake lever, thumb throttle, headlight
+  M.box(_p0[0], _p0[1], _p0[2], .022, .017, .022, SC.METAL, sry, A.lean, A.pit);
+  bp(_p0, .038 - brk * .018, -.003, -.096); M.box(_p0[0], _p0[1], _p0[2], .011, .009, .052, SC.METAL, sry, A.lean, A.pit);
+  bp(_p0, -.016, .007 - thr * .011, .068); M.box(_p0[0], _p0[1], _p0[2], .019, .013, .022, SC.TEAL, sry, A.lean, A.pit);
+  bp(_p0, .036, -.022, 0); M.box(_p0[0], _p0[1], _p0[2], .030, .028, .040, SC.DARK, sry, A.lean, A.pit);
+  bp(_p0, .052, -.022, 0); M.box(_p0[0], _p0[1], _p0[2], .008, .019, .028, SC.LENS, sry, A.lean, A.pit);
+  bp(_p0, 0, .002, -.112); M.box(_p0[0], _p0[1], _p0[2], .042, .036, .048, handC, sry, A.lean, A.pit);  // hands, thumbs, forearms
+  bp(_p0, -.010, .009, -.084); M.box(_p0[0], _p0[1], _p0[2], .026, .016, .018, handC, sry, A.lean, A.pit);
+  bp(_p2, -.026, -.012, -.116); wp(_p3, .04, .44, -.26); stick(_p3, _p2, slvTh, slvC);
+  bp(_p0, 0, .002, .112); M.box(_p0[0], _p0[1], _p0[2], .042, .036, .048, handC, sry, A.lean, A.pit);
+  bp(_p0, -.010, .009, .084); M.box(_p0[0], _p0[1], _p0[2], .026, .016, .018, handC, sry, A.lean, A.pit);
+  bp(_p2, -.026, -.012, .116); wp(_p3, .04, .44, .26); stick(_p3, _p2, slvTh, slvC);
+  // Deck & staggered shoes (visible when looking down during unlock or steep drops)
+  wp(_p0, .14, .085, 0); M.box(_p0[0], _p0[1], _p0[2], .40, .032, .12, SC.TEAL, ry, A.lean, A.pit);
+  wp(_p0, .14, .106, 0); M.box(_p0[0], _p0[1], _p0[2], .36, .014, .10, SC.DARK, ry, A.lean, A.pit);
+  var shoeC = cold ? SC.SHOE_C : SC.SHOE_W;
+  wp(_p0, .21, .14, -.02); M.box(_p0[0], _p0[1], _p0[2], .16, .052, .064, shoeC, ry + .15, A.lean, A.pit);
+  wp(_p0, .03, .14, .025); M.box(_p0[0], _p0[1], _p0[2], .16, .052, .064, shoeC, ry - .25, A.lean, A.pit);
+
+  // Night lights, unlock scan glint, rain/snow spray
+  var lit = cl(E.night * 1.15 + E.fog * .4 + E.oc * .25, 0, 1);
+  if (A.s === 0 && !A.gOn) {
+    bp(_p0, .004, .034, lerp(-.024, .024, cl(A.st / .42, 0, 1)));
+    G.pt(_p0[0], _p0[1], _p0[2], .05, .15, .95, .88, .75);
+  }
+  if (A.gOn) G.pt(A.gauge[0], A.gauge[1], A.gauge[2], .026, .10, .88, .80, .05 + .13 * lit);   // (round 2) a small dash glow, not a halo
+  if (lit > .05) {
+    bp(_p0, .072, -.024, 0); G.pt(_p0[0], _p0[1], _p0[2], .09, .98, .98, .90, .28 + .42 * lit);
+    var bhd = A.hd + A.str * .65, bch = Math.cos(bhd), bsh = Math.sin(bhd), brx = -bsh, brz = bch;
+    var bm = [[2.2, 0, .24, 1.8, .68], [3.5, -.42, .28, 2.2, .52], [3.5, .42, .28, 2.2, .52], [5.2, -.72, .32, 2.8, .36], [5.2, .72, .32, 2.8, .36], [7.2, 0, .38, 3.4, .22]];   // (round 2) a six-sprite cone on the road ahead
+    for (var k = 0; k < 6; k++) { var b = bm[k], lx = A.x + bch * b[0] + brx * b[1], lz = A.z + bsh * b[0] + brz * b[1]; G.pt(lx, surf(lx, lz) + b[2], lz, b[3], 1.0, .98, .88, b[4] * lit); }
+    if (E.fog > .2 || E.rain > .3) { wp(_p0, 1.1, .64, 0); Sm.pt(_p0[0], _p0[1], _p0[2], .75, .85, .9, .9, .14 * lit * Math.max(E.fog, E.rain)); }
+    if (brk > .1) { wp(_p0, -.55, .14, 0); G.pt(_p0[0], _p0[1], _p0[2], .7, 1, .12, .08, .25 * lit); }
+  }
+  if (Math.abs(A.v) > .6 && (E.rain > .2 || snow > .15)) {
+    var sd = (A.t * 30 & 1) ? .11 : -.11;
+    wp(_p0, -.32, .12, sd);
+    Sm.pt(_p0[0], _p0[1], _p0[2], .22, snow > .15 ? .92 : .75, snow > .15 ? .94 : .78, .85, .28 * Math.max(E.rain, snow));
+  }
+}
+
 const ACTS = [reedbirds, kick, capsUp, gather, float, mushrooms, golf, campfire, stargaze, breath, rake, sled];
-LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; ACTS[A.m](); if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
+LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; if (A.ride) ride(); else { LF.rider = null; ACTS[A.m](); } if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
 })();

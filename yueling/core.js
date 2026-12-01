@@ -34,6 +34,7 @@ Geo.prototype.quad = function (a, b, c, d, nx, ny, nz, col) {
   this.ix.push(s, s + 1, s + 2, s, s + 2, s + 3); return s;
 };
 Geo.prototype.box = function (x0, y0, z0, x1, y1, z1, col, roofs) {
+  if (this.rec) this.rec.push(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1));   // the solid things the scooter has to go round
   const s = this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], 0, 1, 0, col);
   if (roofs) roofs.push({ s: s, c: col });
   this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 1, 0, 0, col);
@@ -117,7 +118,7 @@ for (let i = 0; i < N; i++) if (kind[I(i, RJ)] === K.WATER || kind[I(i, RJ + 1)]
 const bw0 = wmin - 3, bw1 = wmax + 3, hr = new Float32Array(N);
 for (let i = 0; i < N; i++) hr[i] = Math.max(h[I(i, RJ)], h[I(i, RJ + 1)]);
 // the bridge springs from the top of the bluff, comes down slowly across the valley to stand well above the river, and from the east bank the road goes down a ramp to the plain
-let iTop = bw0; while (iTop > 46 && hr[iTop] < 21) iTop--;
+let iTop = bw0; while (iTop > 46 && hr[iTop] < 21) iTop--; while (iTop > 46 && hr[iTop] < hr[iTop - 1]) iTop--;   // from the last level cell of the plateau, so the road does not dip before the bridge
 const yTop = hr[iTop], DE = 10, deckY = x => lerp(yTop, DE, cl((x - iTop - 1) / (bw1 - iTop - 1), 0, 1));
 { let r = DE, done = false; for (let i = bw1; i < 160; i++) { const o = hr[i]; if (!done) { if (r <= o) done = true; else { hr[i] = r; r -= ((i - bw1) % 2 === 1 ? 1 : 0); } } } }
 for (let i = 44; i < 160; i++) {
@@ -158,6 +159,11 @@ for (let g = 0; g < 18; g++) { const gi = 46 + (g % 6) * 5 + Math.floor(hash2(g,
   if (!(flag[I(gi, gj)] & F.GOLF)) continue; rect(gi - 1, gj - 1, gi + 2, gj + 2, c => { if (flag[c] & F.GOLF) flag[c] |= F.NOTREE; });
   rect(gi, gj, gi + 2, gj + 2, c => { if (flag[c] & F.GOLF) { kind[c] = K.GREEN; flag[c] |= F.NOTREE; } }); greens.push([gi + 1, gj + 1]);
   const bs = g % 2 ? 3 : -2; rect(gi + bs, gj + (g % 3), gi + bs + 1, gj + (g % 3) + 1, c => { if ((flag[c] & F.GOLF) && kind[c] !== K.GREEN) { kind[c] = K.SAND; flag[c] |= F.NOTREE; } }); }
+// the SK hynix plant's site in the north-west corner, levelled to 24, and its access road: east along z 8-9 from the gate at (42, 10), then south along x 69-70 to the campus road
+for (let j = 0; j < 16; j++) for (let i = 0; i < 44; i++) { const c = I(i, j); h[c] = 24; kind[c] = K.GRASS; flag[c] |= F.NOTREE; }
+for (let i = 42; i < 71; i++) for (let j = 8; j < 10; j++) { const c = I(i, j); kind[c] = K.ROAD; flag[c] |= F.NOTREE; flag[c] &= ~F.GOLF; }
+for (let j = 10; j < 28; j++) for (let i = 69; i < 71; i++) { const c = I(i, j); kind[c] = K.ROAD; flag[c] |= F.NOTREE; flag[c] &= ~F.GOLF; }
+for (let i = 68; i < 71; i++) { const c = I(i, 27); kind[c] = K.ROAD; flag[c] |= F.NOTREE; flag[c] &= ~F.GOLF; }
 // the airport south-west of campus (the university is known for flight) and the kart oval where April's race is run; each takes the nearest flat, open ground
 function flatSpot(w, d, cx, cz) { let best = null, bd = 1e9; for (let j = 4; j < N - d - 4; j++) for (let i = 4; i < N - w - 4; i++) { const dd = Math.hypot(i + w / 2 - cx, j + d / 2 - cz); if (dd >= bd) continue; let lo = 99, hi = 0, ok = true;
     for (let b = 0; b < d && ok; b++) for (let a = 0; a < w; a++) { const c = I(i + a, j + b), k = kind[c]; if ((k !== K.GRASS && k !== K.WHEAT && k !== K.CORN) || (flag[c] & (F.TOWN | F.GOLF | F.NOTREE | F.SLOPE | F.FLOOD)) || !(flag[c] & F.RIGHT) || (i + a > 10 && i + a < 52 && j + b > 78 && j + b < 122)) { ok = false; break; } lo = Math.min(lo, h[c]); hi = Math.max(hi, h[c]); }
@@ -171,7 +177,7 @@ rect(141, 104, 151, 113, c => { if (kind[c] === K.GRASS) { kind[c] = K.TURF; fla
 rect(74, 75, 83, 84, c => { if (kind[c] === K.GRASS) { kind[c] = K.TURF; flag[c] |= F.LAWN | F.NOTREE; } });
 
 // ---------- buildings
-const B = LF.B = new Geo(), WN = LF.WN = new Geo(), wins = LF.wins = [], roofs = LF.roofs = [], chim = LF.chim = [], lamps = LF.lamps = [];
+const B = LF.B = new Geo(); B.rec = []; const WN = LF.WN = new Geo(), wins = LF.wins = [], roofs = LF.roofs = [], chim = LF.chim = [], lamps = LF.lamps = []; LF.houses = [];
 const col = { base: C(0xd8d4c8), slab: C(0x7b756c), stone: C(0xcfc6b0), asphalt: C(0x47474b), conc: C(0x9a9a96), wood: C(0x8a6a48), log: C(0x6b4a2e), white: C(0xeeeeea), steel: C(0x7d8791) };
 const BRICK = [0x8a4636, 0x94503c, 0x7d4034, 0x9a5a44], WALLS = [0xe8e0cf, 0xcfd8dc, 0xd9c9a8, 0xb8c4a8, 0xf0ece2, 0xc9b79c, 0xa9b8c4], ROOFS = [0x5a5350, 0x6e4b3c, 0x4d5560, 0x7a3b32], SHOPS = [0x9a5a44, 0xb08060, 0xc9bfa8, 0x7f4a3c, 0xa39680];
 const pick = a => C(a[Math.floor(rand() * a.length)]);
@@ -208,7 +214,7 @@ function house(i0, j0, w, d, tag) {
   B.box(i0, y, j0, i0 + w, y + H, j0 + d, pick(WALLS));
   B.box(i0 - .25, y + H, j0 - .25, i0 + w + .25, y + H + .5, j0 + d + .25, rc, roofs);
   if (w >= d) B.box(i0 - .25, y + H + .5, j0 + d * .22, i0 + w + .25, y + H + 1.05, j0 + d * .78, rc, roofs); else B.box(i0 + w * .22, y + H + .5, j0 - .25, i0 + w * .78, y + H + 1.05, j0 + d + .25, rc, roofs);
-  B.box(i0 + .3, y + H, j0 + .3, i0 + .8, y + H + 1.7, j0 + .8, C(0x7a5548)); chim.push([i0 + .55, y + H + 1.8, j0 + .55]);
+  B.box(i0 + .3, y + H, j0 + .3, i0 + .8, y + H + 1.7, j0 + .8, C(0x7a5548)); chim.push([i0 + .55, y + H + 1.8, j0 + .55]); LF.houses.push([i0 + w / 2, y, j0 + d / 2, w / 2, d / 2]);
   windowsOn(i0, y, j0, i0 + w, j0 + d, 1, H, tag, .55);
   return { x: i0 + w / 2, y: y, z: j0 + d / 2, top: y + H };
 }
@@ -253,10 +259,18 @@ if (LF.airport) { const a = LF.airport, y = a.y; B.box(a.x0 + 1, y, a.z - 3.6, a
   const jx = a.x0 + 8, jz = a.z - 2.4; B.box(jx, y + .25, jz - .16, jx + 2.4, y + .6, jz + .16, col.white); B.box(jx + .9, y + .32, jz - 1.1, jx + 1.4, y + .4, jz + 1.1, col.white); B.box(jx, y + .5, jz - .04, jx + .4, y + 1, jz + .04, C(0xb5332a)); B.box(jx, y + .5, jz - .45, jx + .3, y + .56, jz + .45, col.white); }   // a small jet on the apron
 // bridges: the road bridge and the footbridge to the depot
 { const b = LF.bridge;
-  for (let i = b.i0; i < b.i1; i++) { const y = b.yAt(i + .5), g = Math.min(h[I(i, RJ)], h[I(i, RJ + 1)]);   // deck, girder, parapets, and a pier every sixth cell
-    B.box(i, y - .7, RJ - .3, i + 1, y, RJ + 2.3, col.conc); B.box(i, y, RJ, i + 1, y + .04, RJ + 2, col.asphalt); B.box(i, y - 1.3, RJ + .1, i + 1, y - .7, RJ + 1.9, col.slab);
-    B.box(i, y, RJ - .3, i + 1, y + .5, RJ - .15, col.conc); B.box(i, y, RJ + 2.15, i + 1, y + .5, RJ + 2.3, col.conc);
-    if ((i - b.i0) % 6 === 3 && y - 1.6 - g > 1) { B.box(i + .15, g, RJ + .25, i + .85, y - 1.6, RJ + 1.75, col.conc); B.box(i - .1, y - 1.6, RJ - .1, i + 1.1, y - 1.3, RJ + 2.1, col.conc); } }
+  // one smooth slope from the plateau's edge down to the east bank: a sloped box is given by its two ends, its thickness and its sides
+  const ramp = (xa, xb, z0, z1, up, dn, c) => { const ya = b.yAt(xa) + up, yb = b.yAt(xb) + up, ga = b.yAt(xa) - dn, gb = b.yAt(xb) - dn, s = (yb - ya) / (xb - xa), l = Math.hypot(s, 1);
+    B.quad([xa, ya, z1], [xb, yb, z1], [xb, yb, z0], [xa, ya, z0], -s / l, 1 / l, 0, c); B.quad([xa, ga, z0], [xb, gb, z0], [xb, gb, z1], [xa, ga, z1], s / l, -1 / l, 0, c);
+    B.quad([xa, ga, z1], [xb, gb, z1], [xb, yb, z1], [xa, ya, z1], 0, 0, 1, c); B.quad([xb, gb, z0], [xa, ga, z0], [xa, ya, z0], [xb, yb, z0], 0, 0, -1, c);
+    B.quad([xb, gb, z1], [xb, gb, z0], [xb, yb, z0], [xb, yb, z1], 1, 0, 0, c); B.quad([xa, ga, z0], [xa, ga, z1], [xa, ya, z1], [xa, ya, z0], -1, 0, 0, c); };
+  ramp(b.i0, b.i1, RJ - .3, RJ + 2.3, 0, .7, col.conc); ramp(b.i0, b.i1, RJ + .1, RJ + 1.9, -.7, 1.3, col.slab);   // the girder, and the slab under it
+  ramp(b.i0, b.i1, RJ, RJ + 2, .04, 0, col.asphalt);                                                           // the roadway
+  ramp(b.i0, b.i1, RJ - .3, RJ - .15, .5, 0, col.conc); ramp(b.i0, b.i1, RJ + 2.15, RJ + 2.3, .5, 0, col.conc);   // the parapets
+  for (let x = b.i0 + .6; x < b.i1 - .6; x += 1.4) ramp(x, x + .7, RJ + .96, RJ + 1.04, .05, -.03, col.white);   // the centre line, dashed
+  for (let i = b.i0; i < b.i1; i++) { const y = b.yAt(i + .5), g = Math.min(h[I(i, RJ)], h[I(i, RJ + 1)]);   // a pier every sixth cell
+    if ((i - b.r0 + 1) % 6 === 0 && y - 1.6 - g > 1) { B.box(i + .15, g, RJ + .25, i + .85, y - 1.6, RJ + 1.75, col.conc); B.box(i - .1, y - 1.6, RJ - .1, i + 1.1, y - 1.3, RJ + 2.1, col.conc); } }
+  for (let x = b.i0 + 2; x < b.i1 - 1; x += 4) for (const zz of [RJ - .22, RJ + 2.22]) { const y = b.yAt(x) + .5; B.box(x - .06, y, zz - .06, x + .06, y + 2, zz + .06, C(0x33363a)); B.box(x - .18, y + 2, zz - .18, x + .18, y + 2.16, zz + .18, C(0x33363a)); lamps.push([x, y + 1.95, zz]); }   // lamps along both parapets
   let a = N, z = 0; for (let i = 0; i < N; i++) if (kind[I(i, 78)] === K.WATER) { a = Math.min(a, i); z = Math.max(z, i); }
   B.box(a - 2, 5.3, 77.6, z + 4, 5.7, 78.8, C(0x8f8a80)); for (const zz of [77.6, 78.72]) B.box(a - 2, 5.7, zz, z + 4, 6.5, zz + .08, col.steel);
   for (let i = a + 2; i < z; i += 5) B.box(i, 1, 77.9, i + .6, 5.3, 78.5, col.conc); spots.foot = [a - 2, z + 4, 5.7]; }
@@ -294,6 +308,72 @@ for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const c = I(i,
 // a glade in the west woods where August's mushrooms can be seen from above
 rect(24, 94, 37, 107, (c, i, j) => { if (Math.hypot(i - 30, j - 100) < 6.3) flag[c] |= F.NOTREE; });
 spots.glade = [30.5, h[I(30, 100)], 100.5]; B.box(28.2, h[I(30, 101)], 101.3, 32.8, h[I(30, 101)] + .6, 101.9, C(0x5a4630)); B.box(27.2, h[I(27, 99)], 98.6, 28, h[I(27, 99)] + .7, 99.4, C(0x4f3d2a));
+// ---------- the farm's pasture and paddock, for its cattle and horses
+LF.fences = [];
+// The farm's pasture and paddock (designed by Gemini Neon, round 2)
+function initFarmPasture() {
+var i, j, y, k, gy = function (px, pz) { return h[I(Math.floor(px), Math.floor(pz))]; };   // (integration) the ground top at load
+var cWht = [0.86, 0.85, 0.81], cBrn = [0.44, 0.34, 0.25], cRoof = [0.32, 0.33, 0.35];
+var cTin = [0.55, 0.58, 0.61], cWat = [0.24, 0.42, 0.56];
+
+// 1. Convert full horse paddock (x 159..172, z 122..132) & cow pasture (x 158..171, z 147..157) to GRASS (0)
+for (i = 158; i <= 173; i++) for (j = 121; j <= 158; j++) {
+if ((j <= 133 && i >= 159) || (j >= 146 && i <= 172)) {
+k = kind[I(i, j)];
+if (k === 6 || k === 7 || k === 14) { kind[I(i, j)] = 0; flag[I(i, j)] |= F.NOTREE; } // WHEAT / CORN / TRAIL -> GRASS (receives winter snow)
+}
+}
+function fence(x0, z0, x1, z1, col, rails, g0, g1) {
+LF.fences.push([x0, z0, x1, z1]);   // (integration) the scooter cannot ride through a fence
+var horiz = z0 === z1, len = Math.abs(horiz ? x1 - x0 : z1 - z0), n = Math.max(1, Math.round(len / 2.2));
+for (var s = 0; s <= n; s++) {
+var t = s / n, px = lerp(x0, x1, t), pz = lerp(z0, z1, t), v = horiz ? px : pz;
+if (g0 != null && v > g0 && v < g1) continue;
+y = gy(px, pz);
+B.box(px - 0.06, y - 0.6, pz - 0.06, px + 0.06, y + 0.92, pz + 0.06, col);
+if (s < n) {
+var nx = lerp(x0, x1, (s + 1) / n), nz = lerp(z0, z1, (s + 1) / n), nv = horiz ? nx : nz;
+if (g0 != null && (v >= g0 && nv <= g1)) continue;
+var ym = Math.min(y, gy(nx, nz));
+for (var r = 0; r < rails; r++) {
+var ry = ym + 0.34 + r * 0.24;
+B.box(Math.min(px, nx) - 0.03, ry, Math.min(pz, nz) - 0.03,
+Math.max(px, nx) + 0.03, ry + 0.07, Math.max(pz, nz) + 0.03, col);
+}
+}
+}
+}
+function trough(x0, z0) {
+y = Math.max(gy(x0, z0), gy(x0 + 1.6, z0 + 0.85));
+B.box(x0, y - 0.5, z0, x0 + 1.6, y + 0.48, z0 + 0.85, cTin);
+B.box(x0 + 0.08, y + 0.43, z0 + 0.08, x0 + 1.52, y + 0.50, z0 + 0.77, cWat);
+}
+// 2. Horse paddock: white 3-rail fence tying into barn corners (x 164..169, z 134), gate x 160.5..163.5
+fence(159, 122, 172, 122, cWht, 3); fence(159, 122, 159, 133, cWht, 3);
+fence(172, 122, 172, 133, cWht, 3); fence(159, 133, 172, 133, cWht, 3, 160.5, 169.2);
+y = gy(162, 133); B.box(160.6, y + 0.28, 132.95, 163.2, y + 0.80, 133.05, cBrn);
+// NW horse run-in shelter (raised to 2.05 for generous horse headroom, walls sunk -0.8)
+y = Math.max(gy(159.8, 122.4), gy(164.4, 122.4), gy(159.8, 124.8), gy(164.4, 124.8));
+B.box(159.6, y - 0.8, 122.2, 164.6, y + 2.05, 122.45, cBrn);
+B.box(159.6, y - 0.8, 122.2, 159.85, y + 2.05, 124.8, cBrn);
+B.box(164.35, y - 0.8, 122.2, 164.6, y + 2.05, 124.8, cBrn);
+B.box(159.4, y + 2.05, 122.0, 164.8, y + 2.24, 125.1, cRoof);
+trough(169.8, 130.6);
+
+// 3. Cow pasture: weathered 2-rail fence, gate facing farmhouse (x 164.5..167.5)
+fence(158, 147, 171, 147, cBrn, 2, 164.5, 167.5); fence(158, 157, 171, 157, cBrn, 2);
+fence(158, 147, 158, 157, cBrn, 2); fence(171, 147, 171, 157, cBrn, 2);
+y = gy(166, 147); B.box(164.6, y + 0.25, 146.95, 167.3, y + 0.74, 147.05, cWht);
+// West cattle windbreak (raised to 1.80, walls sunk -0.8)
+y = Math.max(gy(158.4, 151.1), gy(158.4, 154.9), gy(160.2, 151.1), gy(160.2, 154.9));
+B.box(158.3, y - 0.8, 151.0, 158.55, y + 1.80, 155.0, cBrn);
+B.box(158.3, y - 0.8, 151.0, 160.3, y + 1.80, 151.25, cBrn);
+B.box(158.3, y - 0.8, 154.75, 160.3, y + 1.80, 155.0, cBrn);
+B.box(158.15, y + 1.80, 150.85, 160.5, y + 1.98, 155.15, cRoof);
+trough(168.8, 147.8);
+}
+initFarmPasture();
+B.box(41.2, 24, 8.1, 42.6, 24.07, 9.9, col.conc);   // the concrete apron at the plant's gate
 // ---------- trees: 0 maple 1 hickory 2 oak 3 tulip tree 4 redbud 5 sycamore 6 ginkgo 7 spruce
 const trees = LF.trees = [];
 function addTree(x, z, type, scale) {
