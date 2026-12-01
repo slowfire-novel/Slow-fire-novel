@@ -20,6 +20,27 @@ const D16 = [84, 114, 143, 167, 197, 228, 259, 289, 320, 350, 381, 412], EPS = 2
 function altaz(dec, H, out) { const sE = Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(H), el = Math.asin(sE); let A = Math.acos(cl((Math.sin(dec) - sE * Math.sin(LAT)) / (Math.cos(el) * Math.cos(LAT)), -1, 1)); if (Math.sin(H) > 0) A = 2 * Math.PI - A; out.set(Math.sin(A) * Math.cos(el), Math.sin(el), -Math.cos(A) * Math.cos(el)); return el; }
 const E = LF.E = { sunDir: new V3(), moonDir: new V3(), moonSun: new V3(), lightDir: new V3(), top: [0, 0, 0], hor: [0, 0, 0], sunCol: [1, 1, 1] };
 
+// ---------- (Gemini Neon, weather round 3) fog that pools in low ground, frost and dew, by the real climate of West Lafayette
+const FROST_M = [.68, .44, 0, 0, 0, 0, 0, .48, .86, 1.0, 1.0, .95];          // frost propensity Mar..Feb (mid-Oct to late Apr, heaviest Dec-Feb)
+const DEW_M = [0, .18, .55, .88, 1.0, 1.0, .92, .28, 0, 0, 0, 0];           // dew propensity Mar..Feb (summer & early autumn)
+// (weather round 4) stronger spring and summer mist; one luminous fog colour shared by scene.fog, the blankets and the wisps
+const VFOG_M = [.62, .88, .72, .45, .52, .78, 1.0, .92, .80, .25, .36, .20]; // slightly stronger spring/summer valley & bog mist
+const _fogTint = new THREE.Color(), _hemiCool = new THREE.Color(.34, .45, .64), _hemiWarm = new THREE.Color(1, .93, .80);
+LF.fogCol = [.78, .84, .92]; // shared luminous fog colour for scene.fog, blanket meshes, and wisps
+
+LF.fogAt = function (x, y, z, E) {
+  if (!E.vfog || E.vfog < .01) return 0;
+  const N = LF.N, WY = LF.WY, BOGY = LF.BOGY, gx = cl(x, 0, N - 1), gz = cl(z, 0, N - 1), gh = LF.gy(gx, gz), fh = E.vfogH;
+  // Wabash valley, east floodplain & lower creek basin
+  const topV = WY + 2.4 + 10.6 * fh;
+  const inV = sst(WY + 12.5, WY + 5.0, gh) * sst(topV + 3.2, topV - 3.5, y);
+  // Celery Bog hollow (water x 18-37, z 37-50, BOGY 21.72; reeds x 14-41, z 34-53)
+  const bd = Math.hypot((gx - 27.5) / 14.5, (gz - 43.5) / 10.5), topB = BOGY + 1.2 + 3.8 * fh;
+  const inB = sst(1.32, .58, bd) * sst(topB + 2.4, topB - 2.0, y) * 1.15;
+  // Upper Wildcat Creek ravine (NE)
+  const inC = (gx > 142 && gz > 34 && gz < 62 && gh < 17.5) ? sst(gh + 3.8 + 4.8 * fh, gh + .5 + 1.6 * fh, y) : 0;
+  return cl(Math.max(inV, inB, inC) * E.vfog, 0, 1);
+};
 LF.env = function (T) {
   T = ((T % 12) + 12) % 12; const m = Math.floor(T), p = T - m, clock = clockOf(p);
   const doy = 60 + T * 30.4, dec = 23.44 * RAD * Math.sin(2 * Math.PI * (doy - 80) / 365), Hh = (clock - (T < 8 ? 13.8 : 12.8)) * 15 * RAD;
@@ -34,15 +55,34 @@ LF.env = function (T) {
   else if (m === 3) { storm = pulse(p, .36, .59, .06); rain = pulse(p, .44, .57, .02); oc = lerp(oc, 1, storm); fog = pulse(p, .57, .7, .04) * .45; wind = .3 + storm; wet = pulse(p, .44, .74, .02); }
   else if (m === 4) { haze = pulse(p, .44, .64, .06); rain = pulse(p, .655, .72, .02) * .4; oc += rain * .6; wet = pulse(p, .655, .8, .02); }
   else if (m === 5) { rain = pulse(p, .05, .14, .02) * .7; oc += rain * .6; haze = .18; wet = pulse(p, .05, .3, .02); fog = (1 - sst(.15, .27, p)) * .5 * (1 - rain); }
-  else if (m === 6) { fog = (1 - sst(.12, .26, p)) * .55; }
+  else if (m === 6) { fog = (1 - sst(.12, .26, p)) * .55; }   // (integration) the fu's own morning mists stay
   else if (m === 9) { const fl = pulse(p, .62, .985, .05); snow = fl * .3; oc += fl * .3; }
   else if (m === 10) { fog = (1 - sst(.08, .22, p)) * .55; }
   else if (m === 11) { bz = pulse(p, .11, .36, .04); snow = bz; oc = lerp(oc, 1, bz); fog = bz * .9; wind = .4 + bz * 1.3; }
-  { const sp = SPELL[m]; if (sp) oc = Math.max(oc, pulse(p, sp[0], sp[1], .035) * sp[2]); }   // grey spells: every month but July has its overcast days, November to January most of all; in November the sky clears by dusk (惟盼天云之肯晴)
+  { const sp = SPELL[m]; if (sp) oc = Math.max(oc, pulse(p, sp[0], sp[1], .035) * sp[2]); }
   oc = cl(oc, 0, 1);
-  const S = LF.snowAt(T);
-  Object.assign(E, { T, m, p, clock, elev: e, dayl, night, oc, rain, snow, storm, haze, fog, wind, wet, bz, S, ice: LF.iceAt(T),
-    Sroad: Math.max(.22 * S, m === 11 ? pulse(p, .12, .44, .04) : 0), frost: sst(7.9, 8.2, T) * (1 - sst(9.6, 10, T)) * (1 - sst(.2, .34, p)) });
+  const S = LF.snowAt(T), dry = 1 - cl(rain * 1.7 + snow * 1.9, 0, 1);
+  const calm = 1 - sst(.45, 1.15, wind), clear = 1 - sst(.48, .96, oc);
+  const preDawn = clock >= 23 ? sst(23.5, 28.0, clock) : (clock < 14 ? 1 : 0);
+  // 1. Radiation fog: builds after midnight, peaks pre-sunrise, burns off top-down 1-2h after sunrise
+  const vBurn = clock < 14 ? 1 - sst(2.5, 20.5, e) : 1;
+  const vfog = cl(VFOG_M[m] * calm * clear * dry * preDawn * vBurn * (1 + .28 * wet), 0, 1);
+  const vfogH = cl(vfog * (clock < 14 ? 1 - sst(1.5, 16.5, e) : 1), 0, 1);
+  fog = Math.max(fog, vfog * .28); // light horizon mist; valley pools stay thick via LF.fogAt & life.js
+  // 2. Frost: mid-Oct to late Apr, clear calm nights below freezing; sun melts first, shade/north roofs linger till mid-morning
+  const noSnow = 1 - sst(.22, .85, S);
+  const fBase = cl(FROST_M[m] * calm * clear * dry * preDawn * noSnow, 0, 1);
+  const sunMelt = clock < 14 ? Math.max(sst(4.5, 15.5, e), sst(9.2, 10.6, clock)) : 0;
+  const shdMelt = clock < 14 ? Math.max(sst(12.5, 24.0, e), sst(10.2, 11.6, clock)) : 0;
+  const frost = fBase * (1 - shdMelt), frostSun = fBase * (1 - sunMelt);
+  // 3. Dew: summer & early-autumn mornings, heavier after rain, dries by mid-morning
+  const dDry = clock < 14 ? 1 - sst(10.5, 27.0, e) : 1;
+  const dew = cl(DEW_M[m] * calm * Math.max(clear, wet * .85) * dry * preDawn * dDry * (1 - sst(.15, .5, frost)) * (1 + .35 * wet), 0, 1);
+  // 4. Morning light moods: cool blue shadow before sunrise, warm golden scatter when valley fog lifts
+  const coolMorn = clock < 11 ? sst(-11, -2, e) * (1 - sst(0, 8, e)) * (1 - oc * .65) * cl(.35 + .65 * Math.max(vfog, frost, dew), 0, 1) : 0;
+  const fogLift = clock < 13 ? vfog * sst(.5, 9.5, e) * (1 - sst(13, 22, e)) * (1 - oc * .6) : 0;
+  Object.assign(E, { T, m, p, clock, elev: e, dayl, night, oc, rain, snow, storm, haze, fog, vfog, vfogH, wind, wet, bz, S, ice: LF.iceAt(T),
+    Sroad: Math.max(.22 * S, m === 11 ? pulse(p, .12, .44, .04) : 0), frost, frostSun, dew, coolMorn, fogLift });
   // sky colours
   const tw = sst(-12, -3, e) * (1 - sst(2, 14, e)), dl = .1 + .9 * sst(-6, 8, e);
   let top = mix(SKY.nt, SKY.dt, sst(-11, 7, e)), hor = mix(SKY.nh, SKY.dh, sst(-11, 4, e));
@@ -51,6 +91,8 @@ LF.env = function (T) {
   top = mix(top, g1, oc * .88); hor = mix(hor, g3, oc * .8);
   if (haze > 0) { hor = mix(hor, [SKY.hz[0] * dl, SKY.hz[1] * dl, SKY.hz[2] * dl], haze * .75); top = mix(top, [SKY.hzt[0] * dl, SKY.hzt[1] * dl, SKY.hzt[2] * dl], haze * .55); }
   if (fog > 0) { const fc = [.78 * dl, .81 * dl, .84 * dl]; hor = mix(hor, fc, fog * .8); top = mix(top, fc, fog * .5); }
+  if (coolMorn > 0) { const cm = [.56 * dl, .68 * dl, .88 * dl]; hor = mix(hor, cm, coolMorn * .24); top = mix(top, cm, coolMorn * .18); }
+  if (fogLift > 0) { const fw = [.99 * dl, .89 * dl, .73 * dl]; hor = mix(hor, fw, fogLift * .38); top = mix(top, fw, fogLift * .14); }
   E.top = top; E.hor = hor; E.tw = tw;
   E.sunI = sst(-1.5, 10, e) * (1 - .75 * oc) * (1 - .45 * haze); E.sunCol = mix(C(0xff8a40), C(0xfff4e0), sst(0, 22, e) * (1 - haze * .6));
   const mo = MOON[m], ls = 2 * Math.PI * (D16[m] - 80) / 365, eg = (mo[0] + 12.19 * (clock - 20) / 24) * RAD, lm = ls + eg, bm = mo[1] * RAD;
@@ -202,10 +244,26 @@ LF.applyEnv = function (time, target, pxScale) {
   if (useSun) { sun.color.setRGB(E.sunCol[0], E.sunCol[1], E.sunCol[2]); sun.intensity = sI * 1.02; } else { sun.color.setRGB(.62, .72, 1); sun.intensity = mI; }
   hemi.color.setRGB(lerp(E.top[0], E.hor[0], .6) * .6 + .4 * E.dayl + .1, lerp(E.top[1], E.hor[1], .6) * .6 + .4 * E.dayl + .12, lerp(E.top[2], E.hor[2], .6) * .6 + .4 * E.dayl + .2);
   hemi.groundColor.setRGB(.3 + .25 * E.S, .27 + .26 * E.S, .23 + .3 * E.S);
-  hemi.intensity = lerp(.36, .6, E.dayl) + .1 * E.oc * E.dayl + .08 * E.S * E.dayl + LF.flash * 1.6;
+  hemi.intensity = lerp(.36, .6, E.dayl) + .1 * E.oc * E.dayl + .08 * E.S * E.dayl + .07 * E.fogLift + LF.flash * 1.6;
+  if (E.coolMorn > .01) hemi.groundColor.lerp(_hemiCool, E.coolMorn * .42);   // (Gemini weather r3) cool blue shadow before sunrise
+  if (E.fogLift > .01) hemi.color.lerp(_hemiWarm, E.fogLift * .34);   // and warm when the valley fog lifts
   skyU.top.value.setRGB(E.top[0], E.top[1], E.top[2]); skyU.hor.value.setRGB(E.hor[0], E.hor[1], E.hor[2]); skyU.sunDir.value.copy(E.sunDir); skyU.sunCol.value.setRGB(E.sunCol[0], E.sunCol[1], E.sunCol[2]); skyU.glow.value = sst(-8, 4, E.elev) * (1 - E.oc * .8); skyU.tw.value = E.tw * (1 - E.oc * .7); skyU.dayl.value = E.dayl;
   dome.position.copy(camera.position);
-  const fa = Math.max(E.fog, E.haze * .5, E.rain * .55, E.snow * .65); scene.fog.color.setRGB(E.hor[0], E.hor[1], E.hor[2]); scene.fog.near = lerp(300, 12, fa); scene.fog.far = lerp(1050, 170, fa);
+  // (Gemini weather r3) inside a pool of valley fog the world closes in and goes white
+  const fa = Math.max(E.fog, E.haze * .5, E.rain * .55, E.snow * .65);
+  const fpE = LF.act && LF.fp, inPool = fpE ? LF.fogAt(LF.fp[0], LF.fp[1], LF.fp[2], E) : LF.fogAt(camera.position.x, camera.position.y, camera.position.z, E);   // (integration) LF.fp is [eye x, y, z, look x, y, z]
+  // Luminous fog colour: never darker than E.hor; cool grey-blue pre-dawn, warm white once sun is up
+  const wF = sst(-1, 10, E.elev) * (1 - E.oc * .5);
+  const horMax = Math.max(E.hor[0], E.hor[1], E.hor[2]);
+  const lumF = Math.max(horMax * 1.16, lerp(.18, .92, sst(-16, 4, E.elev)));
+  const fR = Math.max(E.hor[0] * 1.05, cl(lerp(.78, 1.00, wF) * lumF, 0, .98));
+  const fG = Math.max(E.hor[1] * 1.05, cl(lerp(.84, .96, wF) * lumF, 0, .97));
+  const fB = Math.max(E.hor[2] * 1.08, cl(lerp(.95, .89, wF) * lumF, 0, .98));
+  LF.fogCol[0] = fR; LF.fogCol[1] = fG; LF.fogCol[2] = fB;
+  _fogTint.setRGB(fR, fG, fB);
+  scene.fog.color.setRGB(E.hor[0], E.hor[1], E.hor[2]).lerp(_fogTint, Math.max(inPool * .92, E.vfog * .35));
+  scene.fog.near = lerp(lerp(300, 12, fa), 2.5, inPool);
+  scene.fog.far = lerp(lerp(1050, 170, fa), 30, inPool);
   sunS.position.copy(camera.position).addScaledVector(E.sunDir, 1000); sunS.material.color.setRGB(E.sunCol[0], E.sunCol[1] * (1 - E.haze * .35), E.sunCol[2] * (1 - E.haze * .6)); sunS.material.opacity = (1 - E.oc * .85) * (1 - E.fog); sunS.visible = E.sunDir.y > -.05;
   moonS.position.copy(camera.position).addScaledVector(E.moonDir, 1000); moonS.lookAt(camera.position); moonU.L.value.copy(E.moonSun); moonU.a.value = E.moonUp * (1 - E.oc * .8) * (1 - E.fog) * lerp(.3, 1, E.night); moonS.visible = moonU.a.value > .01;
   drawClouds(time);

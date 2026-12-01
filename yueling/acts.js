@@ -1302,7 +1302,7 @@ LF.scoot = { taken: -1, mine: null };
 let RM = null;
 function rideMap() {
   if (RM) return RM;
-  const { N, h, flag, rnd, B, bridge: b, trees, F } = LF, NN = N * N, top = new Float32Array(NN), ok = new Uint8Array(NN), rg = new Float32Array(NN), solid = new Uint8Array(NN), obs = new Map(), RO = [];
+  const { N, h, flag, rnd, B, bridge: b, trees, F } = LF, NN = N * N, top = new Float32Array(NN), ok = new Uint8Array(NN), rg = new Float32Array(NN), solid = new Uint8Array(NN), wtop = new Float32Array(NN), obs = new Map(), RO = [];
   RO[K.ROAD] = 0; RO[K.COURT] = 0; RO[K.PAVE] = .02; RO[K.TRACK] = .05; RO[K.TRAIL] = .25; RO[K.GREEN] = .25; RO[K.TURF] = .35; RO[K.GRASS] = .45; RO[K.SAND] = .8; RO[K.WOODS] = .65; RO[K.PRAIRIE] = .6;
   for (let c = 0; c < NN; c++) { top[c] = h[c]; const r = RO[kind[c]]; if (r !== undefined) { ok[c] = 1; rg[c] = kind[c] === K.GRASS && (flag[c] & (F.TOWN | F.LAWN)) ? .32 : r; } }
   const decks = [{ x0: b.i0, x1: b.i1, z0: b.j + .08, z1: b.j + 1.92, y: x => b.yAt(x) + .04 }];
@@ -1310,13 +1310,13 @@ function rideMap() {
   for (let q = 0; q < r.length; q += 6) { const x0 = r[q], y0 = r[q + 1], z0 = r[q + 2], x1 = r[q + 3], y1 = r[q + 4], z1 = r[q + 5];
     if (x0 >= b.i0 - .3 && x1 <= b.i1 + .3 && z0 >= b.j - .6 && z1 <= b.j + 2.6) continue;   // the road bridge is ridden on, not round
     for (let j = Math.max(0, Math.floor(z0)); j <= Math.min(N - 1, Math.floor(z1 - 1e-6)); j++) for (let i = Math.max(0, Math.floor(x0)); i <= Math.min(N - 1, Math.floor(x1 - 1e-6)); i++) {
-      const c = I(i, j), g = h[c], ox = Math.min(x1, i + 1) - Math.max(x0, i), oz = Math.min(z1, j + 1) - Math.max(z0, j); if (ox * oz >= .3 && y0 < g + 1.3 && y1 > g + .35) solid[c] = 1; } }
+      const c = I(i, j), g = h[c], ox = Math.min(x1, i + 1) - Math.max(x0, i), oz = Math.min(z1, j + 1) - Math.max(z0, j); if (ox * oz >= .3 && y0 < g + 1.3 && y1 > g + .35) { solid[c] = 1; wtop[c] = Math.max(wtop[c], y1); } } }
   const ob = (x, z, rr, y) => { const c = I(Math.floor(x), Math.floor(z)); let a = obs.get(c); if (!a) obs.set(c, a = []); a.push([x, z, rr, y]); };
   for (const t of trees) ob(t.x, t.z, t.type === 7 ? 1.45 : t.type === 4 ? t.r * .8 : .45 * Math.max(.8, t.r / 2.2), t.y);   // trunks; a spruce or a redbud by its low crown
   for (let c = 0; c < NN; c++) if ((flag[c] & F.SLOPE) && (flag[c] & F.RIGHT) && rnd[c] <= .016) ob(c % N + .5, (c / N | 0) + .5, .7 * (1.2 + rnd[c] * 60), h[c]);   // the boulders on the bluff
   for (const l of LF.lamps) ob(l[0], l[2], .12, l[1] - 2.45);
   for (const f of LF.fences || []) { const L = Math.hypot(f[2] - f[0], f[3] - f[1]); for (let u = 0; u <= L; u += .45) { const x = lerp(f[0], f[2], u / L), z = lerp(f[1], f[3], u / L); ob(x, z, .16, h[I(Math.floor(x), Math.floor(z))]); } }   // the farm's fences
-  RM = { top, ok, rg, solid, obs, decks };
+  RM = { top, ok, rg, solid, wtop, obs, decks };
   const free = (i, j) => { const c0 = I(i, j); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = I(i + di, j + dj); if (!ok[c] || solid[c] || top[c] !== top[c0] || kind[c] === K.ROAD) return false; }
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = obs.get(I(i + di, j + dj)); if (a && a.some(o => Math.hypot(o[0] - i - .5, o[1] - j - .5) < o[2] + .9)) return false; } return true; };
   const clear = (x, z, hd) => { for (let d = 1; d <= 5; d++) { const px = x + Math.cos(hd) * d, pz = z + Math.sin(hd) * d, c = I(Math.floor(px), Math.floor(pz)); if (!ok[c] || solid[c] || Math.abs(top[c] - top[I(Math.floor(x), Math.floor(z))]) > 1) return false; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = obs.get(I(Math.floor(px) + di, Math.floor(pz) + dj)); if (a && a.some(o => Math.hypot(o[0] - px, o[1] - pz) < o[2] + .6)) return false; } } return true; };   // and the way ahead of it open, so a ride starts on a clear road
@@ -1356,9 +1356,12 @@ var SC = {
   SCR_OFF: [.05, .08, .09], SCR_ON: [.05, .18, .20], TAIL: [.90, .10, .08],
   SKIN: [.84, .67, .55], GLOVE: [.19, .20, .24], COAT: [.18, .22, .28],
   SPR_SLV: [.24, .32, .42], FAL_SLV: [.54, .26, .18],
-  SHOE_W: [.22, .24, .28], SHOE_C: [.28, .20, .14]
+  SHOE_W: [.22, .24, .28], SHOE_C: [.28, .20, .14],
+  // (Gemini, torch round 1) a look round when stopped, and the hand torch
+  LOOK_YAW: 1.40, LOOK_UP: .34, LOOK_DN: -.22, TORCH_MAX: 14.0,
+  TORCH: [.46, .50, .54], BEZEL: [.68, .72, .76], TLENS: [1.0, .98, .88]   // (torch round 2) a brushed barrel that reads in the hand
 };
-var _p0 = [0, 0, 0], _p1 = [0, 0, 0], _p2 = [0, 0, 0], _p3 = [0, 0, 0];
+var _p0 = [0, 0, 0], _p1 = [0, 0, 0], _p2 = [0, 0, 0], _p3 = [0, 0, 0], _p4 = [0, 0, 0], _p5 = [0, 0, 0];
 
 // Third-person scooter (11 boxes, kickstand deploys when parked lean < -0.13)
 function scooter(x, y, z, hd, lean, steer) {
@@ -1397,18 +1400,21 @@ function scooter(x, y, z, hd, lean, steer) {
 
 // First-person ride loop (called once per frame while riding)
 function ride() {
-  rideMap();
+  var rm = rideMap() || (LF.rideMap ? LF.rideMap() : null) || {};
   var dt = A.dt, keys = LF.keys || {}, cars = LF.cars || [];
   if (first('init')) {
     A.x = A.from.x; A.z = A.from.z; A.hd = A.from.hd; A.y = surf(A.x, A.z);
     A.v = 0; A.str = .18; A.lean = -.16; A.pit = 0; A.slp = 0; A.dist = 0;
     A.kt = 0; A.kb = 0; A.ks = 0; A.revT = 0; A.bellT = 0; A.bumpCd = 0; A.honkCd = 0;
     A.gauge = [0, 0, 0]; A.mini = [0, 0, 0]; A._r = {}; A.hud = ''; A.gOn = false; A.speed = 0;
-    A.stopT = 0; A.accP = 0; A.headYaw = 0; A.pv = 0; A.revBeep = false;   // (round 2) brake dive, a look round when stopped, the reverse click
+    A.stopT = 0; A.accP = 0; A.headYaw = 0; A.pv = 0; A.revBeep = false;
+    A.look = false; A.headPit = 0; A.lookHold = 0; A.lookDrag = false; A.wasDown = false;
+    A.tapT = 0; A.torchMode = 0; A.torchOn = false; A.torchRaise = 0;
   }
   A.bumpCd = Math.max(0, A.bumpCd - dt);
   A.honkCd = Math.max(0, A.honkCd - dt);
   A.bellT = Math.max(0, A.bellT - dt);
+  A.tapT = Math.max(0, A.tapT - dt);
 
   var thr = 0, brk = 0, strCmd = 0, viewPit = SC.BASE_PIT, r = rough(A.x, A.z);
   var snow = r < .05 ? (E.Sroad != null ? E.Sroad : E.S * .4) : E.S;
@@ -1427,8 +1433,19 @@ function ride() {
     A.stick = true; A.gOn = true;
     A.hint = A.dist < 2.5 ? '上推加速，下拉刹车' : '滑板车';
 
-    // Bell on quick tap or space bar
-    if (TAP || keys.ring) { sfx('ring', .85); A.bellT = .45; keys.ring = false; }
+    // Single tap / Space rings bell; quick double-tap (<0.36 s) toggles the hand torch
+    if (TAP || keys.ring) {
+      if (A.tapT > 0) {
+        A.torchMode = A.torchOn ? -1 : 1;
+        A.tapT = 0;
+        sfx('tick', .55);
+      } else {
+        sfx('ring', .85);
+        A.bellT = .45;
+        A.tapT = .36;
+      }
+      keys.ring = false;
+    }
 
     // Keyboard input ramps
     A.kt = cl(A.kt + (keys.up ? 3.2 : -5.0) * dt, 0, 1);
@@ -1437,14 +1454,33 @@ function ride() {
     if (kd) A.ks = cl(A.ks + kd * 3.8 * dt, -1, 1);
     else A.ks = Math.abs(A.ks) <= 5.5 * dt ? 0 : A.ks - Math.sign(A.ks) * 5.5 * dt;
 
-    // One-finger stick overrides keyboard while dragging
+    // One-finger stick: when stopped, an initial sideways drag locks to 2D head/torch look;
+    // dragging up/down rides or reverses normally without interference
+    if (!GS.down) { A.lookDrag = false; A.wasDown = false; }
     if (GS.down && GS.moved) {
-      var dy = -GS.dy, ax = Math.abs(GS.dx);
-      if (dy > SC.DZ_Y) thr = Math.pow(cl((dy - SC.DZ_Y) / (SC.FULL_UP - SC.DZ_Y), 0, 1), 1.35);
-      if (-dy > SC.DZ_Y) brk = Math.pow(cl((-dy - SC.DZ_Y) / (SC.FULL_DN - SC.DZ_Y), 0, 1), 1.35);
-      if (ax > SC.DZ_X) {
-        var sn = Math.sign(GS.dx) * cl((ax - SC.DZ_X) / (SC.FULL_X - SC.DZ_X), 0, 1);
-        strCmd = sn * (.35 + .65 * Math.abs(sn));
+      var dy = -GS.dy, ax = Math.abs(GS.dx), ay = Math.abs(GS.dy);
+      if (!A.wasDown) {
+        A.wasDown = true;
+        if (Math.abs(A.v) < .05 && A.stopT > .25 && ax > SC.DZ_X && ax > ay * 1.05) A.lookDrag = true;
+      }
+      if (A.lookDrag) {
+        var lx0 = ax > SC.DZ_X ? Math.sign(GS.dx) * cl((ax - SC.DZ_X) / (SC.FULL_X - SC.DZ_X), 0, 1) : 0;
+        var ly0 = ay > SC.DZ_Y ? Math.sign(dy) * cl((ay - SC.DZ_Y) / (SC.FULL_UP - SC.DZ_Y), 0, 1) : 0;
+        var lxr = lx0 * (.45 + .55 * Math.abs(lx0)), lyr = ly0 * (.45 + .55 * Math.abs(ly0));
+        A.headYaw = cl(A.headYaw + lxr * 2.1 * dt, -SC.LOOK_YAW, SC.LOOK_YAW);
+        A.headPit = cl(A.headPit + lyr * 1.15 * dt, SC.LOOK_DN, SC.LOOK_UP);
+        A.lookHold = 1.25;
+        // Pushing past the ±1.4 rad shoulder limit gently walks the scooter around
+        if (Math.abs(A.headYaw) >= SC.LOOK_YAW - .02 && Math.sign(lx0) === Math.sign(A.headYaw) && Math.abs(lx0) > .55) {
+          strCmd = lx0 * .55;
+        }
+      } else {
+        if (dy > SC.DZ_Y) thr = Math.pow(cl((dy - SC.DZ_Y) / (SC.FULL_UP - SC.DZ_Y), 0, 1), 1.35);
+        if (-dy > SC.DZ_Y) brk = Math.pow(cl((-dy - SC.DZ_Y) / (SC.FULL_DN - SC.DZ_Y), 0, 1), 1.35);
+        if (ax > SC.DZ_X) {
+          var sn = Math.sign(GS.dx) * cl((ax - SC.DZ_X) / (SC.FULL_X - SC.DZ_X), 0, 1);
+          strCmd = sn * (.35 + .65 * Math.abs(sn));
+        }
       }
     } else {
       thr = A.kt; brk = A.kb; strCmd = A.ks * (.4 + .6 * Math.abs(A.ks));
@@ -1487,16 +1523,34 @@ function ride() {
     var nv = A.v + acc * dt;
     if (A.v > 0 && nv < 0 && brk > 0 && A.revT <= SC.REV_HOLD) nv = 0;
     A.v = cl(nv, SC.V_REV, SC.V_DOWN);
-    // (Gemini round 2) brake dive and launch squat; a click when reverse engages; a whoosh downhill; at a stop the gaze lifts to the horizon and a small sideways push looks round
+
+    // Brake dive, reverse click, downhill whoosh, and stopped shoulder-check gaze
     var dv = (A.v - A.pv) / Math.max(dt, .01); A.pv = A.v;
     A.accP += (cl(dv * .006, -.030, .022) - A.accP) * Math.min(1, dt * 8);
     if (A.revT > SC.REV_HOLD && !A.revBeep) { sfx('tick', .25); A.revBeep = true; }
     if (A.revT === 0) A.revBeep = false;
     if (A.v > 2.95 && A.bumpCd <= 0) { sfx('whoosh', .22); A.bumpCd = 1.4; }
-    if (Math.abs(A.v) < .04 && thr < .05 && brk < .05) {
+    if (Math.abs(A.v) < .05 && thr < .05 && brk < .05) {
       A.stopT += dt;
-      if (A.stopT > .35 && Math.abs(strCmd) < .55) { A.headYaw = cl(A.headYaw + strCmd * 1.4 * dt, -.52, .52); strCmd = 0; }
-    } else { A.stopT = 0; A.headYaw *= Math.max(0, 1 - 9 * dt); }
+      if (!A.lookDrag) {
+        // Desktop Left/Right pans head up to ±1.4 rad when stopped, then pivots at limit
+        if (A.stopT > .25 && Math.abs(strCmd) > .01) {
+          A.headYaw = cl(A.headYaw + strCmd * 1.95 * dt, -SC.LOOK_YAW, SC.LOOK_YAW);
+          A.lookHold = 1.25;
+          if (Math.abs(A.headYaw) < SC.LOOK_YAW - .02 || Math.sign(strCmd) !== Math.sign(A.headYaw)) strCmd = 0;
+          else strCmd *= .55;
+        } else if (A.lookHold > 0) {
+          A.lookHold = Math.max(0, A.lookHold - dt);
+        } else {
+          A.headYaw *= Math.max(0, 1 - 1.35 * dt);
+          A.headPit *= Math.max(0, 1 - 1.6 * dt);
+        }
+      }
+    } else {
+      A.stopT = 0; A.lookHold = 0; A.lookDrag = false;
+      A.headYaw *= Math.max(0, 1 - 6.5 * dt);
+      A.headPit *= Math.max(0, 1 - 6.5 * dt);
+    }
     viewPit = lerp(SC.BASE_PIT, -.025, sst(.45, 1.35, A.stopT)) + A.accP;
 
     // Steering (speed-limited bicycle model blended into low-speed foot pivot) & lean
@@ -1506,7 +1560,7 @@ function ride() {
     A.hd += omega * dt;
     A.lean += (cl(A.v * omega * SC.LEAN_K, -SC.LEAN_MAX, SC.LEAN_MAX) - A.lean) * Math.min(1, dt * 7);
 
-    // Move & resolve collisions: walls/parapets -> trees/posts -> cars
+    // Move & resolve collisions: walls/parapets -> trees/posts/animals -> cars
     ch = Math.cos(A.hd); sh = Math.sin(A.hd);
     var nx = A.x + ch * A.v * dt, nz = A.z + sh * A.v * dt;
     var bump = function (imp) {
@@ -1516,7 +1570,7 @@ function ride() {
         A.bumpCd = .35;
       }
     };
-    var nose = function (x, z) { return A.v <= .05 || pass(x, z, x + ch * .36, z + sh * .36); };   // (round 2) forward only, 0.36 ahead   // (integration) the front wheel and the bar must not go into a wall either
+    var nose = function (x, z) { return A.v <= .05 || pass(x, z, x + ch * .36, z + sh * .36); };
     if (!pass(A.x, A.z, nx, nz) || !nose(nx, nz)) {
       var px = pass(A.x, A.z, nx, A.z) && nose(nx, A.z), pz = pass(A.x, A.z, A.x, nz) && nose(A.x, nz);
       if (px && !pz) { nz = A.z; bump(Math.abs(sh * A.v)); A.v *= cl(Math.abs(ch) * .92, .2, .92); }
@@ -1524,7 +1578,7 @@ function ride() {
       else { nx = A.x; nz = A.z; bump(Math.abs(A.v)); A.v *= -.15; }
     }
     var obs = near(nx, nz);
-    if (LF.roadAnimals) for (var ra = 0; ra < LF.roadAnimals.length; ra++) { var an = LF.roadAnimals[ra]; if (Math.abs(an.x - nx) < 2 && Math.abs(an.z - nz) < 2) obs.push([an.x, an.z, an.type === 'deer' ? .32 : .2, A.y]); }   // a deer or goose on the road is in the way too
+    if (LF.roadAnimals) for (var ra = 0; ra < LF.roadAnimals.length; ra++) { var an = LF.roadAnimals[ra]; if (Math.abs(an.x - nx) < 2 && Math.abs(an.z - nz) < 2) obs.push([an.x, an.z, an.type === 'deer' ? .32 : .2, A.y]); }
     for (var i = 0; i < obs.length; i++) {
       var o = obs[i], dx = nx - o[0], dz = nz - o[1], d = Math.hypot(dx, dz), md = o[2] + SC.R_SC;
       if (d < md && d > 1e-4) {
@@ -1538,7 +1592,6 @@ function ride() {
         }
       }
     }
-    // (Gemini round 2) cars: a nudge to slip past a slower car going the same way, a soft match behind it, a hard knock only head-on or from the side
     for (var j = 0; j < cars.length; j++) {
       var c = cars[j], sameDir = ch * c[2] > .45;
       var behind = (c[0] - nx) * c[2];
@@ -1571,10 +1624,14 @@ function ride() {
     A.humF = 110 + Math.abs(A.v) * 95 + thr * 35;
   }
 
-  // Publish HUD, audio, minimap, and world rider handle
-  A.speed = Math.round(Math.abs(A.v) * SC.KMH);
-  A.mini[0] = A.x; A.mini[1] = A.z; A.mini[2] = A.hd;
-  A._r.x = A.x; A._r.z = A.z; A._r.y = A.y; A._r.hd = A.hd; A._r.v = A.v; LF.rider = A._r;
+  // Torch state: auto on from dusk, in fog, or under woods canopy; double-tap overrides
+  var inWoods = r >= .55 || (typeof kind !== 'undefined' && typeof I === 'function' && kind[I(A.x | 0, A.z | 0)] === 8);
+  var autoTorch = E.night > .08 || E.dayl < .58 || E.fog > .25 || inWoods;
+  A.torchOn = A.s > 0 && (A.torchMode > 0 ? true : (A.torchMode < 0 ? false : autoTorch));
+  var tDark = cl(Math.max(E.night * 1.15, (1 - E.dayl) * .95, E.fog * .55, inWoods ? .55 : 0), 0, 1);
+  var tLit = A.torchOn ? Math.max(A.torchMode > 0 ? .55 : 0, tDark) : 0;
+  var wantRaise = (A.torchOn && (Math.abs(A.v) < .38 || Math.abs(A.headYaw) > .12 || A.lookDrag)) ? 1 : 0;
+  A.torchRaise += (wantRaise - A.torchRaise) * Math.min(1, dt * 6.5);
 
   // Orthonormal scooter basis (F pitched, U/R rolled by lean) + surface bob
   ch = Math.cos(A.hd); sh = Math.sin(A.hd);
@@ -1595,40 +1652,79 @@ function ride() {
   var cs = Math.cos(A.str), ss = Math.sin(A.str);
   var bp = function (o, df, du, dr) { wp(o, SC.BAR_F + df * cs - dr * ss, SC.BAR_U + du + bob, df * ss + dr * cs); };
 
-  // Camera: look into turns, 85% hill pitch, VOR roll, speed FOV
+  // Camera & gaze basis: leads into turns while riding, full shoulder check + pitch when stopped
   wp(_p0, SC.EYE_F, SC.EYE_H + bob * .45, 0);
-  var lyw = A.hd + A.str * .42 + A.lean * .35 + (A.headYaw || 0), cpit = A.pit * .85 + viewPit;
-  var ccp = Math.cos(cpit);
-  eye(_p0[0], _p0[1], _p0[2], _p0[0] + Math.cos(lyw) * ccp * 10, _p0[1] + Math.sin(cpit) * 10, _p0[2] + Math.sin(lyw) * ccp * 10);
+  var ex = _p0[0], ey = _p0[1], ez = _p0[2];
+  var lyw = A.hd + A.str * .52 + A.lean * .38 + A.headYaw;
+  var cpit = cl(A.pit * .85 + viewPit + A.headPit, -.65, .58);
+  var ccy = Math.cos(lyw), csy = Math.sin(lyw), ccp = Math.cos(cpit), csp = Math.sin(cpit);
+  var gFx = ccy * ccp, gFy = csp, gFz = csy * ccp;
+  var gUx = -ccy * csp, gUy = ccp, gUz = -csy * csp, gRx = -csy, gRz = ccy;
+  eye(ex, ey, ez, ex + gFx * 10, ey + gFy * 10, ez + gFz * 10);
   LF.fpRoll = -A.lean * .85;
   LF.fpFov = 7 * sst(.5, 3.3, A.v);
 
-  // First-person scooter geometry (22 boxes)
-  // (Gemini round 2) slimmer sleeves entering from the lower corners, hands round the grips with thumbs, a bar narrow enough for a 390-px phone
+  // Publish HUD, audio, minimap, and world rider handle (including gaze/torch for animals)
+  A.speed = Math.round(Math.abs(A.v) * SC.KMH);
+  A.mini[0] = A.x; A.mini[1] = A.z; A.mini[2] = A.hd;
+  A._r.x = A.x; A._r.z = A.z; A._r.y = A.y; A._r.hd = A.hd; A._r.v = A.v;
+  A._r.torch = tLit; A._r.gYaw = lyw; A._r.gPit = cpit;
+  LF.rider = A._r;
+
+  // First-person scooter geometry (22 base boxes + 4 hand-torch boxes)
   var ry = -A.hd, sry = -(A.hd + A.str), cold = E.m === 0 || E.m >= 8, sum = E.m >= 3 && E.m <= 5;
   var handC = cold ? SC.GLOVE : SC.SKIN;
   var slvC = sum ? SC.SKIN : cold ? SC.COAT : (E.m >= 6 ? SC.FAL_SLV : SC.SPR_SLV);
   var slvTh = sum ? .032 : cold ? .046 : .038;
-  wp(_p0, .46, .14 + bob, 0); bp(_p1, 0, -.01, 0); stick(_p0, _p1, .034, SC.TEAL);                       // stem
-  bp(_p0, 0, -.044, 0); M.box(_p0[0], _p0[1], _p0[2], .044, .038, .044, SC.DTEAL, sry, A.lean, A.pit);  // collar
-  bp(_p0, 0, 0, -.148); bp(_p1, 0, 0, .148); stick(_p0, _p1, .020, SC.DARK);                            // handlebar
-  bp(_p0, 0, 0, -.112); M.box(_p0[0], _p0[1], _p0[2], .027, .027, .068, SC.GRIP, sry, A.lean, A.pit);  // grips
+  wp(_p0, .46, .14 + bob, 0); bp(_p1, 0, -.01, 0); stick(_p0, _p1, .034, SC.TEAL);
+  bp(_p0, 0, -.044, 0); M.box(_p0[0], _p0[1], _p0[2], .044, .038, .044, SC.DTEAL, sry, A.lean, A.pit);
+  bp(_p0, 0, 0, -.148); bp(_p1, 0, 0, .148); stick(_p0, _p1, .020, SC.DARK);
+  bp(_p0, 0, 0, -.112); M.box(_p0[0], _p0[1], _p0[2], .027, .027, .068, SC.GRIP, sry, A.lean, A.pit);
   bp(_p0, 0, 0, .112); M.box(_p0[0], _p0[1], _p0[2], .027, .027, .068, SC.GRIP, sry, A.lean, A.pit);
-  bp(_p0, .008, .013, 0); M.box(_p0[0], _p0[1], _p0[2], .060, .022, .068, SC.DARK, sry, A.lean, A.pit); // console
+  bp(_p0, .008, .013, 0); M.box(_p0[0], _p0[1], _p0[2], .060, .022, .068, SC.DARK, sry, A.lean, A.pit);
   bp(_p0, .002, .025, 0); M.box(_p0[0], _p0[1], _p0[2], .044, .006, .054, A.gOn ? SC.SCR_ON : SC.SCR_OFF, sry, A.lean, A.pit);
   A.gauge[0] = _p0[0]; A.gauge[1] = _p0[1] + .005; A.gauge[2] = _p0[2];
-  bp(_p0, .004, .017, -.066 + (A.bellT > 0 ? .004 * Math.sin(A.bellT * 60) : 0));                       // bell, brake lever, thumb throttle, headlight
+  bp(_p0, .004, .017, -.066 + (A.bellT > 0 ? .004 * Math.sin(A.bellT * 60) : 0));
   M.box(_p0[0], _p0[1], _p0[2], .022, .017, .022, SC.METAL, sry, A.lean, A.pit);
   bp(_p0, .038 - brk * .018, -.003, -.096); M.box(_p0[0], _p0[1], _p0[2], .011, .009, .052, SC.METAL, sry, A.lean, A.pit);
   bp(_p0, -.016, .007 - thr * .011, .068); M.box(_p0[0], _p0[1], _p0[2], .019, .013, .022, SC.TEAL, sry, A.lean, A.pit);
   bp(_p0, .036, -.022, 0); M.box(_p0[0], _p0[1], _p0[2], .030, .028, .040, SC.DARK, sry, A.lean, A.pit);
   bp(_p0, .052, -.022, 0); M.box(_p0[0], _p0[1], _p0[2], .008, .019, .028, SC.LENS, sry, A.lean, A.pit);
-  bp(_p0, 0, .002, -.112); M.box(_p0[0], _p0[1], _p0[2], .042, .036, .048, handC, sry, A.lean, A.pit);  // hands, thumbs, forearms
-  bp(_p0, -.010, .009, -.084); M.box(_p0[0], _p0[1], _p0[2], .026, .016, .018, handC, sry, A.lean, A.pit);
-  bp(_p2, -.026, -.012, -.116); wp(_p3, .04, .44, -.26); stick(_p3, _p2, slvTh, slvC);
+
+  // Left hand + compact hand torch (lower-left in both 390x844 portrait and 640x430 landscape, angled into the beam)
+  var tr = A.torchRaise, tYaw = lerp(A.hd + A.str, lyw + .13, tr), tPit = lerp(A.pit, cpit + .04, tr), tRoll = A.lean * (1 - tr);
+  var cty = Math.cos(tYaw), sty = Math.sin(tYaw), ctp = Math.cos(tPit), stp = Math.sin(tPit);
+  var tFx = cty * ctp, tFy = stp, tFz = sty * ctp;
+  var tUx = -cty * stp, tUy = ctp, tUz = -sty * stp, tRx = -sty, tRz = cty;
+  bp(_p4, 0, .002, -.112);
+  _p5[0] = ex + gFx * .38 + gUx * (-.118) + gRx * (-.095);
+  _p5[1] = ey + gFy * .38 + gUy * (-.118);
+  _p5[2] = ez + gFz * .38 + gUz * (-.118) + gRz * (-.095);
+  var lhX = lerp(_p4[0], _p5[0], tr), lhY = lerp(_p4[1], _p5[1], tr), lhZ = lerp(_p4[2], _p5[2], tr);
+  M.box(lhX, lhY, lhZ, .042, .036, .048, handC, -tYaw, tRoll, tPit);
+  M.box(lhX - tFx * .010 + tUx * .011 + tRx * .026, lhY - tFy * .010 + tUy * .011, lhZ - tFz * .010 + tUz * .011 + tRz * .026, .026, .016, .018, handC, -tYaw, tRoll, tPit);
+  _p2[0] = lhX - tFx * .026 - tUx * .012 - tRx * .004;
+  _p2[1] = lhY - tFy * .026 - tUy * .012;
+  _p2[2] = lhZ - tFz * .026 - tUz * .012 - tRz * .004;
+  wp(_p4, .04, .44, -.26);
+  _p5[0] = ex + gFx * .04 + gUx * (-.30) + gRx * (-.22);
+  _p5[1] = ey + gFy * .04 + gUy * (-.30);
+  _p5[2] = ez + gFz * .04 + gUz * (-.30) + gRz * (-.22);
+  _p3[0] = lerp(_p4[0], _p5[0], tr); _p3[1] = lerp(_p4[1], _p5[1], tr); _p3[2] = lerp(_p4[2], _p5[2], tr);
+  stick(_p3, _p2, slvTh, slvC);
+  // Hand torch (4 M.box: brushed barrel, flared bezel, proud lens, teal switch)
+  var tcX = lhX + tUx * .024, tcY = lhY + tUy * .024, tcZ = lhZ + tUz * .024;
+  M.box(tcX + tFx * .018, tcY + tFy * .018, tcZ + tFz * .018, .128, .026, .026, SC.TORCH, -tYaw, tRoll, tPit);
+  M.box(tcX + tFx * .080, tcY + tFy * .080, tcZ + tFz * .080, .034, .038, .038, SC.BEZEL, -tYaw, tRoll, tPit);
+  M.box(tcX + tFx * .098, tcY + tFy * .098, tcZ + tFz * .098, .012, .030, .030, A.torchOn ? SC.TLENS : SC.SCR_OFF, -tYaw, tRoll, tPit);
+  M.box(tcX + tFx * .030 + tUx * .015, tcY + tFy * .030 + tUy * .015, tcZ + tFz * .030 + tUz * .015, .018, .009, .013, SC.TEAL, -tYaw, tRoll, tPit);
+  var tlx = tcX + tFx * .108, tly = tcY + tFy * .108, tlz = tcZ + tFz * .108;
+
+  // Right hand, thumb, forearm (always on throttle grip)
   bp(_p0, 0, .002, .112); M.box(_p0[0], _p0[1], _p0[2], .042, .036, .048, handC, sry, A.lean, A.pit);
   bp(_p0, -.010, .009, .084); M.box(_p0[0], _p0[1], _p0[2], .026, .016, .018, handC, sry, A.lean, A.pit);
   bp(_p2, -.026, -.012, .116); wp(_p3, .04, .44, .26); stick(_p3, _p2, slvTh, slvC);
+
   // Deck & staggered shoes (visible when looking down during unlock or steep drops)
   wp(_p0, .14, .085, 0); M.box(_p0[0], _p0[1], _p0[2], .40, .032, .12, SC.TEAL, ry, A.lean, A.pit);
   wp(_p0, .14, .106, 0); M.box(_p0[0], _p0[1], _p0[2], .36, .014, .10, SC.DARK, ry, A.lean, A.pit);
@@ -1636,88 +1732,302 @@ function ride() {
   wp(_p0, .21, .14, -.02); M.box(_p0[0], _p0[1], _p0[2], .16, .052, .064, shoeC, ry + .15, A.lean, A.pit);
   wp(_p0, .03, .14, .025); M.box(_p0[0], _p0[1], _p0[2], .16, .052, .064, shoeC, ry - .25, A.lean, A.pit);
 
-  // Night lights, unlock scan glint, rain/snow spray (round 4, Gemini: one soft pool on the road, <= 88 G.pt, zero allocations)
+  // Night headlight carpet (round 4, <= 88 G.pt)
   var lit = cl(E.night * 1.15 + E.fog * .4 + E.oc * .25, 0, 1);
+  var pitC = Math.max(.72, Math.cos(A.pit));
   if (A.s === 0 && !A.gOn) {
-  bp(_p0, .004, .034, lerp(-.024, .024, cl(A.st / .42, 0, 1)));
-  G.pt(_p0[0], _p0[1], _p0[2], .05, .15, .95, .88, .75);
+    bp(_p0, .004, .034, lerp(-.024, .024, cl(A.st / .42, 0, 1)));
+    G.pt(_p0[0], _p0[1], _p0[2], .05, .15, .95, .88, .75);
   }
   if (A.gOn) G.pt(A.gauge[0], A.gauge[1], A.gauge[2], .026, .10, .88, .80, .05 + .13 * lit);
   if (lit > .05) {
-  var bhd = A.hd + A.str * .65, bch = Math.cos(bhd), bsh = Math.sin(bhd);
-  var brx = -bsh, brz = bch, pitC = Math.max(.72, Math.cos(A.pit));
-  var inv0 = 1 / 1.45, inv1 = 1 / 9.2, BEAM_A = .22;
-
-  // 70-sprite harmonic-spaced, column-staggered beam carpet: uniform screen-space
-  // row overlap + lift h sized to keep the Z-buffer clip in the invisible outer tail
-  for (var i = 0; i < 14; i++) {
-  for (var c = 0; c < 5; c++) {
-  var t = (i + ((c * 2) % 5) * .2) / 13.8;
-  var d = 1 / (inv0 + (inv1 - inv0) * t);
-  var cx = A.x + bch * d, cz = A.z + bsh * d, yCen = surf(cx, cz);
-  var sz = Math.min(.18 * d, .14 + .095 * d);
-  var u = (c - 2) * .5, hw = .78 * sz;
-  var lx = cx + brx * (u * hw), lz = cz + brz * (u * hw), ly = surf(lx, lz);
-  if (Math.abs(ly - yCen) > .75) continue;
-  var cosB = d / Math.sqrt(d * d + SC.EYE_H * SC.EYE_H);
-  var h = Math.min(.38, (.42 * sz) / (cosB * pitC));
-  var df = cl((d - 1.45) / 7.75, 0, 1);
-  var nearF = .22 + .78 * sst(0, .28, t), farF = Math.pow(1 - df * .84, 1.6);
-  var latF = Math.pow(Math.cos(u * 1.24), 2);
-  var a = BEAM_A * lit * nearF * farF * latF / (1 + .9 * (1 - t));
-  G.pt(lx, ly + h, lz, sz, 1.0, .95, .83, a);
-  }
-  }
-
-  // 6-sprite faint near-scooter spill beside the front wheel so the road has ground context
-  for (var s = 0; s < 3; s++) {
-  var sd = .88 + s * .54, scx = A.x + bch * sd, scz = A.z + bsh * sd, sy0 = surf(scx, scz);
-  var ssz = Math.min(.17 * sd, .20 + .09 * sd), slat = .56 + s * .22;
-  var scos = sd / Math.sqrt(sd * sd + SC.EYE_H * SC.EYE_H);
-  var sh = Math.min(.30, (.42 * ssz) / (scos * pitC));
-  for (var sg = -1; sg <= 1; sg += 2) {
-  var slx = scx + brx * (sg * slat), slz = scz + brz * (sg * slat), sly = surf(slx, slz);
-  if (sly < sy0 - .75) continue;
-  var srg = rough(slx, slz);
-  G.pt(slx, sly + sh, slz, ssz, srg > .15 ? .78 : .96, srg > .15 ? .88 : .93, srg > .15 ? .62 : .84, .048 * lit * (1 - s * .18));
-  }
-  }
-
-  // 10-sprite roadside context bounce: lightly kisses bridge parapets, curbs, and grass verges
-  for (var k = 0; k < 5; k++) {
-  var kd = 2.4 + k * 1.45, kcx = A.x + bch * kd, kcz = A.z + bsh * kd, ky0 = surf(kcx, kcz);
-  var ksz = Math.min(.17 * kd, .26 + .08 * kd), khw = .78 * Math.min(.18 * kd, .14 + .095 * kd);
-  var klat = khw + .44, kcos = kd / Math.sqrt(kd * kd + SC.EYE_H * SC.EYE_H);
-  var kh = Math.min(.36, (.40 * ksz) / (kcos * pitC)), ka = .072 * lit * (1 - k * .15);
-  for (var kg = -1; kg <= 1; kg += 2) {
-  var klx = kcx + brx * (kg * klat), klz = kcz + brz * (kg * klat), kly = surf(klx, klz);
-  var kdy = kly - ky0, krg = rough(klx, klz);
-  if (kdy < -.65) {
-  // Bridge parapet edge catch
-  var pl = kg * Math.min(khw + .08, .92);
-  G.pt(kcx + brx * pl, ky0 + .34, kcz + brz * pl, ksz * .85, .94, .91, .80, ka * .95);
-  } else if (kdy > .12) {
-  // Rising curb, bank, or wall face
-  G.pt(klx, ky0 + Math.min(kdy, .55) + .16, klz, ksz, .92, .90, .80, ka * .9);
-  } else if (krg > .12) {
-  // Grass, turf, or woods verge framing dark asphalt
-  G.pt(klx, kly + kh, klz, ksz, .76, .88, .58, ka);
-  } else {
-  // Wide pavement / intersection soft feather
-  G.pt(klx, kly + kh, klz, ksz, .96, .93, .84, ka * .55);
-  }
-  }
+    var bhd = A.hd + A.str * .65, bch = Math.cos(bhd), bsh = Math.sin(bhd);
+    var brx = -bsh, brz = bch;
+    var inv0 = 1 / 1.45, inv1 = 1 / 9.2, BEAM_A = .22;
+    for (var i = 0; i < 14; i++) {
+      for (var c = 0; c < 5; c++) {
+        var t = (i + ((c * 2) % 5) * .2) / 13.8;
+        var d = 1 / (inv0 + (inv1 - inv0) * t);
+        var cx = A.x + bch * d, cz = A.z + bsh * d, yCen = surf(cx, cz);
+        var sz = Math.min(.18 * d, .14 + .095 * d);
+        var u = (c - 2) * .5, hw = .78 * sz;
+        var lx = cx + brx * (u * hw), lz = cz + brz * (u * hw), ly = surf(lx, lz);
+        if (Math.abs(ly - yCen) > .75) continue;
+        var cosB = d / Math.sqrt(d * d + SC.EYE_H * SC.EYE_H);
+        var h = Math.min(.38, (.42 * sz) / (cosB * pitC));
+        var df = cl((d - 1.45) / 7.75, 0, 1);
+        var nearF = .22 + .78 * sst(0, .28, t), farF = Math.pow(1 - df * .84, 1.6);
+        var latF = Math.pow(Math.cos(u * 1.24), 2);
+        var a = BEAM_A * lit * nearF * farF * latF / (1 + .9 * (1 - t));
+        G.pt(lx, ly + h, lz, sz, 1.0, .95, .83, a);
+      }
+    }
+    for (var s = 0; s < 3; s++) {
+      var sd = .88 + s * .54, scx = A.x + bch * sd, scz = A.z + bsh * sd, sy0 = surf(scx, scz);
+      var ssz = Math.min(.17 * sd, .20 + .09 * sd), slat = .56 + s * .22;
+      var scos = sd / Math.sqrt(sd * sd + SC.EYE_H * SC.EYE_H);
+      var sh2 = Math.min(.30, (.42 * ssz) / (scos * pitC));
+      for (var sg = -1; sg <= 1; sg += 2) {
+        var slx = scx + brx * (sg * slat), slz = scz + brz * (sg * slat), sly = surf(slx, slz);
+        if (sly < sy0 - .75) continue;
+        var srg = rough(slx, slz);
+        G.pt(slx, sly + sh2, slz, ssz, srg > .15 ? .78 : .96, srg > .15 ? .88 : .93, srg > .15 ? .62 : .84, .048 * lit * (1 - s * .18));
+      }
+    }
+    for (var k = 0; k < 5; k++) {
+      var kd = 2.4 + k * 1.45, kcx = A.x + bch * kd, kcz = A.z + bsh * kd, ky0 = surf(kcx, kcz);
+      var ksz = Math.min(.17 * kd, .26 + .08 * kd), khw = .78 * Math.min(.18 * kd, .14 + .095 * kd);
+      var klat = khw + .44, kcos = kd / Math.sqrt(kd * kd + SC.EYE_H * SC.EYE_H);
+      var kh = Math.min(.36, (.40 * ksz) / (kcos * pitC)), ka = .072 * lit * (1 - k * .15);
+      for (var kg = -1; kg <= 1; kg += 2) {
+        var klx = kcx + brx * (kg * klat), klz = kcz + brz * (kg * klat), kly = surf(klx, klz);
+        var kdy = kly - ky0, krg = rough(klx, klz);
+        if (kdy < -.65) {
+          var pl = kg * Math.min(khw + .08, .92);
+          G.pt(kcx + brx * pl, ky0 + .34, kcz + brz * pl, ksz * .85, .94, .91, .80, ka * .95);
+        } else if (kdy > .12) {
+          G.pt(klx, ky0 + Math.min(kdy, .55) + .16, klz, ksz, .92, .90, .80, ka * .9);
+        } else if (krg > .12) {
+          G.pt(klx, kly + kh, klz, ksz, .76, .88, .58, ka);
+        } else {
+          G.pt(klx, kly + kh, klz, ksz, .96, .93, .84, ka * .55);
+        }
+      }
+    }
+    if (E.fog > .2 || E.rain > .3) {
+      wp(_p0, 1.1, .64, 0); Sm.pt(_p0[0], _p0[1], _p0[2], .75, .85, .9, .9, .14 * lit * Math.max(E.fog, E.rain));
+    }
+    if (brk > .1) { wp(_p0, -.55, .14, 0); G.pt(_p0[0], _p0[1], _p0[2], .7, 1, .12, .08, .25 * lit); }
   }
 
-  if (E.fog > .2 || E.rain > .3) {
-  wp(_p0, 1.1, .64, 0); Sm.pt(_p0[0], _p0[1], _p0[2], .75, .85, .9, .9, .14 * lit * Math.max(E.fog, E.rain));
+  // Hand torch beam: raycast vs obs (trunks/posts), solid cells (walls), and surf (ground)
+  // Budget: <= 38 G.pt (1 rim + 8 cone + <=21 spot + <=8 eyeshine), <= 5 Sm.pt, zero allocations
+  if (tLit > .04) {
+    var bPit = cpit - .025 * (1 - tr), bcp = Math.cos(bPit), bsp = Math.sin(bPit);
+    var rFx = ccy * bcp, rFy = bsp, rFz = csy * bcp;
+    var hitT = SC.TORCH_MAX, hitK = -1, hnx = 0, hny = 1, hnz = 0, hitR = .4;
+    var rmObs = rm.obs, rmSolid = rm.solid, rmTop = rm.wtop;   // (integration) the top of the wall in a cell, not the ground under it
+    var minX = Math.min(ex, ex + rFx * hitT) - .7, maxX = Math.max(ex, ex + rFx * hitT) + .7;
+    var minZ = Math.min(ez, ez + rFz * hitT) - .7, maxZ = Math.max(ez, ez + rFz * hitT) + .7;
+    var ha = rFx * rFx + rFz * rFz;
+    if (rmObs && ha > 1e-5) {
+      for (var cj = Math.max(0, Math.floor(minZ)); cj <= Math.min(LF.N - 1, Math.floor(maxZ)); cj++) for (var cix = Math.max(0, Math.floor(minX)); cix <= Math.min(LF.N - 1, Math.floor(maxX)); cix++) { var cell = rmObs.get(I(cix, cj)); if (cell) for (var oi = 0; oi < cell.length; oi++) {   // (integration) RM.obs is a Map of cells
+        var ob = cell[oi], ox = ob[0], oz = ob[1];
+        var ofx = ox - ex, ofz = oz - ez, hb = ofx * rFx + ofz * rFz;
+        if (hb <= 0) continue;
+        var or2 = ob[2] + .06, tMid = hb / ha;
+        if (tMid > hitT + or2 * 1.5) continue;
+        var p2 = ofx * ofx + ofz * ofz - hb * hb / ha;
+        if (p2 >= or2 * or2) continue;
+        var tH = tMid - Math.sqrt((or2 * or2 - p2) / ha);
+        if (tH < .45 || tH >= hitT) continue;
+        var hy0 = ey + rFy * tH, oy0 = ob[3] != null ? ob[3] : surf(ox, oz);
+        var oTop = ob[4] || (ob[2] >= .16 ? 4.4 : 3.2);
+        if (hy0 >= oy0 - .15 && hy0 <= oy0 + oTop) {
+          hitT = tH; hitK = 2; hitR = ob[2];
+          var ix0 = ex + rFx * tH - ox, iz0 = ez + rFz * tH - oz, il = Math.hypot(ix0, iz0) || 1;
+          hnx = ix0 / il; hny = 0; hnz = iz0 / il;
+        }
+      }
+    }}
+    var ppx = ex + rFx * .35, ppy = ey + rFy * .35, ppz = ez + rFz * .35;
+    var pix = ppx | 0, piz = ppz | 0;
+    for (var ts = .55; ts <= hitT; ts += .25) {
+      var rx2 = ex + rFx * ts, ry2 = ey + rFy * ts, rz2 = ez + rFz * ts;
+      if (rx2 < 1 || rx2 > 175 || rz2 < 1 || rz2 > 175) break;
+      var ix = rx2 | 0, iz = rz2 | 0;
+      if (rmSolid) {
+        var sIdx = typeof I === 'function' ? I(ix, iz) : (iz * 176 + ix);
+        var sc = rmSolid[sIdx];
+        if (sc) {
+          var sTop = rmTop ? rmTop[sIdx] : (sc.top != null ? sc.top : (sc > 1 ? sc : 99));
+          if (ry2 <= sTop + .05) {
+            var lo = ts - .25, hi = ts;
+            for (var bi = 0; bi < 3; bi++) {
+              var md = .5 * (lo + hi), mx = ex + rFx * md, my = ey + rFy * md, mz = ez + rFz * md;
+              var mIdx = typeof I === 'function' ? I(mx | 0, mz | 0) : ((mz | 0) * 176 + (mx | 0));
+              var msc = rmSolid[mIdx], mTop = msc ? (rmTop ? rmTop[mIdx] : (msc.top != null ? msc.top : (msc > 1 ? msc : 99))) : -99;
+              if (msc && my <= mTop + .05) hi = md; else lo = md;
+            }
+            hitT = hi; hitK = 1;
+            var hx1 = ex + rFx * hi, hy1 = ey + rFy * hi, hz1 = ez + rFz * hi;
+            var hix = hx1 | 0, hiz = hz1 | 0;
+            var hIdx = typeof I === 'function' ? I(hix, hiz) : (hiz * 176 + hix);
+            var hTop = rmSolid[hIdx] ? (rmTop ? rmTop[hIdx] : (rmSolid[hIdx].top != null ? rmSolid[hIdx].top : 99)) : sTop;
+            if (ppy > hTop + .05) {
+              hnx = 0; hny = 1; hnz = 0;
+            } else {
+              var sxN = rFx > 0 ? -1 : 1, szN = rFz > 0 ? -1 : 1;
+              var xi = hix + sxN, zi = hiz + szN;
+              var xIdx = typeof I === 'function' ? I(xi, hiz) : (hiz * 176 + xi);
+              var zIdx = typeof I === 'function' ? I(hix, zi) : (zi * 176 + hix);
+              var xOpen = !(rmSolid[xIdx] && hy1 <= (rmTop ? rmTop[xIdx] : 99) + .05);
+              var zOpen = !(rmSolid[zIdx] && hy1 <= (rmTop ? rmTop[zIdx] : 99) + .05);
+              var fx = rFx > 0 ? (hx1 - hix) : (1 - (hx1 - hix));
+              var fz = rFz > 0 ? (hz1 - hiz) : (1 - (hz1 - hiz));
+              if (xOpen && !zOpen) { hnx = sxN; hny = 0; hnz = 0; }
+              else if (zOpen && !xOpen) { hnx = 0; hny = 0; hnz = szN; }
+              else if (fx <= fz) { hnx = sxN; hny = 0; hnz = 0; }
+              else { hnx = 0; hny = 0; hnz = szN; }
+            }
+            break;
+          }
+        }
+      }
+      var gsy = surf(rx2, rz2);
+      if (ry2 <= gsy) {
+        var glo = ts - .25, ghi = ts;
+        for (var gi = 0; gi < 3; gi++) {
+          var gmd = .5 * (glo + ghi);
+          if (ey + rFy * gmd <= surf(ex + rFx * gmd, ez + rFz * gmd)) ghi = gmd; else glo = gmd;
+        }
+        hitT = ghi; hitK = 0; hnx = 0; hny = 1; hnz = 0;
+        break;
+      }
+      ppx = rx2; ppy = ry2; ppz = rz2; pix = ix; piz = iz;
+    }
+
+    // 1 lens glow + 6 soft volumetric air-cone sprites (total torch block <= 39 G.pt with eyeshine)
+    G.pt(tlx, tly, tlz, .052, 1.0, .96, .84, .38 * tLit);
+    var cEnd = Math.min(hitT, 9.0), ax = ex + rFx * cEnd, ay = ey + rFy * cEnd, az = ez + rFz * cEnd;
+    var airBoost = .022 + .038 * Math.max(E.fog, E.rain * .55);
+    for (var ci = 0; ci < 6; ci++) {
+      var cu = .10 + (ci / 5) * .78, cd = .45 + cu * (cEnd - .45);
+      var csz = Math.min(.165 * cd, .065 + .072 * cd);
+      var ca = airBoost * tLit * (1 - cu * .74) * sst(.04, .18, cu);
+      G.pt(lerp(tlx, ax, cu), lerp(tly, ay, cu), lerp(tlz, az, cu), csz, 1.0, .96, .85, ca);
+    }
+
+    // Surface hit illumination (<= 24 G.pt): round warm wall/trunk patch, elliptical ground pool, or level-gaze ground wash
+    if (hitK >= 0 && hitT < SC.TORCH_MAX) {
+      var hx = ex + rFx * hitT, hy = ey + rFy * hitT, hz = ez + rFz * hitT;
+      var fall = Math.pow(cl(1 - hitT / 14.5, 0, 1), 1.15) * tLit;
+      if (hitK === 0 || hny > .5) {
+        // 19-sprite warm ground/roof pool (1 center + 6 inner + 12 outer, stretched along grazing ray)
+        var rp = cl(.34 + hitT * .095, .36, 1.55);
+        for (var pi = 0; pi < 19; pi++) {
+          var radF = pi === 0 ? 0 : (pi <= 6 ? .38 : .78);
+          var ang = pi === 0 ? 0 : (pi <= 6 ? (pi - 1) * 1.0472 : (pi - 7) * .5236 + .2618);
+          var fOff = Math.cos(ang) * radF * rp * 1.42, rOff = Math.sin(ang) * radF * rp;
+          var plx = hx + ccy * fOff + gRx * rOff, plz = hz + csy * fOff + gRz * rOff;
+          var ply = hitK === 0 ? surf(plx, plz) : hy;
+          if (hitK === 0 && Math.abs(ply - hy) > .75) continue;
+          var psd = Math.hypot(plx - ex, plz - ez);
+          var psz = Math.min(.175 * psd, Math.max(.26, rp * .82));
+          var pcos = Math.max(.28, psd / Math.hypot(psd, Math.max(.25, ey - ply)));
+          var ph = Math.min(.36, (.42 * psz) / (pcos * pitC));
+          var pw = pi === 0 ? .38 : (pi <= 6 ? .26 : .12);
+          var prg = rough(plx, plz);
+          G.pt(plx, ply + ph, plz, psz, prg > .15 ? .90 : 1.0, prg > .15 ? .96 : .96, prg > .15 ? .72 : .84, fall * pw);
+        }
+      } else {
+        // 19-sprite soft round warm patch on vertical wall or trunk (sized to stay gap-free from 1 to 10+ u)
+        var wsz = Math.min(.172 * hitT, .28 + .085 * hitT), rPatch = wsz * .95;
+        var rw = hitK === 2 ? Math.min(rPatch, hitR * 1.15 + .07) : rPatch;
+        var rh = hitK === 2 ? rPatch * 1.08 : rPatch;
+        var pull = Math.min(hitT * .22, .15 + hitT * .014);
+        var wtx = -hnz, wtz = hnx, bx = hx + hnx * pull, bz = hz + hnz * pull;
+        for (var wi = 0; wi < 19; wi++) {
+          var wr = wi === 0 ? 0 : (wi <= 6 ? .42 : .88);
+          var wa = wi === 0 ? 0 : (wi <= 6 ? (wi - 1) * 1.0472 : (wi - 7) * .5236 + .2618);
+          var tu = Math.cos(wa) * wr * rw, tv = Math.sin(wa) * wr * rh;
+          var ww = wi === 0 ? .32 : (wi <= 6 ? .20 : .095);
+          var wg = wi === 0 ? .96 : (wi <= 6 ? .94 : .90);
+          var wb = wi === 0 ? .84 : (wi <= 6 ? .79 : .70);
+          G.pt(bx + wtx * tu, hy + tv, bz + wtz * tu, wsz, 1.0, wg, wb, fall * ww);
+        }
+        // 2-sprite base bounce where wall/trunk meets the ground
+        var baseY = surf(bx, bz);
+        if (hy - baseY < 2.6) {
+          var bsz = Math.min(.172 * hitT, .34 + hitT * .06);
+          G.pt(bx + wtx * .24, baseY + .16, bz + wtz * .24, bsz, .96, .93, .80, fall * .13);
+          G.pt(bx - wtx * .24, baseY + .16, bz - wtz * .24, bsz, .96, .93, .80, fall * .13);
+        }
+        // 3-sprite subtle lower-cone grass/road lead when hitting a distant wall or trunk
+        if (hitT > 3.8 && bPit < .08) {
+          var leadF = sst(.08, -.08, bPit) * tLit;
+          for (var li = 0; li < 3; li++) {
+            var ld = 2.3 + li * 1.35;
+            if (ld >= hitT - .6) break;
+            var lcx = ex + ccy * ld, lcz = ez + csy * ld, lcy = surf(lcx, lcz);
+            var lsz = Math.min(.172 * ld, .22 + .095 * ld);
+            var lcos = ld / Math.hypot(ld, Math.max(.25, ey - lcy));
+            var lh2 = Math.min(.34, (.42 * lsz) / (lcos * pitC));
+            var lrg = rough(lcx, lcz);
+            G.pt(lcx, lcy + lh2, lcz, lsz, lrg > .15 ? .88 : 1.0, lrg > .15 ? .95 : .95, lrg > .15 ? .70 : .82, leadF * .14 * (1 - li * .22));
+          }
+        }
+      }
+    } else if (bPit < .14) {
+      // 15-sprite staggered lower-cone ground wash when gazing level or slightly down across open ground
+      var gWash = sst(.14, -.09, bPit) * tLit;
+      if (gWash > .02) {
+        var gInv0 = 1 / 2.4, gInv1 = 1 / 10.0;
+        for (var gi2 = 0; gi2 < 5; gi2++) {
+          for (var gc = 0; gc < 3; gc++) {
+            var gt = (gi2 + ((gc * 2) % 3) * .33) / 4.8;
+            var gd = 1 / (gInv0 + (gInv1 - gInv0) * gt);
+            var gcx = ex + ccy * gd, gcz = ez + csy * gd, gy0 = surf(gcx, gcz);
+            var gsz = Math.min(.175 * gd, .20 + .095 * gd);
+            var gu = gc - 1, glx = gcx + gRx * (gu * .48 * gsz), glz = gcz + gRz * (gu * .48 * gsz);
+            var gly = surf(glx, glz);
+            if (Math.abs(gly - gy0) > .85) continue;
+            var gcos = gd / Math.hypot(gd, Math.max(.25, ey - gly));
+            var gh = Math.min(.36, (.42 * gsz) / (gcos * pitC));
+            var gFade = (.35 + .65 * sst(0, .3, gt)) * Math.pow(1 - gt * .78, 1.35) * (gu === 0 ? 1.0 : .68);
+            var grg = rough(glx, glz);
+            G.pt(glx, gly + gh, glz, gsz, grg > .15 ? .88 : 1.0, grg > .15 ? .95 : .95, grg > .15 ? .70 : .83, gWash * .17 * gFade);
+          }
+        }
+      }
+    }
+
+    // Deer & geese eyeshine inside the torch gaze cone (<= 8 G.pt)
+    if (LF.roadAnimals) {
+      var eyeCnt = 0;
+      for (var ea = 0; ea < LF.roadAnimals.length && eyeCnt < 4; ea++) {
+        var an2 = LF.roadAnimals[ea], isDeer = an2.type === 'deer';
+        var eyA = surf(an2.x, an2.z) + (isDeer ? .72 : .34);
+        var edx = an2.x - ex, edy = eyA - ey, edz = an2.z - ez, ed = Math.hypot(edx, edy, edz);
+        if (ed < .8 || ed > SC.TORCH_MAX || ed > hitT + .85) continue;
+        var cosA = (edx * rFx + edy * rFy + edz * rFz) / ed;
+        if (cosA < .935) continue;
+        var cf = sst(.935, .985, cosA) * cl(1 - ed / 14.5, 0, 1) * tLit;
+        var eh = Math.hypot(edx, edz) || 1, es = isDeer ? .055 : .032;
+        var epx = (-edz / eh) * es, epz = (edx / eh) * es, esz = .042 + .010 * ed;
+        G.pt(an2.x + epx, eyA, an2.z + epz, esz, .76, 1.0, .44, .95 * cf);
+        G.pt(an2.x - epx, eyA, an2.z - epz, esz, .76, 1.0, .44, .95 * cf);
+        eyeCnt++;
+      }
+    }
+
+    // Raindrops / snowflakes glinting inside the torch beam (5 Sm.pt)
+    if (E.rain > .15 || E.S > .15) {
+      var isSn = E.S > E.rain, wInt = Math.max(E.rain, E.S);
+      for (var fi = 0; fi < 5; fi++) {
+        var fph = fr(A.t * (isSn ? .55 : 1.7) + fi * .371);
+        var fd = 1.1 + fr(fi * .618 + Math.floor(A.t * .5) * .13) * Math.min(5.2, cEnd - .9);
+        var fRad = .08 + fd * .075;
+        var fRt = (Math.sin(fi * 4.7 + A.t * 1.9) * .85) * fRad;
+        var fUp = (.5 - fph) * fRad * 1.9;
+        var fpx = ex + rFx * fd + gRx * fRt + gUx * fUp;
+        var fpy = ey + rFy * fd + gUy * fUp;
+        var fpz = ez + rFz * fd + gRz * fRt + gUz * fUp;
+        Sm.pt(fpx, fpy, fpz, isSn ? .06 : .05, isSn ? .94 : .92, isSn ? .96 : .94, isSn ? 1.0 : .88, .32 * tLit * wInt * Math.sin(fph * 3.1416));
+      }
+    }
   }
-  if (brk > .1) { wp(_p0, -.55, .14, 0); G.pt(_p0[0], _p0[1], _p0[2], .7, 1, .12, .08, .25 * lit); }
-  }
+
+  // Wheel spray in rain/snow & subtle peripheral speed wisps above 18 km/h
   if (Math.abs(A.v) > .6 && (E.rain > .2 || snow > .15)) {
-    var sd = (A.t * 30 & 1) ? .11 : -.11;
-    wp(_p0, -.32, .12, sd);
+    var sd2 = (A.t * 30 & 1) ? .11 : -.11;
+    wp(_p0, -.32, .12, sd2);
     Sm.pt(_p0[0], _p0[1], _p0[2], .22, snow > .15 ? .92 : .75, snow > .15 ? .94 : .78, .85, .28 * Math.max(E.rain, snow));
+  }
+  if (A.v > 2.1 && ((A.t * 60 | 0) & 3) === 0) {
+    var ws = ((A.t * 30 | 0) & 1) ? .85 : -.85;
+    wp(_p0, 2.8, .45 + fr(A.t * 7.3) * .35, ws);
+    Sm.pt(_p0[0], _p0[1], _p0[2], .26, .92, .94, .96, .08 * cl((A.v - 2.1) / 1.2, 0, 1));
   }
 }
 
@@ -3535,5 +3845,1703 @@ update: update
 
 
 
-LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; if (A.gym) { LF.rider = null; LF.gymAct(); return; } if (A.ride) ride(); else { LF.rider = null; ACTS[A.m](); } if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
+// ---------- indoor rooms of the other indoor people (designed and written by Gemini Neon, rooms round 1): one person renderer, a room registry, and the first room, 当垆之女's eatery
+// === C1: Swappable Person Renderer Registry (world heading hd: cos hd = +x, sin hd = +z) ===
+// Swap any named person later via: LF.personDrawers['ladle'] = yourFineVoxelFn;
+LF.personDrawers = LF.personDrawers || {};
+
+LF.drawPerson = function (k, x, y, z, hd, pose, phase, opts) {
+  var fn = LF.personDrawers[k] || LF.personDrawers.npc;
+  if (fn) fn(x, y, z, hd, pose, phase, opts);
+};
+
+// Local-frame box helper for heading hd (fwd along +x, right along +z, up along +y)
+function pBox(fwd, up, right, sx, sy, sz, col, hd, bx, by, bz, ry, rx, rz) {
+  var c = Math.cos(hd), s = Math.sin(hd);
+  M.box(bx + fwd * c - right * s, by + up, bz + fwd * s + right * c,
+        sx, sy, sz, col, -hd + (ry || 0), rx || 0, rz || 0);
+}
+
+// Generic patron / coworker / listener drawer (12-14 boxes; zero allocations via opts)
+var _NPC_SKIN  = [0.80, 0.66, 0.55], _NPC_SHIRT = [0.30, 0.36, 0.44];
+var _NPC_PANTS = [0.18, 0.19, 0.22], _NPC_HAIR  = [0.16, 0.13, 0.10];
+var _NPC_HAT   = [0.22, 0.24, 0.28], _NPC_BOWL  = [0.90, 0.88, 0.84];
+
+LF.personDrawers.npc = function (x, y, z, hd, pose, phase, opts) {
+  var o = opts || {};
+  var skin  = o.skin  || _NPC_SKIN;
+  var shirt = o.shirt || _NPC_SHIRT;
+  var pants = o.pants || _NPC_PANTS;
+  var hair  = o.hair  || _NPC_HAIR;
+  var sit = pose === 'sit', walk = pose === 'walk';
+  var py = sit ? y + 0.16 : y;
+  var sw = walk ? Math.sin(phase) * 0.22 : 0;
+
+  // Legs
+  if (sit) {
+    pBox(0.13, -0.04, -0.09, 0.32, 0.11, 0.11, pants, hd, x, py, z);
+    pBox(0.13, -0.04,  0.09, 0.32, 0.11, 0.11, pants, hd, x, py, z);
+    pBox(0.27, -0.22, -0.09, 0.10, 0.28, 0.10, pants, hd, x, py, z);
+    pBox(0.27, -0.22,  0.09, 0.10, 0.28, 0.10, pants, hd, x, py, z);
+  } else {
+    pBox( sw * 0.18, 0.22, -0.085, 0.11, 0.44, 0.11, pants, hd, x, py, z, 0, 0,  sw);
+    pBox(-sw * 0.18, 0.22,  0.085, 0.11, 0.44, 0.11, pants, hd, x, py, z, 0, 0, -sw);
+  }
+
+  // Torso (slightly fuller winter coat in cold months if o.coat)
+  var ty = sit ? py + 0.20 : py + 0.58;
+  var tDepth = o.coat ? 0.20 : 0.16, tWidth = o.coat ? 0.27 : 0.24;
+  pBox(0, ty, 0, tDepth, 0.35, tWidth, shirt, hd, x, 0, z);
+  if (o.apron) pBox(0.085, ty - 0.04, 0, 0.02, 0.34, 0.19, o.apron, hd, x, 0, z);
+
+  // Head + hair or winter beanie
+  var hhd = hd + (o.headYaw || 0);
+  pBox(0, ty + 0.27, 0, 0.175, 0.185, 0.175, skin, hhd, x, 0, z);
+  if (o.hat) {
+    pBox(-0.01, ty + 0.36, 0, 0.195, 0.10, 0.195, o.hat === true ? _NPC_HAT : o.hat, hhd, x, 0, z);
+  } else {
+    pBox(-0.02, ty + 0.35, 0, 0.195, 0.09, 0.195, hair, hhd, x, 0, z);
+  }
+
+  // Arms (holding warm bowl or tray when o.holding)
+  var armRz = o.holding ? 0.72 : (o.actAmt ? 0.65 * o.actAmt : 0.06);
+  var armFwd = o.holding ? 0.12 : 0.02;
+  pBox(armFwd, ty - 0.02, -0.165, 0.08, 0.29, 0.08, shirt, hd, x, 0, z, 0, 0,  armRz - sw * 0.5);
+  pBox(armFwd, ty - 0.02,  0.165, 0.08, 0.29, 0.08, shirt, hd, x, 0, z, 0, 0,  armRz + sw * 0.5);
+  if (o.holding) {
+    pBox(0.24, ty - 0.02, 0, 0.14, 0.07, 0.14, _NPC_BOWL, hd, x, 0, z);
+  }
+};
+
+// Dedicated drawer for 当垆之女 ('ladle', ~30 boxes)
+// Grey crewneck sweatshirt, dark green apron, wavy dark ponytail, seasonal olive-ivory skin,
+// stainless ladle, warm open smile when asking "更益一勺否？"
+var _LD_SKIN  = [0.80, 0.65, 0.54]; // updated subtly by season (summer sun-ochre -> winter ivory)
+var _LD_HAIR  = [0.09, 0.07, 0.06], _LD_BROW  = [0.08, 0.06, 0.05];
+var _LD_EYE   = [0.07, 0.05, 0.05], _LD_GLINT = [0.92, 0.88, 0.82];
+var _LD_LIPS  = [0.68, 0.38, 0.35], _LD_TEETH = [0.97, 0.96, 0.93];
+var _LD_SWEAT = [0.54, 0.55, 0.56], _LD_APRON = [0.13, 0.26, 0.22];
+var _LD_STRAP = [0.11, 0.22, 0.19], _LD_PANTS = [0.15, 0.16, 0.18];
+var _LD_STEEL = [0.76, 0.78, 0.80], _LD_FOOD  = [0.64, 0.32, 0.14];
+
+// (rooms round 2) // Longer, clearly readable stainless ladle reaching over the steam tray toward the player's bowl.
+LF.personDrawers.ladle = function (x, y, z, hd, pose, phase, opts) {
+  var o = opts || {};
+  var summer = (E.m >= 3 && E.m <= 6) ? 1.0 : (E.m === 2 || E.m === 7) ? 0.5 : 0.0;
+  _LD_SKIN[0] = lerp(0.84, 0.75, summer);
+  _LD_SKIN[1] = lerp(0.71, 0.57, summer);
+  _LD_SKIN[2] = lerp(0.61, 0.44, summer);
+
+  var sw = pose === 'walk' ? Math.sin(phase) * 0.16 : 0;
+  var scoop = o.actAmt || 0;
+  var sm = o.smile || 0;
+
+  // Legs & dark trousers
+  pBox( sw * 0.14, 0.22, -0.075, 0.10, 0.44, 0.10, _LD_PANTS, hd, x, y, z, 0, 0,  sw);
+  pBox(-sw * 0.14, 0.22,  0.075, 0.10, 0.44, 0.10, _LD_PANTS, hd, x, y, z, 0, 0, -sw);
+
+  // Hips, grey crewneck sweatshirt, dark green bib apron & neck straps
+  pBox(0, 0.46, 0, 0.15, 0.12, 0.22, _LD_PANTS, hd, x, y, z);
+  pBox(0, 0.62, 0, 0.15, 0.28, 0.23, _LD_SWEAT, hd, x, y, z);
+  pBox(0.080, 0.53, 0, 0.025, 0.39, 0.185, _LD_APRON, hd, x, y, z);
+  pBox(0.076, 0.71, -0.062, 0.022, 0.10, 0.022, _LD_STRAP, hd, x, y, z);
+  pBox(0.076, 0.71,  0.062, 0.022, 0.10, 0.022, _LD_STRAP, hd, x, y, z);
+
+  // Left arm braced gently by the steam table
+  pBox(0.04, 0.61, -0.15, 0.075, 0.19, 0.075, _LD_SWEAT, hd, x, y, z, 0, 0, 0.26);
+  pBox(0.11, 0.50, -0.14, 0.058, 0.18, 0.058, _LD_SKIN,  hd, x, y, z, 0, 0, 0.62);
+
+  // Right arm & gleaming stainless ladle reaching out over the tray / bowl
+  var rRz  = lerp(0.68, 1.34, scoop);
+  var rUp  = lerp(0.56, 0.65, scoop);
+  var rFwd = lerp(0.14, 0.30, scoop);
+  pBox(0.05 + scoop * 0.06, 0.63, 0.15, 0.075, 0.20, 0.075, _LD_SWEAT, hd, x, y, z, 0, 0, 0.42 + scoop * 0.48);
+  pBox(rFwd, rUp, 0.12, 0.060, 0.20, 0.060, _LD_SKIN, hd, x, y, z, 0, 0, rRz);
+
+  var lhFwd = rFwd + 0.21 + scoop * 0.16;
+  var lhUp  = rUp + 0.03 + (o.ladleFull ? 0.08 : -0.04 * scoop);
+  pBox(lhFwd, lhUp, 0.05, 0.34, 0.024, 0.024, _LD_STEEL, hd, x, y, z, 0.16, 0, -0.18 + scoop * 0.12);
+  pBox(lhFwd + 0.16, lhUp - 0.035, 0.01, 0.105, 0.056, 0.105, _LD_STEEL, hd, x, y, z);
+  if (o.ladleFull) {
+    var fCol = o.ladleCol || _LD_FOOD;
+    pBox(lhFwd + 0.16, lhUp - 0.002, 0.01, 0.088, 0.048, 0.088, fCol, hd, x, y, z);
+  }
+
+  // Neck, head, face
+  var hhd = hd + (o.headYaw || 0);
+  var hp  = o.headPitch || 0;
+  pBox(0, 0.79, 0, 0.075, 0.08, 0.075, _LD_SKIN, hd, x, y, z);
+  pBox(0, 0.88, 0, 0.165, 0.185, 0.165, _LD_SKIN, hhd, x, y, z, 0, 0, -hp * 0.45);
+
+  pBox(0.084, 0.916, -0.036, 0.010, 0.012, 0.038, _LD_BROW,  hhd, x, y, z);
+  pBox(0.084, 0.916,  0.036, 0.010, 0.012, 0.038, _LD_BROW,  hhd, x, y, z);
+  pBox(0.084, 0.893, -0.036, 0.008, 0.016, 0.024, _LD_EYE,   hhd, x, y, z);
+  pBox(0.084, 0.893,  0.036, 0.008, 0.016, 0.024, _LD_EYE,   hhd, x, y, z);
+  pBox(0.087, 0.897, -0.032, 0.004, 0.008, 0.008, _LD_GLINT, hhd, x, y, z);
+  pBox(0.087, 0.897,  0.040, 0.004, 0.008, 0.008, _LD_GLINT, hhd, x, y, z);
+
+  pBox(0.085, 0.838, 0, 0.012, 0.017, 0.056 + sm * 0.014, _LD_LIPS, hhd, x, y, z);
+  if (sm > 0.12) {
+    pBox(0.089, 0.839, 0, 0.008, 0.016 * sm, 0.050 * Math.min(1, sm * 1.3), _LD_TEETH, hhd, x, y, z);
+  }
+
+  // Dark wavy hair & low ponytail
+  pBox(-0.01,  0.965,  0.00, 0.18, 0.07, 0.18, _LD_HAIR, hhd, x, y, z);
+  pBox(-0.02,  0.915, -0.085,0.12, 0.13, 0.05, _LD_HAIR, hhd, x, y, z, 0,  0.14, 0);
+  pBox(-0.02,  0.915,  0.085,0.12, 0.13, 0.05, _LD_HAIR, hhd, x, y, z, 0, -0.14, 0);
+  pBox(-0.095, 0.885,  0.00, 0.06, 0.15, 0.16, _LD_HAIR, hhd, x, y, z);
+  pBox(-0.140, 0.825,  0.01, 0.075,0.13, 0.08, _LD_HAIR, hhd, x, y, z, 0, 0, 0.25);
+  pBox(-0.165, 0.725,  0.02, 0.065,0.12, 0.07, _LD_HAIR, hhd, x, y, z, 0, 0, 0.12);
+};
+
+// (integration) the climbing gym keeps its own code path; this registry serves the other indoor rooms, with its own scene, fade and pill
+// === C2: Generalised Indoor Room Registry (replaces gym-specific scene switch & entry plumbing) ===
+var ROOMS = LF.rooms = {};
+var ROOM_LIST = LF.roomList = [];
+var ROOM_BY_PERSON = {};
+
+var RS = LF.roomState = {
+  id: null,
+  def: null,
+  phase: 'idle',      // 'idle' | 'enter' | 'inside' | 'exit'
+  pt: 0,
+  fade: 0,
+  doorAng: 0,
+  from: null,
+  mode: 'walk',       // 'walk' or room-specific interactive mode
+  spot: 0,
+  camX: 0, camY: 0.88, camZ: 0,
+  tx: 0, ty: 0.88, tz: 0,
+  yaw: 0, pitch: 0, yaw0: 0, pitch0: 0,
+  wasDown: false,
+  insideT: 0,
+  hudT: 0, hudMsg: '',
+  closedMsgT: 0
+};
+
+LF.inRoom = false;
+LF.activeRoomId = null;
+LF.roomFade = 0;
+
+var roomScene = null, roomHemi = null, roomKey = null, roomFill = null;
+var roomBgCol = new THREE.Color();
+var _rProjV = new THREE.Vector3();
+var _promptOut = { show: false, open: false, id: null, label: '' };
+
+function faceNormal(face) {
+  // Outward unit normal in world (x, z) pointing from the door into the street
+  if (face === 'N') return [ 0, -1, -Math.PI * 0.5];
+  if (face === 'S') return [ 0,  1,  Math.PI * 0.5];
+  if (face === 'E') return [ 1,  0,  0.0];
+  return [-1, 0, Math.PI];
+}
+
+LF.registerRoom = function (def) {
+  ROOMS[def.id] = def;
+  ROOM_LIST.push(def);
+  if (def.personKey) ROOM_BY_PERSON[def.personKey] = def;
+  return def;
+};
+
+// Shared lazy THREE.Scene with tight 14x14 shadow frustum and reusable lights
+function ensureRoomScene() {
+  if (roomScene) return roomScene;
+  roomScene = new THREE.Scene();
+  roomScene.fog = null;
+
+  roomHemi = new THREE.HemisphereLight(0xdbe3ee, 0x3b342d, 0.68);
+  roomScene.add(roomHemi);
+
+  roomKey = new THREE.DirectionalLight(0xfff1dc, 0.92);
+  roomKey.position.set(1.8, 8.5, -1.5);
+  roomKey.target.position.set(4.0, 1.4, 3.0);
+  roomKey.castShadow = true;
+  roomKey.shadow.mapSize.width = 1024;
+  roomKey.shadow.mapSize.height = 1024;
+  roomKey.shadow.camera.left = -7;
+  roomKey.shadow.camera.right = 7;
+  roomKey.shadow.camera.top = 7;
+  roomKey.shadow.camera.bottom = -7;
+  roomKey.shadow.camera.near = 1.0;
+  roomKey.shadow.camera.far = 22.0;
+  roomKey.shadow.bias = -0.0014;
+  roomKey.shadow.normalBias = 0.018;
+  roomScene.add(roomKey);
+  roomScene.add(roomKey.target);
+
+  roomFill = new THREE.PointLight(0xffcb84, 0.0, 8.5, 1.5);
+  roomFill.position.set(3.0, 1.2, 2.0);
+  roomScene.add(roomFill);
+
+  LF.roomScene = roomScene;
+  LF.roomLights = { hemi: roomHemi, key: roomKey, fill: roomFill };
+  return roomScene;
+}
+
+function enterRoomScene() {
+  var rs = ensureRoomScene();
+  var ws = LF.scene;
+  if (ws) { ws.remove(LF.mobs); ws.remove(LF.G.m); ws.remove(LF.Sm.m); }
+  rs.add(LF.mobs); rs.add(LF.G.m); rs.add(LF.Sm.m);
+  LF.inRoom = true;
+  LF.activeRoomId = RS.id;
+}
+
+function exitRoomScene() {
+  LF.inRoom = false;
+  LF.activeRoomId = null;
+  var ws = LF.scene;
+  if (roomScene) { roomScene.remove(LF.mobs); roomScene.remove(LF.G.m); roomScene.remove(LF.Sm.m); }
+  if (ws) { ws.add(LF.mobs); ws.add(LF.G.m); ws.add(LF.Sm.m); }
+}
+
+// One floating pill query for ALL registered rooms (scooter stop OR overview proximity)
+LF.roomEntryPrompt = function (target) {
+  _promptOut.show = false; _promptOut.open = false; _promptOut.id = null; _promptOut.label = '';
+  if (RS.phase !== 'idle') return _promptOut;
+
+  var best = null, bestD2 = 1e9;
+  var onScooter = !!(LF.act && LF.act.ride && LF.rider);
+  var slow = onScooter && Math.abs(LF.rider.v || 0) < 1.8;
+
+  for (var i = 0; i < ROOM_LIST.length; i++) {
+    var def = ROOM_LIST[i], dr = def.door;
+    var dx, dz, d2, maxD;
+    if (onScooter) {
+      if (!slow) continue;
+      var fn = faceNormal(dr.face);
+      dx = LF.rider.x - (dr.x + fn[0] * 1.1);
+      dz = LF.rider.z - (dr.z + fn[1] * 1.1);
+      maxD = dr.scooterDist || 3.2;
+    } else if (!LF.act && target) {
+      dx = target.x - (dr.overviewX != null ? dr.overviewX : dr.x);
+      dz = target.z - (dr.overviewZ != null ? dr.overviewZ : dr.z);
+      maxD = dr.overviewDist || 12.0;
+    } else {
+      continue;
+    }
+    d2 = dx * dx + dz * dz;
+    if (d2 < maxD * maxD && d2 < bestD2) {
+      bestD2 = d2;
+      best = def;
+    }
+  }
+  if (best) {
+    var open = best.isOpen();
+    _promptOut.show = true;
+    _promptOut.open = open;
+    _promptOut.id = best.id;
+    _promptOut.label = open ? (best.pillLabel || '进馆') : (best.closedLabel || '已闭');
+  }
+  return _promptOut;
+};
+
+// Medallion portrait card helper: returns { id, label, open } if personKey has a room, else null
+LF.roomForPerson = function (personKey) {
+  var def = ROOM_BY_PERSON[personKey];
+  if (!def) return null;
+  var open = def.isOpen();
+  return { id: def.id, label: open ? (def.pillLabel || '进馆') : (def.closedLabel || '已闭'), open: open };
+};
+
+// Draw animated exterior doors & porch glows for all nearby registered rooms (when outside)
+LF.drawOutsideRooms = function (target) {
+  for (var i = 0; i < ROOM_LIST.length; i++) {
+    var def = ROOM_LIST[i];
+    if (def.drawOutside) def.drawOutside(target, RS);
+  }
+};
+
+LF.roomHud = function (text, sec) {
+  RS.hudMsg = text;
+  RS.hudT = sec || 4.0;
+  if (LF.act) LF.act.hud = text;
+};
+
+LF.enterRoom = function (id, src) {
+  var def = ROOMS[id];
+  if (!def || RS.phase !== 'idle') return false;
+  if (!def.isOpen()) {
+    RS.closedMsgT = 2.6;
+    if (LF.toast) LF.toast(def.closedText || '此时已闭');
+    return false;
+  }
+
+  var fromRide = !!(LF.act && LF.act.ride && LF.rider);
+  var dr = def.door, fn = faceNormal(dr.face);
+  RS.from = {
+    id: id,
+    src: src || (fromRide ? 'scooter' : 'overview'),
+    ride: fromRide,
+    rx: fromRide ? LF.rider.x : dr.x + fn[0] * (dr.returnDist || 1.8),
+    rz: fromRide ? LF.rider.z : dr.z + fn[1] * (dr.returnDist || 1.8),
+    rhd: fromRide ? LF.rider.hd : fn[2],
+    tx: LF.target ? LF.target.x : (dr.overviewX != null ? dr.overviewX : dr.x),
+    ty: LF.target ? LF.target.y : (dr.y != null ? dr.y : gy(dr.x, dr.z)) + 0.5,
+    tz: LF.target ? LF.target.z : (dr.overviewZ != null ? dr.overviewZ : dr.z)
+  };
+
+  RS.id = id;
+  RS.def = def;
+  RS.phase = 'enter';
+  RS.pt = 0;
+  RS.doorAng = 0;
+  RS.mode = 'walk';
+  RS.spot = 0;
+  RS.wasDown = false;
+  RS.insideT = 0;
+  RS.hudT = 0;
+  RS.hudMsg = '';
+  LF.fpFov = 0;
+
+  var ec = def.entryCam;
+  RS.camX = ec.startX != null ? ec.startX : ec.x;
+  RS.camY = ec.y;
+  RS.camZ = ec.startZ != null ? ec.startZ : ec.z;
+  RS.tx = ec.x; RS.ty = ec.y; RS.tz = ec.z;
+  RS.yaw = ec.yaw; RS.pitch = ec.pitch || 0.04;
+
+  LF.act = {
+    room: id,
+    gym: id === 'gym',
+    m: E.m,
+    t: 0, dt: 0.016, s: 0, st: 0, dur: 99999,
+    look: 0,
+    hint: def.hint || '拖：环顾 · 点地：移步',
+    hud: ''
+  };
+  if (def.onEnter) def.onEnter(RS);
+  if (def.doorSfx && LF.roomAudio) LF.roomAudio.sfx(def.doorSfx, 0.70);
+  else if (LF.gymAudio) LF.gymAudio.sfx('gym_door', 0.70);
+  return true;
+};
+
+function restoreReturnLocation() {
+  var f = RS.from, def = RS.def;
+  LF.act = null;
+  LF.fp = null;
+  LF.fpFov = 0;
+  if (f && f.ride && LF.startRide) {
+    if (def && def.customReturn) {
+      def.customReturn(f);
+    } else if (def) {
+      var dr = def.door, fn = faceNormal(dr.face), d = dr.returnDist || 1.9;
+      LF.startRide(dr.x + fn[0] * d, dr.z + fn[1] * d, fn[2]);
+    }
+    if (LF.rider) LF.rider.v = 0;
+  } else {
+    if (f && LF.target) LF.target.set(f.tx, f.ty, f.tz);
+    if (LF.afterRoom) LF.afterRoom(f);
+    else if (LF.afterGym) LF.afterGym(f);
+  }
+}
+
+LF.exitRoom = function (immediate) {
+  if (RS.phase === 'idle') return;
+  var def = RS.def;
+  LF.fpFov = 0;
+  RS.hudT = 0; RS.hudMsg = '';
+  if (LF.act) LF.act.hud = '';
+  if (def && def.onExit) def.onExit(RS);
+  if (immediate) {
+    if (LF.inRoom) exitRoomScene();
+    RS.phase = 'idle'; RS.id = null; RS.def = null;
+    RS.fade = 0; LF.roomFade = 0;
+    restoreReturnLocation();
+    return;
+  }
+  if (RS.phase === 'exit') return;
+  RS.phase = 'exit';
+  RS.pt = 0;
+  RS.mode = 'walk';
+  if (def && def.doorSfx && LF.roomAudio) LF.roomAudio.sfx(def.doorSfx, 0.62);
+  else if (LF.gymAudio) { LF.gymAudio.sfx('gym_door', 0.62); LF.gymAudio.setDoorOpen(1.0); }
+};
+
+LF.roomStepFade = function (dt) {
+  if (RS.phase === 'idle' && RS.fade > 0) {
+    RS.fade = Math.max(0, RS.fade - dt * 2.8);
+    LF.roomFade = RS.fade;
+  }
+  if (RS.closedMsgT > 0) RS.closedMsgT = Math.max(0, RS.closedMsgT - dt);
+};
+
+LF.roomApplyEnv = function (pxScale) {
+  if (!roomScene || !RS.def) return;
+  if (LF.G && LF.G.m.material.uniforms && LF.G.m.material.uniforms.uPx) LF.G.m.material.uniforms.uPx.value = pxScale;
+  if (LF.Sm && LF.Sm.m.material.uniforms && LF.Sm.m.material.uniforms.uPx) LF.Sm.m.material.uniforms.uPx.value = pxScale;
+  if (RS.def.applyEnv) {
+    RS.def.applyEnv(LF.roomLights, roomBgCol);
+    roomScene.background = roomBgCol;
+  }
+};
+
+function stepRoomTransition(dt) {
+  var def = RS.def, dr = def.door, fn = faceNormal(dr.face);
+  if (RS.phase === 'enter') {
+    RS.pt += dt;
+    if (RS.pt < 0.48) {
+      var u = cl(RS.pt / 0.48, 0, 1);
+      RS.doorAng = sst(0.0, 0.72, u) * 1.26;
+      RS.fade = sst(0.55, 1.0, u);
+      LF.roomFade = RS.fade;
+      if (def.customGlide) {
+        def.customGlide(u);
+      } else {
+        var dist = lerp(dr.glideLen || 2.0, 0.25, u);
+        var by = (dr.y != null ? dr.y : gy(dr.x + fn[0] * 1.2, dr.z + fn[1] * 1.2));
+        var ey = by + 0.90;
+        var ex = dr.x + fn[0] * dist, ez = dr.z + fn[1] * dist;
+        LF.fp = [ex, ey, ez, dr.x - fn[0] * 2.2, ey + 0.03, dr.z - fn[1] * 2.2];
+      }
+      return true;
+    }
+    if (!LF.inRoom) enterRoomScene();
+    var v = cl((RS.pt - 0.48) / 0.42, 0, 1);
+    RS.doorAng = (1 - sst(0.0, 0.85, v)) * 1.26;
+    RS.fade = 1 - sst(0.0, 0.85, v);
+    LF.roomFade = RS.fade;
+    var ec = def.entryCam;
+    RS.camX = lerp(ec.startX != null ? ec.startX : ec.x, ec.x, sst(0, 1, v));
+    RS.camZ = lerp(ec.startZ != null ? ec.startZ : ec.z, ec.z, sst(0, 1, v));
+    var lx = RS.camX - Math.sin(ec.yaw) * 3.0, lz = RS.camZ + Math.cos(ec.yaw) * 3.0;
+    LF.fp = [RS.camX, ec.y, RS.camZ, lx, ec.y + 0.12, lz];
+    if (v >= 1) {
+      RS.phase = 'inside'; RS.doorAng = 0; RS.fade = 0; LF.roomFade = 0;
+    }
+    return true;
+  }
+
+  if (RS.phase === 'exit') {
+    RS.pt += dt;
+    var w = cl(RS.pt / 0.42, 0, 1);
+    RS.doorAng = sst(0.0, 0.72, w) * 1.26;
+    RS.fade = sst(0.42, 1.0, w);
+    LF.roomFade = RS.fade;
+    var ed = def.exitDoor;
+    var cx = lerp(RS.camX, ed.x, w), cz = lerp(RS.camZ, ed.z - fn[1] * 0.25, w);
+    LF.fp = [cx, 0.88, cz, ed.x + fn[0] * 4.0, 0.72, ed.z + fn[1] * 4.0];
+    if (w >= 1) {
+      exitRoomScene();
+      RS.phase = 'idle'; RS.doorAng = 0;
+      restoreReturnLocation();
+      RS.id = null; RS.def = null;
+    }
+    return true;
+  }
+  return false;
+}
+
+// Shared walk & finger-following look controller for every room
+function stepRoomWalk(dt) {
+  var def = RS.def, A = LF.act;
+  if (GS && GS.down) {
+    if (!RS.wasDown) { RS.yaw0 = RS.yaw; RS.pitch0 = RS.pitch; RS.wasDown = true; }
+    if (!TAP) {
+      RS.yaw = RS.yaw0 - GS.dx * 2.4;
+      RS.pitch = cl(RS.pitch0 + GS.dy * 1.6, -0.55, 0.65);
+    }
+  } else {
+    RS.wasDown = false;
+  }
+
+  if (LF.keys && def.bounds) {
+    var b = def.bounds, sp = 1.6 * dt;
+    var fx = -Math.sin(RS.yaw), fz = Math.cos(RS.yaw);
+    var rx = -Math.cos(RS.yaw), rz = -Math.sin(RS.yaw);
+    var mx = 0, mz = 0;
+    if (LF.keys.up)    { mx += fx; mz += fz; }
+    if (LF.keys.down)  { mx -= fx; mz -= fz; }
+    if (LF.keys.right) { mx += rx; mz += rz; }
+    if (LF.keys.left)  { mx -= rx; mz -= rz; }
+    if (mx || mz) {
+      RS.tx = cl(RS.tx + mx * sp, b.x0, b.x1);
+      RS.tz = cl(RS.tz + mz * sp, b.z0, b.z1);
+      RS.ty = b.yAt ? b.yAt(RS.tx, RS.tz) : 0.88;
+    }
+  }
+
+  if (TAP) {
+    var nx = (GS.px0 > 1.5 ? GS.px0 / innerWidth : GS.px0) * 2 - 1;
+    var ny = -(GS.py0 > 1.5 ? GS.py0 / innerHeight : GS.py0) * 2 + 1;
+    var cam = LF.camera, ed = def.exitDoor;
+    if (cam && ed) {
+      _rProjV.set(ed.x, ed.y, ed.z).project(cam);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.24 &&
+          Math.hypot(RS.camX - ed.x, RS.camZ - ed.z) < (ed.dist || 2.5)) {
+        LF.exitRoom(false);
+        return;
+      }
+    }
+    if (def.onTap && def.onTap(nx, ny, RS)) return;
+    if (def.spots && def.spots.length) {
+      RS.spot = (RS.spot + 1) % def.spots.length;
+      var s0 = def.spots[RS.spot];
+      RS.tx = s0.x; RS.ty = s0.y; RS.tz = s0.z;
+    }
+  }
+
+  var k = 1 - Math.exp(-dt * 5.0);
+  RS.camX = lerp(RS.camX, RS.tx, k);
+  RS.camY = lerp(RS.camY, RS.ty, k);
+  RS.camZ = lerp(RS.camZ, RS.tz, k);
+
+  var lx = RS.camX - Math.sin(RS.yaw) * Math.cos(RS.pitch) * 3.0;
+  var ly = RS.camY + Math.sin(RS.pitch) * 3.0;
+  var lz = RS.camZ + Math.cos(RS.yaw) * Math.cos(RS.pitch) * 3.0;
+  LF.fp = [RS.camX, RS.camY, RS.camZ, lx, ly, lz];
+  LF.fpFov = 0;
+  A.hint = def.hint || '拖：环顾 · 点地：移步';
+}
+
+// Unified activity runner called by LF.runAct() when LF.act.room is set
+LF.roomAct = function () {
+  var A = LF.act, def = RS.def;
+  if (!def) return;
+  var dt = cl(A.dt || 0.016, 0.001, 0.05);
+  time += dt;
+
+  if (RS.phase === 'exit') {
+    RS.hudT = 0; RS.hudMsg = ''; A.hud = '';
+  } else if (RS.hudT > 0) {
+    RS.hudT -= dt;
+    A.hud = RS.hudT > 0 ? RS.hudMsg : '';
+  } else if (LF.inRoom && def.ambientHud) {
+    A.hud = def.ambientHud(RS) || '';
+  } else {
+    A.hud = '';
+  }
+
+  var inTrans = stepRoomTransition(dt);
+  if (!LF.inRoom) return;
+
+  RS.insideT += dt;
+  if (def.drawRoom) def.drawRoom(dt, RS);
+  if (!inTrans) {
+    if (RS.mode !== 'walk' && def.stepMode) def.stepMode(dt, RS);
+    else stepRoomWalk(dt);
+  }
+};
+
+// Backwards-compatible gym entry aliases (if anything still calls LF.enterGym/exitGym)
+
+
+// (Gemini Neon, rooms round 2) the eatery reworked, 歌女 and her old depot, and the rooms' shared sound
+// === REPLACEMENT 2: Eatery room IIFE (replaces the C5 eatery block in acts.js; roomAudio is in Replacement 6) ===
+// Fixes:
+// - Steam table placed along west side (x 1.78, z 0.85-3.55) so resting camera at (4.05, 0.92, 2.15)
+//   frames her at the steam table (right-center), rising steam plumes, tall south storefront windows,
+//   falling winter snow, and the outdoor queue (left-center) all at once.
+// - Indoor queue moved off the camera line; seated patron + dining bar + menu board fill north/east walls.
+// - Center sneeze-guard post removed (end posts only); bowl & heaped ladle sit cleanly in counter frame.
+// - Tapping any tray immediately scoops Scoop 1 and goes straight into "更益一勺否？" without hunting.
+(function () {
+  var C_FLR   = [0.56, 0.52, 0.46], C_TILE  = [0.49, 0.46, 0.41];
+  var C_WALL  = [0.83, 0.78, 0.68], C_CEIL  = [0.72, 0.68, 0.62];
+  var C_TRIM  = [0.22, 0.20, 0.19], C_BAR   = [0.78, 0.78, 0.76];
+  var C_STEEL = [0.68, 0.71, 0.73], C_ST_DK = [0.42, 0.45, 0.48];
+  var C_WOOD  = [0.58, 0.43, 0.29], C_WD_DK = [0.32, 0.23, 0.16];
+  var C_RED   = [0.66, 0.16, 0.14], C_BOWL  = [0.94, 0.92, 0.88];
+  var C_LAMP  = [0.18, 0.18, 0.19], C_BULB  = [1.00, 0.93, 0.76];
+  var C_BOARD = [0.16, 0.19, 0.18], C_CHALK = [0.86, 0.84, 0.76];
+  var C_MARIG = [0.92, 0.58, 0.12], C_VOT   = [0.84, 0.66, 0.34];
+  var C_ROAD  = [0.24, 0.25, 0.27], C_GRND  = [0.34, 0.48, 0.24];
+  var C_BLDG  = [0.48, 0.36, 0.28], C_WIN_O = [0.78, 0.66, 0.42];
+  var C_TRUNK = [0.28, 0.21, 0.15], C_CROWN = [0.24, 0.44, 0.20];
+
+  // Six steaming food trays running north-to-south along x = 1.78
+  var TRAYS = [
+    { z: 1.12, col: [0.64, 0.28, 0.14] }, // braised beef stew
+    { z: 1.56, col: [0.88, 0.80, 0.48] }, // saffron rice
+    { z: 2.00, col: [0.76, 0.26, 0.16] }, // red chili pork
+    { z: 2.44, col: [0.34, 0.48, 0.22] }, // charred greens
+    { z: 2.88, col: [0.32, 0.20, 0.14] }, // black beans
+    { z: 3.32, col: [0.82, 0.56, 0.22] }  // roasted corn & chicken
+  ];
+
+  // Indoor patrons: clear of resting camera (4.05, 2.15) & counter camera (2.62, 2.35)
+  var PATRONS_IN = [
+    { x: 2.55, z: 3.40, hd: Math.PI, pose: 'stand', coat: true, skin: [0.78, 0.64, 0.52], shirt: [0.22, 0.25, 0.30], pants: [0.16, 0.17, 0.20], hat: [0.50, 0.20, 0.18], holding: true },
+    { x: 3.32, z: 3.74, hd: 2.55,    pose: 'stand', coat: true, skin: [0.84, 0.70, 0.58], shirt: [0.28, 0.34, 0.28], pants: [0.18, 0.19, 0.21], hat: [0.22, 0.24, 0.28], holding: false },
+    { x: 5.95, z: 1.40, hd: 0.0,     pose: 'sit',   coat: false,skin: [0.74, 0.58, 0.45], shirt: [0.38, 0.26, 0.22], pants: [0.15, 0.16, 0.18], hat: false, holding: false }
+  ];
+  // Outdoor queue along the south storefront glass (visible right through the windows!)
+  var PATRONS_OUT = [
+    { x: 4.15, z: 5.08, hd: 0.0, coat: true, skin: [0.82, 0.68, 0.56], shirt: [0.20, 0.26, 0.34], pants: [0.16, 0.17, 0.19], hat: [0.22, 0.22, 0.24] },
+    { x: 3.25, z: 5.10, hd: 0.0, coat: true, skin: [0.76, 0.60, 0.48], shirt: [0.44, 0.24, 0.22], pants: [0.18, 0.18, 0.20], hat: [0.58, 0.48, 0.34] },
+    { x: 2.35, z: 5.12, hd: 0.0, coat: true, skin: [0.86, 0.72, 0.62], shirt: [0.26, 0.34, 0.30], pants: [0.17, 0.18, 0.20], hat: [0.18, 0.22, 0.28] },
+    { x: 1.45, z: 5.10, hd: 0.0, coat: true, skin: [0.72, 0.56, 0.44], shirt: [0.34, 0.28, 0.22], pants: [0.16, 0.16, 0.18], hat: [0.46, 0.18, 0.16] },
+    { x: 0.65, z: 5.14, hd: 0.0, coat: true, skin: [0.83, 0.69, 0.58], shirt: [0.22, 0.28, 0.36], pants: [0.18, 0.19, 0.21], hat: [0.28, 0.32, 0.34] }
+  ];
+  var COWORKER_OPT = {
+    skin: [0.76, 0.60, 0.48], shirt: [0.36, 0.38, 0.40], pants: [0.16, 0.17, 0.19],
+    hair: [0.10, 0.08, 0.07], apron: [0.13, 0.26, 0.22], actAmt: 0.4
+  };
+  var LADLE_OPT = { headYaw: 0, headPitch: 0, actAmt: 0, smile: 0, ladleFull: false, ladleCol: null };
+
+  var ET = LF.eateryState = {
+    herZ: 2.35, herTz: 2.35, herHd: 0.0, herPhase: 0,
+    actAmt: 0.28, smile: 0.32, ladleFull: false,
+    oState: 'scoop', // 'scoop' | 'ask' | 'extra' | 'done'
+    oT: 0,
+    trayIdx: 2,
+    bowlCols: [null, null],
+    queueCount: 3,
+    queueWalk: 1.0,
+    idleDemoDone: false
+  };
+
+  function resetEatery() {
+    ET.herZ = 2.35; ET.herTz = 2.35; ET.herHd = 0.0;
+    ET.actAmt = 0.32; ET.smile = 0.32; ET.ladleFull = true;
+    ET.oState = 'scoop'; ET.oT = 0; ET.trayIdx = 2;
+    ET.bowlCols[0] = null; ET.bowlCols[1] = null;
+    ET.queueCount = (E.m === 9 && E.clock >= 11.75 && E.clock <= 17.85) ? 3 : 2;
+    ET.queueWalk = 1.0;
+    ET.idleDemoDone = false;
+  }
+
+  function isPeakEatery() {
+    return E.m === 9 && E.clock >= 11.75 && E.clock <= 17.85;
+  }
+
+  function drawSouthDoorLeaf(hx, hz, dir, a, w, h, baseY, col) {
+    var ca = Math.cos(a), sa = Math.sin(a), ry = dir > 0 ? -a : a;
+    var cx, cz;
+    cx = hx + dir * 0.032 * ca; cz = hz + 0.032 * sa;
+    M.box(cx, baseY + h * 0.5, cz, 0.065, h, 0.045, col, ry, 0, 0);
+    cx = hx + dir * (w - 0.028) * ca; cz = hz + (w - 0.028) * sa;
+    M.box(cx, baseY + h * 0.5, cz, 0.055, h, 0.045, col, ry, 0, 0);
+    cx = hx + dir * (w * 0.5) * ca; cz = hz + (w * 0.5) * sa;
+    M.box(cx, baseY + h - 0.04, cz, w, 0.08, 0.045, col, ry, 0, 0);
+    M.box(cx, baseY + 0.09, cz, w, 0.18, 0.045, col, ry, 0, 0);
+    M.box(cx, baseY + 0.60, cz, w * 0.76, 0.035, 0.065, C_BAR, ry, 0, 0);
+  }
+
+  function drawEateryOutside(target, rs) {
+    var dx = target.x - 64.4, dz = target.z - 87.4;
+    if (dx * dx + dz * dz > 1600) return;
+    var y0 = gy(64.4, 87.4);
+    var a = (rs.id === 'eatery') ? rs.doorAng : 0;
+    drawSouthDoorLeaf(63.84, 87.46, 1, a, 1.12, 1.32, y0 + 0.02, C_TRIM);
+    if (E.clock >= 10.5 && E.clock < 21.0) {
+      var g = 0.34 + 0.42 * (1 - E.dayl);
+      G.pt(64.40, y0 + 1.24, 87.26, 0.78, 1.0, 0.90, 0.68, g * 0.72);
+      G.pt(64.40, y0 + 0.72, 87.28, 1.35, 1.0, 0.87, 0.64, g * 0.18);
+    }
+  }
+
+  function drawEateryBackdrop(dt) {
+    var dl = E.dayl, sn = E.S || (E.m === 9 ? 0.55 : 0);
+    var lit = lerp(0.30, 1.0, dl);
+    C_GRND[0] = lerp(0.30, 0.88, sn) * lit;
+    C_GRND[1] = lerp(0.48, 0.90, sn) * lit;
+    C_GRND[2] = lerp(0.22, 0.92, sn) * lit;
+    C_ROAD[0] = 0.24 * lit; C_ROAD[1] = 0.25 * lit; C_ROAD[2] = 0.27 * lit;
+    C_BLDG[0] = 0.48 * lit; C_BLDG[1] = 0.38 * lit; C_BLDG[2] = 0.32 * lit;
+    C_CROWN[0] = (E.m >= 9 ? 0.38 : 0.24) * lit;
+    C_CROWN[1] = (E.m >= 9 ? 0.37 : 0.45) * lit;
+    C_CROWN[2] = (E.m >= 9 ? 0.36 : 0.19) * lit;
+
+    M.box(3.4, -0.06, 5.2, 14.0, 0.12, 2.0, C_FLR);
+    M.box(3.4, -0.08, 7.6, 22.0, 0.10, 2.6, C_ROAD);
+    M.box(3.4, -0.10, 12.0, 24.0, 0.10, 8.0, C_GRND);
+    M.box(3.4, 1.80, 13.8, 12.0, 4.2, 2.2, C_BLDG);
+    for (var wi = 0; wi < 4; wi++) {
+      M.box(0.4 + wi * 2.0, 1.55, 12.66, 0.85, 1.05, 0.08, dl < 0.5 ? C_WIN_O : C_ST_DK);
+    }
+    M.box(1.1, 1.45, 6.25, 0.10, 3.0, 0.10, C_LAMP);
+    M.box(5.9, 1.45, 6.25, 0.10, 3.0, 0.10, C_LAMP);
+    if (dl < 0.65 || E.m >= 9) {
+      G.pt(1.1, 2.90, 6.40, 1.15, 1.0, 0.88, 0.62, 0.55);
+      G.pt(5.9, 2.90, 6.40, 1.15, 1.0, 0.88, 0.62, 0.55);
+    }
+    var sw = Math.sin(time * 1.3) * 0.06;
+    M.box(-0.6, 1.5, 9.6, 0.30, 3.2, 0.30, C_TRUNK);
+    M.box(-0.6 + sw, 3.3, 9.6, 1.7, 1.4, 1.7, C_CROWN);
+    M.box(7.4, 1.5, 9.8, 0.30, 3.2, 0.30, C_TRUNK);
+    M.box(7.4 - sw, 3.3, 9.8, 1.6, 1.3, 1.6, C_CROWN);
+
+    // Outdoor queue right outside the south storefront windows
+    if (ET.queueWalk < 1.0) ET.queueWalk = Math.min(1.0, ET.queueWalk + dt * 0.45);
+    var cold = E.m >= 8 || E.m <= 1;
+    for (var qi = 0; qi < ET.queueCount && qi < PATRONS_OUT.length; qi++) {
+      var p = PATRONS_OUT[qi];
+      var isNew = qi >= ET.queueCount - 2 && ET.queueWalk < 1.0;
+      var px = isNew ? lerp(p.x - 1.4, p.x, sst(0, 1, ET.queueWalk)) : p.x;
+      p.coat = cold;
+      LF.drawPerson('npc', px, 0.0, p.z, p.hd, isNew ? 'walk' : 'stand', time * 5.0 + qi, p);
+    }
+
+    // Crisp visible snow falling right outside the storefront glass in winter
+    if (E.m >= 9 || E.m <= 1 || (E.S || 0) > 0.2) {
+      for (var si = 0; si < 20; si++) {
+        var f = fr(si * 0.19 + time * 0.16);
+        var sx = 0.3 + ((si * 0.93) % 4.6) + Math.sin(time * 0.9 + si) * 0.16;
+        var sy = lerp(2.85, 0.15, f);
+        var sz = 4.85 + (si % 3) * 0.72;
+        Sm.pt(sx, sy, sz, 0.14, 0.98, 0.99, 1.0, 0.65);
+      }
+    }
+  }
+
+  function drawEateryRoom(dt, rs) {
+    drawEateryBackdrop(dt);
+
+    // Floor, kitchen tile strip, ceiling, exterior red awning
+    M.box(3.4, -0.05, 2.2, 7.0, 0.10, 4.6, C_FLR);
+    M.box(1.1,  0.002, 2.2, 2.2, 0.004, 4.3, C_TILE);
+    M.box(3.4,  3.45, 2.2, 7.0, 0.10, 4.6, C_CEIL);
+    M.box(3.4,  2.86, 4.82, 6.8, 0.18, 0.78, C_RED);
+
+    // North, West, East plaster walls + warm wood wainscot trim (eliminates bare beige walls)
+    M.box(3.4, 1.70, -0.06, 6.8, 3.40, 0.12, C_WALL);
+    M.box(-0.06, 1.70, 2.2, 0.12, 3.40, 4.4, C_WALL);
+    M.box(6.86, 1.70, 2.2, 0.12, 3.40, 4.4, C_WALL);
+    M.box(4.40, 0.48,  0.02, 4.60, 0.96, 0.04, C_WOOD); // north wainscot
+    M.box(6.78, 0.48,  2.20, 0.04, 0.96, 4.30, C_WOOD); // east wainscot
+
+    // South storefront wall (z = 4.4): wide windows x 0.35-4.75 (y 0.62-2.68), door x 5.10-6.20
+    M.box(2.55, 0.31, 4.44, 5.10, 0.62, 0.12, C_WALL);
+    M.box(0.18, 1.65, 4.44, 0.36, 2.06, 0.12, C_WALL);
+    M.box(4.92, 1.65, 4.44, 0.35, 2.06, 0.12, C_WALL);
+    M.box(6.50, 1.70, 4.44, 0.60, 3.40, 0.12, C_WALL);
+    M.box(5.65, 2.36, 4.44, 1.10, 2.08, 0.12, C_WALL);
+    M.box(3.40, 3.04, 4.44, 6.80, 0.72, 0.12, C_WALL);
+    M.box(2.55, 0.64, 4.40, 4.48, 0.05, 0.14, C_WOOD);
+    M.box(1.80, 1.65, 4.42, 0.07, 2.06, 0.08, C_TRIM);
+    M.box(3.30, 1.65, 4.42, 0.07, 2.06, 0.08, C_TRIM);
+
+    // South-east glass door
+    M.box(5.08, 0.66, 4.42, 0.06, 1.32, 0.14, C_TRIM);
+    M.box(6.22, 0.66, 4.42, 0.06, 1.32, 0.14, C_TRIM);
+    M.box(5.65, 1.33, 4.42, 1.20, 0.06, 0.14, C_TRIM);
+    drawSouthDoorLeaf(5.11, 4.42, 1, rs.doorAng, 1.08, 1.30, 0.0, C_TRIM);
+
+    // West-side stainless steam table (x 1.46-2.10, z 0.84-3.60) — NO middle sneeze-guard post!
+    M.box(1.78, 0.31, 2.22, 0.64, 0.62, 2.78, C_STEEL);
+    M.box(2.11, 0.31, 2.22, 0.04, 0.60, 2.78, C_WOOD);
+    M.box(2.18, 0.56, 2.22, 0.15, 0.03, 2.78, C_ST_DK); // customer tray rail
+    // Only two end sneeze-guard posts (z 0.88 and z 3.56) so counter view is completely unobstructed
+    M.box(2.04, 0.84, 0.88, 0.04, 0.44, 0.04, C_ST_DK);
+    M.box(2.04, 0.84, 3.56, 0.04, 0.44, 0.04, C_ST_DK);
+    M.box(1.90, 1.06, 2.22, 0.32, 0.04, 2.74, C_STEEL);
+    for (var gi = 0; gi < 4; gi++) {
+      G.pt(1.82, 0.98, 1.15 + gi * 0.72, 0.70, 1.0, 0.90, 0.66, 0.36);
+    }
+
+    // Six hot trays + clearly visible rising steam plumes (3 staggered wisps per tray)
+    for (var ti = 0; ti < TRAYS.length; ti++) {
+      var tr = TRAYS[ti];
+      M.box(1.78, 0.635, tr.z, 0.46, 0.03, 0.38, C_ST_DK);
+      M.box(1.78, 0.648, tr.z, 0.38, 0.025, 0.32, tr.col);
+      for (var wi2 = 0; wi2 < 3; wi2++) {
+        var sf = fr(time * 0.32 + ti * 0.21 + wi2 * 0.333);
+        var sy = 0.70 + sf * 0.58;
+        var sx = 1.78 + Math.sin(time * 1.4 + ti + wi2 * 2.1) * 0.06;
+        var sz = tr.z + Math.cos(time * 1.1 + ti + wi2 * 1.7) * 0.05;
+        Sm.pt(sx, sy, sz, lerp(0.20, 0.44, sf), 0.99, 0.98, 0.95, 0.38 * Math.sin(sf * Math.PI));
+      }
+    }
+
+    // Kitchen back line on west wall (exhaust hood, prep table, stockpot, bowl stack, menu board)
+    M.box(0.42, 2.28, 2.20, 0.82, 0.66, 3.10, C_ST_DK);
+    M.box(0.38, 2.88, 2.20, 0.46, 0.56, 0.62, C_ST_DK);
+    M.box(0.34, 0.31, 2.20, 0.64, 0.62, 3.30, C_STEEL);
+    M.box(0.36, 0.68, 1.25, 0.30, 0.14, 0.30, C_ST_DK);
+    M.box(1.66, 0.74, 0.92, 0.18, 0.22, 0.18, C_BOWL); // clean bowl stack
+
+    // North wall dark chalkboard menu (textless chalk stripes) + hanging shelf
+    M.box(3.55, 1.72, 0.04, 2.10, 0.86, 0.04, C_BOARD);
+    M.box(3.55, 2.16, 0.05, 2.16, 0.04, 0.06, C_WD_DK);
+    M.box(3.55, 1.28, 0.05, 2.16, 0.04, 0.06, C_WD_DK);
+    for (var ci = 0; ci < 4; ci++) {
+      M.box(3.10 + (ci & 1) * 0.95, 1.94 - (ci >> 1) * 0.28, 0.065, 0.68, 0.035, 0.01, C_CHALK);
+    }
+
+    // East wall dining bar, stools, warm framed panel, and December Guadalupe candle + marigold
+    M.box(6.48, 0.64, 1.75, 0.48, 0.05, 2.50, C_WOOD);
+    M.box(6.10, 0.22, 1.05, 0.26, 0.44, 0.26, C_WD_DK);
+    M.box(6.10, 0.22, 1.85, 0.26, 0.44, 0.26, C_WD_DK);
+    M.box(6.10, 0.22, 2.65, 0.26, 0.44, 0.26, C_WD_DK);
+    M.box(6.48, 0.70, 1.40, 0.16, 0.07, 0.16, C_BOWL); // seated patron's bowl
+    M.box(6.50, 0.71, 2.80, 0.07, 0.10, 0.07, C_VOT);  // December window-bar candle
+    G.pt(6.50, 0.80, 2.80, 0.26, 1.0, 0.80, 0.42, 0.62 + 0.08 * Math.sin(time * 4.2));
+    M.box(6.50, 0.70, 2.64, 0.10, 0.08, 0.10, C_MARIG);
+    M.box(6.76, 1.62, 1.75, 0.04, 0.68, 1.15, C_RED);  // warm framed banner on east wall
+
+    // Three warm ceiling pendant lamps
+    for (var pi = 0; pi < 3; pi++) {
+      var lz = 1.25 + pi * 1.15;
+      M.box(3.40, 3.16, lz, 0.03, 0.48, 0.03, C_LAMP);
+      M.box(3.40, 2.90, lz, 0.26, 0.12, 0.26, C_LAMP);
+      M.box(3.40, 2.83, lz, 0.16, 0.03, 0.16, C_BULB);
+      G.pt(3.40, 2.74, lz, 0.95, 1.0, 0.91, 0.72, 0.50);
+    }
+
+    // Player's ceramic bowl right on the counter rail (clearly visible in lower counter frame)
+    if (rs.mode === 'order' || ET.bowlCols[0]) {
+      var bx = 2.02, by = 0.62, bz = 2.35;
+      M.box(bx, by, bz, 0.22, 0.09, 0.22, C_BOWL);
+      if (ET.bowlCols[0]) M.box(bx - 0.02, by + 0.045, bz - 0.02, 0.14, 0.045, 0.14, ET.bowlCols[0]);
+      if (ET.bowlCols[1]) {
+        // Generous brimming extra scoop ("更益一勺")
+        M.box(bx + 0.01, by + 0.072, bz + 0.01, 0.15, 0.06, 0.15, ET.bowlCols[1]);
+      }
+      if (ET.bowlCols[0]) {
+        for (var bi = 0; bi < 3; bi++) {
+          var bf = fr(time * 0.46 + bi * 0.333);
+          Sm.pt(bx + Math.sin(time * 1.8 + bi) * 0.04, by + 0.12 + bf * 0.34, bz,
+                lerp(0.14, 0.30, bf), 0.99, 0.98, 0.96, 0.42 * Math.sin(bf * Math.PI));
+        }
+      }
+    }
+
+    // Actors: Coworker, Indoor Patrons, and 当垆之女
+    COWORKER_OPT.actAmt = 0.35 + 0.25 * Math.sin(time * 1.4);
+    LF.drawPerson('npc', 1.05, 0.0, 1.28, 0.0, 'stand', time, COWORKER_OPT);
+
+    var cold = E.m >= 8 || E.m <= 1;
+    for (var ii = 0; ii < PATRONS_IN.length; ii++) {
+      var ip = PATRONS_IN[ii];
+      ip.coat = cold && ip.pose !== 'sit';
+      LF.drawPerson('npc', ip.x, ip.pose === 'sit' ? 0.36 : 0.0, ip.z, ip.hd, ip.pose, time, ip);
+    }
+
+    // Idle viewer demo (~18s): she smiles warmly, offers a brimming scoop, and outdoor queue grows
+    if (rs.mode === 'walk' && !ET.idleDemoDone && rs.insideT > 18.0) {
+      ET.idleDemoDone = true;
+      ET.herTz = 2.65; ET.smile = 0.95; ET.actAmt = 0.85; ET.ladleFull = true;
+      if (ET.queueCount < 5) { ET.queueCount++; ET.queueWalk = 0.0; }
+      if (LF.roomAudio) LF.roomAudio.sfx('ladle_scoop', 0.55);
+      LF.roomHud('必视其目而问：“更益一勺否？”', 4.2);
+    }
+
+    var dz = ET.herTz - ET.herZ;
+    var moving = Math.abs(dz) > 0.03;
+    if (moving) {
+      ET.herZ += cl(dz, -dt * 0.95, dt * 0.95);
+      ET.herPhase += dt * 5.2;
+    }
+    if (rs.mode === 'walk') {
+      if (rs.insideT > 22.5 || !ET.idleDemoDone) {
+        ET.herTz = 2.35 + Math.sin(time * 0.28) * 0.38;
+        ET.actAmt = lerp(ET.actAmt, 0.35 + 0.22 * Math.sin(time * 1.1), dt * 2.5);
+        ET.smile = lerp(ET.smile, 0.34, dt * 1.5);
+        ET.ladleFull = true;
+      }
+      var dPlayer = Math.hypot(rs.camX - 1.05, rs.camZ - ET.herZ);
+      var toP = Math.atan2(rs.camZ - ET.herZ, rs.camX - 1.05);
+      LADLE_OPT.headYaw = dPlayer < 3.6 ? cl(toP, -0.45, 0.45) : 0;
+      LADLE_OPT.headPitch = 0;
+    }
+    LADLE_OPT.actAmt = ET.actAmt;
+    LADLE_OPT.smile = ET.smile;
+    LADLE_OPT.ladleFull = ET.ladleFull;
+    LADLE_OPT.ladleCol = TRAYS[ET.trayIdx].col;
+    LF.drawPerson('ladle', 1.05, 0.0, ET.herZ, ET.herHd, moving ? 'walk' : 'stand', ET.herPhase, LADLE_OPT);
+  }
+
+  // Interactive Counter Mode: Scoop 1 immediately -> "更益一勺否？" -> Extra scoop & growing queue
+  function stepEateryOrder(dt, rs) {
+    var A = LF.act;
+    ET.oT += dt;
+
+    rs.camX = lerp(rs.camX, 2.62, dt * 6.0);
+    rs.camY = lerp(rs.camY, 0.96, dt * 6.0);
+    rs.camZ = lerp(rs.camZ, 2.35, dt * 6.0);
+
+    // Frames her smiling face (upper center), gleaming ladle (center), and ceramic bowl (lower center)
+    var lz = lerp(2.35, ET.herZ, 0.65);
+    LF.fp = [rs.camX, rs.camY, rs.camZ, 1.38, 0.72, lz];
+
+    LADLE_OPT.headYaw = cl(Math.atan2(rs.camZ - ET.herZ, rs.camX - 1.05), -0.4, 0.4);
+    LADLE_OPT.headPitch = 0.04;
+
+    if (ET.oState === 'scoop') {
+      LF.fpFov = lerp(LF.fpFov || 0, -4, dt * 4.0);
+      ET.actAmt = 0.25 + 0.75 * Math.sin(cl(ET.oT / 0.85, 0, 1) * Math.PI);
+      ET.ladleFull = ET.oT > 0.20 && ET.oT < 0.70;
+      ET.smile = 0.60;
+      A.hint = '盛饭中…';
+      if (ET.oT >= 0.68 && !ET.bowlCols[0]) {
+        ET.bowlCols[0] = TRAYS[ET.trayIdx].col;
+        for (var k = 0; k < 4; k++) {
+          Sm.pt(2.02, 0.72, 2.35 + (k - 1.5) * 0.05, 0.20, 0.99, 0.98, 0.95, 0.40);
+        }
+      }
+      if (ET.oT >= 0.95) {
+        ET.herTz = 2.35;
+        ET.oState = 'ask';
+        ET.oT = 0;
+        LF.roomHud('必视其目而问：“更益一勺否？”', 7.0);
+      }
+
+    } else if (ET.oState === 'ask') {
+      // Gentle portrait pull-in; she holds a second heaped ladle hovering warmly over your bowl
+      LF.fpFov = lerp(LF.fpFov || 0, -14, dt * 3.2);
+      ET.actAmt = lerp(ET.actAmt, 0.74, dt * 4.0);
+      ET.ladleFull = true;
+      ET.smile = lerp(ET.smile, 0.90, dt * 3.5);
+      A.hint = '点一下：更益一勺 · 左拖：足矣';
+
+      if (TAP) {
+        // If player taps a specific tray, scoop that tray for the extra ladleful
+        var nx = (GS.px0 > 1.5 ? GS.px0 / innerWidth : GS.px0) * 2 - 1;
+        var ny = -(GS.py0 > 1.5 ? GS.py0 / innerHeight : GS.py0) * 2 + 1;
+        if (LF.camera) {
+          var bestD = 0.28;
+          for (var ti = 0; ti < TRAYS.length; ti++) {
+            _rProjV.set(1.78, 0.68, TRAYS[ti].z).project(LF.camera);
+            if (_rProjV.z < 1) {
+              var d = Math.hypot(_rProjV.x - nx, _rProjV.y - ny);
+              if (d < bestD) { bestD = d; ET.trayIdx = ti; }
+            }
+          }
+        }
+        ET.oState = 'extra';
+        ET.oT = 0;
+        if (LF.roomAudio) LF.roomAudio.sfx('ladle_scoop', 0.74);
+        LF.roomHud('如饭其家人，惟恐其馁。', 3.6);
+      } else if (GS && GS.down && Math.abs(GS.dx) > 0.14) {
+        ET.oState = 'done';
+        ET.oT = 0;
+        LF.roomHud('每值当直之时，门外之列，为之一长。', 3.8);
+      }
+
+    } else if (ET.oState === 'extra') {
+      LF.fpFov = lerp(LF.fpFov || 0, -10, dt * 2.5);
+      ET.actAmt = lerp(0.70, 1.0, Math.sin(cl(ET.oT / 0.85, 0, 1) * Math.PI));
+      ET.smile = 1.0;
+      if (ET.oT > 0.40 && !ET.bowlCols[1]) {
+        ET.bowlCols[1] = TRAYS[ET.trayIdx].col;
+        ET.ladleFull = false;
+        for (var s = 0; s < 6; s++) {
+          Sm.pt(2.02, 0.76, 2.35 + (s - 2.5) * 0.045, 0.24, 0.99, 0.98, 0.96, 0.44);
+        }
+        if (ET.queueCount < 5) { ET.queueCount = Math.min(5, ET.queueCount + 2); ET.queueWalk = 0.0; }
+      }
+      if (ET.oT > 1.35) {
+        ET.oState = 'done';
+        ET.oT = 0;
+        LF.roomHud('门外之列，为之一长；列中之人，未必皆饥。', 4.4);
+      }
+
+    } else if (ET.oState === 'done') {
+      LF.fpFov = lerp(LF.fpFov || 0, 0, dt * 3.0);
+      ET.actAmt = lerp(ET.actAmt, 0.28, dt * 3.0);
+      ET.smile = lerp(ET.smile, 0.65, dt * 2.0);
+      A.hint = '点一下：端碗回看';
+      if ((ET.oT > 0.9 && TAP) || ET.oT > 4.2) {
+        rs.mode = 'walk';
+        LF.fpFov = 0;
+        rs.tx = 4.05; rs.ty = 0.92; rs.tz = 2.15;
+        rs.yaw = 1.15; rs.pitch = 0.02;
+      }
+    }
+  }
+
+  LF.registerRoom({
+    id: 'eatery',
+    personKey: 'ladle',
+    pillLabel: '进肆',
+    closedLabel: '肆已闭',
+    closedText: '肆已闭（十时半至廿一时开）',
+    door: { x: 64.4, z: 87.4, face: 'S', scooterDist: 3.2, overviewX: 63.5, overviewZ: 85.5, overviewDist: 12.0, glideLen: 1.9, returnDist: 2.0 },
+    isOpen: function () { return E.clock >= 10.5 && E.clock < 21.0; },
+    isPeak: isPeakEatery,
+    entryCam: { x: 4.05, y: 0.92, z: 2.15, startX: 5.55, startZ: 4.05, yaw: 1.15, pitch: 0.02 },
+    exitDoor: { x: 5.65, y: 0.72, z: 4.40, dist: 2.8 },
+    bounds: { x0: 2.55, x1: 5.85, z0: 0.85, z1: 3.95 },
+    spots: [
+      { x: 4.05, y: 0.92, z: 2.15, yaw: 1.15 }, // 0: Resting view (her + steam + windows + snow + queue)
+      { x: 2.85, y: 0.92, z: 2.35, yaw: 1.57 }, // 1: Facing steam table directly
+      { x: 3.45, y: 0.92, z: 3.45, yaw: 0.28 }, // 2: Looking out storefront glass at outdoor queue
+      { x: 4.65, y: 0.92, z: 1.35, yaw: 1.85 }  // 3: Beside east dining bar & December candle
+    ],
+    hint: '拖：环顾 · 点地：移步 · 点菜盘：打饭',
+    doorSfx: 'eatery_door',
+    applyEnv: function (lights, bgCol) {
+      var dl = E.dayl, oc = E.oc || 0, dec = E.m === 9;
+      bgCol.setRGB(lerp(0.08, dec ? 0.58 : 0.50, dl) * (1 - 0.14 * oc),
+                   lerp(0.11, dec ? 0.65 : 0.64, dl) * (1 - 0.12 * oc),
+                   lerp(0.20, dec ? 0.76 : 0.84, dl) * (1 - 0.10 * oc));
+      lights.hemi.intensity = lerp(0.58, 0.78, dl);
+      lights.hemi.color.setRGB(0.96, 0.90, 0.78);
+      lights.key.intensity = lerp(0.84, 0.98, dl);
+      lights.key.color.setRGB(1.0, 0.91, 0.76);
+      lights.key.position.set(5.0, 7.6, 5.0);
+      lights.key.target.position.set(2.2, 0.9, 2.2);
+      lights.fill.position.set(1.9, 1.18, 2.35);
+      lights.fill.color.setHex(0xffd28c);
+      lights.fill.intensity = 1.05;
+    },
+    onEnter: resetEatery,
+    drawOutside: drawEateryOutside,
+    ambientHud: function (rs) {
+      return (rs.insideT < 5.0 && isPeakEatery() && rs.mode === 'walk') ? '河西之垆，今有此女。' : '';
+    },
+    drawRoom: drawEateryRoom,
+    onTap: function (nx, ny, rs) {
+      if (!LF.camera) return false;
+      var picked = -1, bestD = 0.26;
+      for (var ti = 0; ti < TRAYS.length; ti++) {
+        _rProjV.set(1.78, 0.68, TRAYS[ti].z).project(LF.camera);
+        if (_rProjV.z < 1) {
+          var d = Math.hypot(_rProjV.x - nx, _rProjV.y - ny);
+          if (d < bestD) { bestD = d; picked = ti; }
+        }
+      }
+      if (picked < 0) {
+        _rProjV.set(1.05, 0.82, ET.herZ).project(LF.camera);
+        if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.24) picked = 2;
+      }
+      if (picked >= 0) {
+        rs.mode = 'order';
+        ET.trayIdx = picked;
+        ET.herTz = cl(TRAYS[picked].z, 1.55, 3.05);
+        ET.oState = 'scoop'; ET.oT = 0;
+        ET.bowlCols[0] = null; ET.bowlCols[1] = null;
+        if (LF.roomAudio) LF.roomAudio.sfx('ladle_scoop', 0.65);
+        return true;
+      }
+      return false;
+    },
+    stepMode: stepEateryOrder
+  });
+})();
+// === ADDITION 4: LF.personDrawers.singer (acts.js, right after LF.personDrawers.ladle) ===
+// Dedicated swappable drawer for 歌女 ('singer', ~32 boxes).
+// Cream knit cardigan, weather/mood headscarf ("头巾或裹或否，曰视天色，亦视心情"),
+// luminous skin & subtle aquiline profile, gently upturned lips, hands cradling the vintage mic.
+var _SG_SKIN  = [0.87, 0.73, 0.62], _SG_HAIR  = [0.08, 0.06, 0.05];
+var _SG_KNIT  = [0.76, 0.66, 0.52], _SG_SHAWL = [0.80, 0.72, 0.58];
+var _SG_INNER = [0.24, 0.17, 0.14], _SG_SKIRT = [0.17, 0.15, 0.14];
+var _SG_EYE   = [0.06, 0.04, 0.04], _SG_GLINT = [0.94, 0.88, 0.76];
+var _SG_LIPS  = [0.64, 0.34, 0.32], _SG_OPEN  = [0.30, 0.14, 0.14];
+
+LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
+  var o = opts || {};
+  var sing = o.singAmt || 0; // 0..1 vocal swell
+  var wrapped = o.scarf != null ? o.scarf : (E.rain > 0.2 || E.oc > 0.55 || E.m >= 8);
+  var sway = Math.sin(phase * 0.75) * (0.015 + 0.025 * sing);
+
+  // Legs / long dark skirt & boots (calm, unhurried stance: "体丰而不好动")
+  pBox(0, 0.22, -0.075, 0.11, 0.44, 0.11, _SG_SKIRT, hd, x, y, z);
+  pBox(0, 0.22,  0.075, 0.11, 0.44, 0.11, _SG_SKIRT, hd, x, y, z);
+  pBox(0, 0.38,  0.00,  0.19, 0.24, 0.27, _SG_SKIRT, hd, x, y, z);
+
+  // Softly fuller silhouette in warm cream knit cardigan over dark inner top
+  pBox(0.01, 0.61,  0.00,  0.17, 0.30, 0.24, _SG_INNER, hd, x, y, z);
+  pBox(-0.02,0.58, -0.105, 0.19, 0.40, 0.11, _SG_KNIT,  hd, x, y, z);
+  pBox(-0.02,0.58,  0.105, 0.19, 0.40, 0.11, _SG_KNIT,  hd, x, y, z);
+  pBox(-0.07,0.58,  0.00,  0.09, 0.42, 0.28, _SG_KNIT,  hd, x, y, z);
+
+  // Arms raised calmly in knit sleeves to hold the silver microphone
+  pBox(0.07, 0.62, -0.16, 0.085, 0.19, 0.085, _SG_KNIT, hd, x, y, z, 0,  0.15, 0.58);
+  pBox(0.07, 0.62,  0.16, 0.085, 0.19, 0.085, _SG_KNIT, hd, x, y, z, 0, -0.15, 0.58);
+  pBox(0.17, 0.69 + sway * 0.5, -0.08, 0.070, 0.17, 0.070, _SG_KNIT, hd, x, y, z,  0.35, 0, 1.15);
+  pBox(0.17, 0.65 + sway * 0.5,  0.08, 0.070, 0.17, 0.070, _SG_KNIT, hd, x, y, z, -0.35, 0, 1.05);
+  pBox(0.24, 0.72 + sway * 0.5, -0.02, 0.055, 0.055, 0.055, _SG_SKIN, hd, x, y, z);
+  pBox(0.24, 0.66 + sway * 0.5,  0.02, 0.055, 0.055, 0.055, _SG_SKIN, hd, x, y, z);
+
+  // Neck, head (gently tilted up when sustaining a note)
+  var hhd = hd + (o.headYaw || 0);
+  var hp  = (o.headPitch || 0) + sing * 0.12;
+  pBox(0, 0.79, 0, 0.078, 0.08, 0.078, _SG_SKIN, hd, x, y, z);
+  pBox(0.01, 0.885 + sway, 0, 0.165, 0.185, 0.165, _SG_SKIN, hhd, x, y, z, 0, 0, -hp);
+
+  // Subtle sculpted nose profile ("其鼻微钩，侧视若铸古钱"), long lashes, upturned smile
+  pBox(0.095, 0.882 + sway, 0, 0.028, 0.044, 0.024, _SG_SKIN, hhd, x, y, z, 0, 0, 0.18);
+  pBox(0.092, 0.920 + sway, -0.036, 0.010, 0.013, 0.040, _SG_HAIR, hhd, x, y, z);
+  pBox(0.092, 0.920 + sway,  0.036, 0.010, 0.013, 0.040, _SG_HAIR, hhd, x, y, z);
+  pBox(0.092, 0.898 + sway, -0.036, 0.012, 0.017, 0.032, _SG_EYE,  hhd, x, y, z); // long dark lashes
+  pBox(0.092, 0.898 + sway,  0.036, 0.012, 0.017, 0.032, _SG_EYE,  hhd, x, y, z);
+  pBox(0.096, 0.902 + sway, -0.031, 0.004, 0.007, 0.007, _SG_GLINT,hhd, x, y, z);
+  pBox(0.096, 0.902 + sway,  0.041, 0.004, 0.007, 0.007, _SG_GLINT,hhd, x, y, z);
+  pBox(0.092, 0.842 + sway,  0.000, 0.012, 0.018, 0.058, _SG_LIPS, hhd, x, y, z);
+  if (sing > 0.12) {
+    pBox(0.095, 0.840 + sway, 0.000, 0.010, 0.024 * sing, 0.038, _SG_OPEN, hhd, x, y, z);
+  }
+
+  // Hair & weather/mood headscarf ("头巾或裹或否，曰视天色，亦视心情")
+  pBox(0.01,  0.962 + sway,  0.00, 0.17, 0.055, 0.17, _SG_HAIR, hhd, x, y, z);
+  pBox(-0.08, 0.78  + sway,  0.00, 0.08, 0.30,  0.18, _SG_HAIR, hhd, x, y, z);
+  if (wrapped) {
+    // Loosely draped cream knit headscarf over crown + soft loop around neck
+    pBox(-0.02, 0.975 + sway,  0.00,  0.195, 0.065, 0.215, _SG_SHAWL, hhd, x, y, z);
+    pBox(-0.03, 0.885 + sway, -0.095, 0.17,  0.19,  0.045, _SG_SHAWL, hhd, x, y, z);
+    pBox(-0.03, 0.885 + sway,  0.095, 0.17,  0.19,  0.045, _SG_SHAWL, hhd, x, y, z);
+    pBox(-0.10, 0.875 + sway,  0.00,  0.055, 0.22,  0.21,  _SG_SHAWL, hhd, x, y, z);
+    pBox( 0.02, 0.765,         0.00,  0.16,  0.075, 0.22,  _SG_SHAWL, hd,  x, y, z);
+  } else {
+    // Full dark wavy hair free; scarf draped loosely around shoulders
+    pBox(-0.01, 0.905 + sway, -0.092, 0.13, 0.17, 0.05, _SG_HAIR,  hhd, x, y, z);
+    pBox(-0.01, 0.905 + sway,  0.092, 0.13, 0.17, 0.05, _SG_HAIR,  hhd, x, y, z);
+    pBox( 0.01, 0.755,         0.00,  0.18, 0.07, 0.26, _SG_SHAWL, hd,  x, y, z);
+  }
+};
+// === ADDITION 5: Room "depot" (歌女 — Old Depot Brick Hall, Singing & Cooling Cups, acts.js) ===
+(function () {
+  var C_FLR    = [0.27, 0.20, 0.15], C_STAGE  = [0.38, 0.27, 0.18];
+  var C_BRICK  = [0.44, 0.24, 0.18], C_BRK_DK = [0.33, 0.18, 0.14];
+  var C_CEIL   = [0.16, 0.13, 0.11], C_RAFTER = [0.21, 0.16, 0.13];
+  var C_TRIM   = [0.17, 0.15, 0.14], C_BAR    = [0.74, 0.70, 0.62];
+  var C_TABLE  = [0.36, 0.25, 0.17], C_CHAIR  = [0.24, 0.18, 0.14];
+  var C_IRON   = [0.14, 0.14, 0.15], C_MIC    = [0.80, 0.80, 0.82];
+  var C_GUIT   = [0.62, 0.36, 0.18], C_BULB   = [1.00, 0.88, 0.62];
+  var C_CUP_GL = [0.72, 0.66, 0.56];
+  var C_DRINK  = [0.86, 0.52, 0.16]; // shifts from warm bright amber to cool deep amber as song plays
+  var C_OUT_GR = [0.26, 0.32, 0.18], C_OUT_RD = [0.22, 0.22, 0.24];
+  var C_OUT_WD = [0.42, 0.32, 0.22], C_TRUNK  = [0.24, 0.18, 0.13];
+  var C_CROWN  = [0.68, 0.38, 0.14], C_HOUSE  = [0.34, 0.28, 0.24];
+
+  // Four round audience tables (table 0 at front-right is the player's open seat)
+  var TABLES = [
+    { x: 4.85, z: 3.35, cups: [[-0.14, -0.10]] },
+    { x: 3.95, z: 1.80, cups: [[-0.14, 0.10], [0.12, -0.10]] },
+    { x: 5.55, z: 1.70, cups: [[-0.12, 0.08], [0.14, -0.06]] },
+    { x: 3.85, z: 3.75, cups: [[0.00, -0.12], [-0.14, 0.10]] }
+  ];
+
+  // Five transfixed audience listeners seated at the tables facing the stage (west)
+  var LISTENERS = [
+    { x: 3.65, z: 1.32, hd: 2.55, skin: [0.82, 0.68, 0.56], shirt: [0.24, 0.26, 0.32], pants: [0.15, 0.16, 0.18], hair: [0.14, 0.11, 0.09] },
+    { x: 4.45, z: 1.65, hd: 2.88, skin: [0.76, 0.61, 0.48], shirt: [0.36, 0.24, 0.20], pants: [0.16, 0.16, 0.18], hair: [0.09, 0.08, 0.07] },
+    { x: 5.95, z: 1.48, hd: 2.95, skin: [0.85, 0.71, 0.60], shirt: [0.22, 0.30, 0.26], pants: [0.15, 0.16, 0.17], hair: [0.20, 0.15, 0.10] },
+    { x: 3.55, z: 4.22, hd: 3.75, skin: [0.78, 0.64, 0.52], shirt: [0.28, 0.25, 0.24], pants: [0.16, 0.17, 0.19], hair: [0.12, 0.10, 0.09] },
+    { x: 4.35, z: 3.88, hd: 3.45, skin: [0.83, 0.69, 0.58], shirt: [0.32, 0.28, 0.36], pants: [0.15, 0.15, 0.17], hair: [0.16, 0.12, 0.09] }
+  ];
+  var SINGER_OPT = { headYaw: 0, headPitch: 0, singAmt: 0, scarf: false };
+
+  var DP = LF.depotState = {
+    phrase: 0,        // 0..3 phrases sung
+    singAmt: 0,       // 0..1 active vocal swell
+    singT: 0,         // phrase timer
+    cool: 0,          // 0 (fresh warm drink with rising wisps) -> 1 (cooled still glass)
+    ripple: 0,        // 0..1 acoustic ring expanding from mic
+    echoT: 0,         // lingering golden rafter shimmer after final phrase ("信可绕梁")
+    idleSongDone: false,
+    lT: 0             // listen-mode timer
+  };
+
+  function resetDepot() {
+    DP.phrase = 0; DP.singAmt = 0; DP.singT = 0;
+    DP.cool = 0; DP.ripple = 0; DP.echoT = 0;
+    DP.idleSongDone = false; DP.lT = 0;
+  }
+
+  function isPeakDepot() {
+    return E.m === 7 && E.clock >= 18.25 && E.clock <= 22.0;
+  }
+
+  function startPhrase(idx, rs) {
+    DP.phrase = idx;
+    DP.singT = 0.001;
+    DP.ripple = 0.01;
+    if (LF.roomAudio) LF.roomAudio.sfx('depot_phrase', 0.72, idx % 3);
+    if (idx === 0) LF.roomHud('及其开口而歌，满座屏息。', 3.4);
+    else if (idx === 1) LF.roomHud('满座之男，皆不知杯中之酒何时而凉。', 4.2);
+    else if (idx >= 2) {
+      DP.echoT = 4.6;
+      LF.roomHud('韩娥之音，信可绕梁。', 4.6);
+    }
+  }
+
+  function drawDepotSouthLeaf(hx, hz, dir, a, w, h, baseY) {
+    var ca = Math.cos(a), sa = Math.sin(a), ry = dir > 0 ? -a : a;
+    var cx, cz;
+    cx = hx + dir * 0.032 * ca; cz = hz + 0.032 * sa;
+    M.box(cx, baseY + h * 0.5, cz, 0.065, h, 0.045, C_TRIM, ry, 0, 0);
+    cx = hx + dir * (w - 0.028) * ca; cz = hz + (w - 0.028) * sa;
+    M.box(cx, baseY + h * 0.5, cz, 0.055, h, 0.045, C_TRIM, ry, 0, 0);
+    cx = hx + dir * (w * 0.5) * ca; cz = hz + (w * 0.5) * sa;
+    M.box(cx, baseY + h - 0.04, cz, w, 0.08, 0.045, C_TRIM, ry, 0, 0);
+    M.box(cx, baseY + 0.10, cz, w, 0.20, 0.045, C_TRIM, ry, 0, 0);
+    M.box(cx, baseY + 0.62, cz, w * 0.74, 0.035, 0.065, C_BAR, ry, 0, 0);
+  }
+
+  function drawDepotOutside(target, rs) {
+    var dx = target.x - 125.8, dz = target.z - 79.4;
+    if (dx * dx + dz * dz > 1600) return;
+    var y0 = gy(125.8, 79.4);
+    var a = (rs.id === 'depot') ? rs.doorAng : 0;
+    drawDepotSouthLeaf(125.16, 79.46,  1, a, 0.62, 1.34, y0 + 0.02);
+    drawDepotSouthLeaf(126.44, 79.46, -1, a, 0.62, 1.34, y0 + 0.02);
+    if (E.clock >= 16 && E.clock < 23) {
+      var g = 0.44 + 0.44 * (1 - E.dayl);
+      G.pt(124.84, y0 + 1.12, 79.22, 0.55, 1.0, 0.82, 0.48, g);
+      G.pt(126.76, y0 + 1.12, 79.22, 0.55, 1.0, 0.82, 0.48, g);
+      G.pt(125.80, y0 + 1.24, 79.26, 0.85, 1.0, 0.84, 0.52, g * 0.72);
+    }
+  }
+
+  function drawDepotBackdrop() {
+    var dl = E.dayl, lit = lerp(0.24, 0.95, dl);
+    var autumn = E.m >= 6 && E.m <= 8, winter = E.m >= 9;
+    C_OUT_GR[0] = (winter ? 0.82 : 0.26) * lit;
+    C_OUT_GR[1] = (winter ? 0.84 : 0.36) * lit;
+    C_OUT_GR[2] = (winter ? 0.86 : 0.18) * lit;
+    C_OUT_RD[0] = 0.22 * lit; C_OUT_RD[1] = 0.22 * lit; C_OUT_RD[2] = 0.24 * lit;
+    C_OUT_WD[0] = 0.44 * lit; C_OUT_WD[1] = 0.33 * lit; C_OUT_WD[2] = 0.22 * lit;
+    C_HOUSE[0]  = 0.36 * lit; C_HOUSE[1]  = 0.29 * lit; C_HOUSE[2]  = 0.25 * lit;
+    C_CROWN[0]  = (winter ? 0.34 : autumn ? 0.76 : 0.22) * lit;
+    C_CROWN[1]  = (winter ? 0.33 : autumn ? 0.40 : 0.44) * lit;
+    C_CROWN[2]  = (winter ? 0.32 : autumn ? 0.12 : 0.18) * lit;
+
+    // South paved apron, outdoor wooden platform (to west of door), east-bank street & houses
+    M.box(4.5, -0.06, 6.4, 14.0, 0.12, 2.4, C_OUT_RD);
+    M.box(2.8,  0.10, 7.6, 3.4,  0.22, 1.8, C_OUT_WD); // outdoor wooden platform
+    M.box(4.5, -0.09, 10.6, 22.0, 0.10, 5.4, C_OUT_GR);
+    M.box(4.5, -0.09, -4.6, 22.0, 0.10, 9.0, C_OUT_GR);
+    M.box(2.0,  1.45, -7.8, 5.2, 3.2, 2.4, C_HOUSE);
+    M.box(7.8,  1.45, -8.2, 4.6, 3.2, 2.4, C_HOUSE);
+    // Warm glowing town windows & streetlamp visible through arched windows at dusk
+    if (dl < 0.55) {
+      G.pt(1.6, 1.5, -6.5, 0.85, 1.0, 0.80, 0.46, 0.65);
+      G.pt(7.4, 1.5, -6.8, 0.85, 1.0, 0.80, 0.46, 0.65);
+      G.pt(4.8, 2.2, 8.8,  1.05, 1.0, 0.82, 0.48, 0.60);
+    }
+    var sw = Math.sin(time * 1.2) * (0.04 + 0.12 * (E.wind || 0));
+    var trees = [[1.4, -3.4], [5.0, -4.2], [8.2, -3.5], [1.2, 9.2], [8.0, 8.8]];
+    for (var ti = 0; ti < trees.length; ti++) {
+      var tx = trees[ti][0], tz = trees[ti][1];
+      M.box(tx, 1.4, tz, 0.28, 3.2, 0.28, C_TRUNK);
+      M.box(tx + sw * (ti & 1 ? 1 : -1), 3.1, tz, 1.7, 1.4, 1.7, C_CROWN);
+    }
+  }
+
+  // Draws a stepped-voxel arched brick window opening along zWall (w = 1.4, y 0.8-2.9)
+  function drawArchFrame(cx, zWall) {
+    M.box(cx, 0.80, zWall, 1.48, 0.08, 0.16, C_TRIM); // sill
+    M.box(cx - 0.72, 1.82, zWall, 0.08, 2.04, 0.16, C_TRIM);
+    M.box(cx + 0.72, 1.82, zWall, 0.08, 2.04, 0.16, C_TRIM);
+    // Stepped voxel arch corners
+    M.box(cx - 0.54, 2.74, zWall, 0.34, 0.24, 0.16, C_BRK_DK);
+    M.box(cx + 0.54, 2.74, zWall, 0.34, 0.24, 0.16, C_BRK_DK);
+    M.box(cx - 0.62, 2.58, zWall, 0.18, 0.18, 0.16, C_BRK_DK);
+    M.box(cx + 0.62, 2.58, zWall, 0.18, 0.18, 0.16, C_BRK_DK);
+    // Fine dark iron mullions
+    M.box(cx, 1.82, zWall, 0.05, 2.00, 0.06, C_TRIM);
+    M.box(cx, 1.50, zWall, 1.40, 0.05, 0.06, C_TRIM);
+    M.box(cx, 2.22, zWall, 1.40, 0.05, 0.06, C_TRIM);
+  }
+
+  function drawDepotRoom(dt, rs) {
+    drawDepotBackdrop();
+
+    // Advance vocal phrase & glass cooling
+    if (DP.singT > 0) {
+      DP.singT += dt;
+      DP.singAmt = pulse(DP.singT, 0.15, 2.45, 0.35);
+      DP.cool = Math.min(1.0, DP.cool + dt * 0.14);
+      if (DP.ripple > 0) {
+        DP.ripple += dt * 0.55;
+        if (DP.ripple > 1.0) DP.ripple = 0;
+      }
+      if (DP.singT > 2.85) { DP.singT = 0; DP.singAmt = 0; }
+    } else {
+      DP.singAmt = lerp(DP.singAmt, 0, dt * 4.0);
+    }
+    if (DP.echoT > 0) DP.echoT = Math.max(0, DP.echoT - dt);
+
+    // Warm dark timber floor, ceiling, exposed timber rafters
+    M.box(4.5, -0.05, 2.7, 9.2, 0.10, 5.6, C_FLR);
+    M.box(4.5,  4.25, 2.7, 9.2, 0.10, 5.6, C_CEIL);
+    for (var ri = 0; ri < 5; ri++) {
+      M.box(1.1 + ri * 1.7, 3.88, 2.7, 0.16, 0.22, 5.4, C_RAFTER);
+    }
+    M.box(4.5, 3.62, 2.7, 8.9, 0.10, 0.10, C_IRON); // longitudinal iron pipe
+
+    // West stage wall & east wall (aged warm red brick + vertical pilasters)
+    M.box(-0.06, 2.10, 2.7, 0.12, 4.20, 5.4, C_BRICK);
+    M.box( 9.06, 2.10, 2.7, 0.12, 4.20, 5.4, C_BRICK);
+    M.box( 0.04, 2.10, 1.1, 0.14, 4.20, 0.32, C_BRK_DK);
+    M.box( 0.04, 2.10, 4.3, 0.14, 4.20, 0.32, C_BRK_DK);
+
+    // North brick wall (z = 0): three tall arched windows at x 1.7, 4.5, 7.3
+    M.box(4.50, 0.40, -0.06, 9.00, 0.80, 0.12, C_BRICK); // wainscot
+    M.box(4.50, 3.52, -0.06, 9.00, 1.36, 0.12, C_BRICK); // upper brick header
+    M.box(0.50, 1.82, -0.06, 1.00, 2.04, 0.12, C_BRICK);
+    M.box(3.10, 1.82, -0.06, 1.40, 2.04, 0.12, C_BRICK);
+    M.box(5.90, 1.82, -0.06, 1.40, 2.04, 0.12, C_BRICK);
+    M.box(8.50, 1.82, -0.06, 1.00, 2.04, 0.12, C_BRICK);
+    drawArchFrame(1.70, -0.02);
+    drawArchFrame(4.50, -0.02);
+    drawArchFrame(7.30, -0.02);
+
+    // South brick wall (z = 5.4): two arched windows (x 1.7, 4.3) + double glass doors (x 6.5-7.8)
+    M.box(2.90, 0.40, 5.46, 5.80, 0.80, 0.12, C_BRICK);
+    M.box(0.50, 1.82, 5.46, 1.00, 2.04, 0.12, C_BRICK);
+    M.box(3.00, 1.82, 5.46, 1.20, 2.04, 0.12, C_BRICK);
+    M.box(5.75, 1.82, 5.46, 1.50, 2.04, 0.12, C_BRICK);
+    M.box(8.40, 2.10, 5.46, 1.20, 4.20, 0.12, C_BRICK);
+    M.box(7.15, 2.78, 5.46, 1.30, 2.84, 0.12, C_BRICK); // above door
+    M.box(4.50, 3.52, 5.46, 9.00, 1.36, 0.12, C_BRICK);
+    drawArchFrame(1.70, 5.42);
+    drawArchFrame(4.30, 5.42);
+
+    // Interior south-east glass double doors (x 6.50-7.80)
+    M.box(6.48, 0.68, 5.42, 0.06, 1.36, 0.14, C_TRIM);
+    M.box(7.82, 0.68, 5.42, 0.06, 1.36, 0.14, C_TRIM);
+    M.box(7.15, 1.38, 5.42, 1.40, 0.06, 0.14, C_TRIM);
+    drawDepotSouthLeaf(6.51, 5.42,  1, rs.doorAng, 0.63, 1.34, 0.0);
+    drawDepotSouthLeaf(7.79, 5.42, -1, rs.doorAng, 0.63, 1.34, 0.0);
+
+    // Low wooden stage (west end, x 0.1-2.5, z 1.1-4.3, top y 0.28)
+    M.box(1.30, 0.14, 2.70, 2.40, 0.28, 3.20, C_STAGE);
+    M.box(2.50, 0.14, 2.70, 0.06, 0.28, 3.20, C_TRIM);
+    // Vintage silver microphone on slim stand at (2.06, 0.28, 2.65)
+    M.box(2.06, 0.30, 2.65, 0.24, 0.04, 0.24, C_IRON);
+    M.box(2.06, 0.76, 2.65, 0.025, 0.90, 0.025, C_IRON);
+    M.box(2.06, 1.24, 2.65, 0.065, 0.095, 0.065, C_MIC);
+    // Acoustic guitar resting calmly against stage corner
+    M.box(0.55, 0.56, 4.02, 0.14, 0.42, 0.28, C_GUIT, 0.25, 0, -0.15);
+    M.box(0.49, 0.94, 4.02, 0.04, 0.40, 0.06, C_TABLE, 0.25, 0, -0.15);
+
+    // Six warm bare Edison bulbs suspended from the rafters + stage key bulb
+    var bulbs = [[1.95, 2.65], [3.6, 1.5], [3.6, 3.9], [5.4, 1.5], [5.4, 3.9], [7.0, 2.7]];
+    for (var bi = 0; bi < bulbs.length; bi++) {
+      var bx = bulbs[bi][0], bz = bulbs[bi][1];
+      var by = bi === 0 ? 2.95 : 3.22;
+      M.box(bx, (by + 4.2) * 0.5, bz, 0.02, 4.2 - by, 0.02, C_IRON);
+      M.box(bx, by, bz, 0.08, 0.11, 0.08, C_BULB);
+      G.pt(bx, by - 0.04, bz, bi === 0 ? 1.15 : 0.82, 1.0, 0.84, 0.48, bi === 0 ? 0.68 : 0.46);
+    }
+
+    // Acoustic glow ripple expanding softly when she sings + rafter echo ("信可绕梁")
+    if (DP.ripple > 0) {
+      var ra = 0.34 * Math.sin(DP.ripple * Math.PI);
+      G.pt(2.06, 1.24, 2.65, lerp(0.30, 1.65, DP.ripple), 1.0, 0.88, 0.58, ra);
+    }
+    if (DP.echoT > 0) {
+      var ea = cl(DP.echoT / 4.6, 0, 1) * 0.28;
+      for (var ei = 0; ei < 4; ei++) {
+        G.pt(2.0 + ei * 1.6, 3.55, 2.7 + Math.sin(time * 1.3 + ei) * 0.5, 1.10, 1.0, 0.86, 0.54, ea);
+      }
+    }
+
+    // Audience tables, chairs, and amber drinks that visibly cool as her song unfolds
+    C_DRINK[0] = lerp(0.92, 0.54, DP.cool);
+    C_DRINK[1] = lerp(0.58, 0.30, DP.cool);
+    C_DRINK[2] = lerp(0.18, 0.14, DP.cool);
+    var steamA = (1.0 - DP.cool) * 0.34;
+
+    for (var ti = 0; ti < TABLES.length; ti++) {
+      var tb = TABLES[ti];
+      M.box(tb.x, 0.56, tb.z, 0.72, 0.05, 0.72, C_TABLE);
+      M.box(tb.x, 0.28, tb.z, 0.10, 0.54, 0.10, C_IRON);
+      M.box(tb.x, 0.03, tb.z, 0.38, 0.05, 0.38, C_IRON);
+      for (var ci = 0; ci < tb.cups.length; ci++) {
+        var cx = tb.x + tb.cups[ci][0], cz = tb.z + tb.cups[ci][1];
+        M.box(cx, 0.635, cz, 0.075, 0.10, 0.075, C_CUP_GL);
+        M.box(cx, 0.630, cz, 0.062, 0.07, 0.062, C_DRINK);
+        if (steamA > 0.03) {
+          var sf = fr(time * 0.34 + ti * 0.27 + ci * 0.45);
+          Sm.pt(cx, 0.72 + sf * 0.28, cz, lerp(0.09, 0.20, sf), 0.96, 0.92, 0.84, steamA * Math.sin(sf * Math.PI));
+        }
+        // Subtle glint on player's front cup while in walk mode to invite sitting
+        if (ti === 0 && ci === 0 && rs.mode === 'walk') {
+          G.pt(cx, 0.70, cz, 0.22, 1.0, 0.86, 0.52, 0.24 + 0.14 * Math.sin(time * 3.5));
+        }
+      }
+    }
+    // Empty chair at player's table (table 0)
+    M.box(5.38, 0.20, 3.45, 0.32, 0.05, 0.32, C_CHAIR);
+    M.box(5.52, 0.44, 3.45, 0.05, 0.46, 0.32, C_CHAIR);
+
+    // Seated listeners (motionless, rapt as she sings)
+    for (var li = 0; li < LISTENERS.length; li++) {
+      var l = LISTENERS[li];
+      M.box(l.x, 0.18, l.z, 0.32, 0.36, 0.32, C_CHAIR);
+      LF.drawPerson('npc', l.x, 0.34, l.z, l.hd, 'sit', time, l);
+    }
+
+    // Idle viewer demo: at ~16s in walk mode she begins a phrase so passive viewers hear her & see cups cool
+    if (rs.mode === 'walk' && !DP.idleSongDone && rs.insideT > 16.0) {
+      DP.idleSongDone = true;
+      startPhrase(1, rs);
+    }
+
+    // 歌女 at the vintage microphone on stage
+    SINGER_OPT.singAmt = DP.singAmt;
+    SINGER_OPT.scarf = (E.rain > 0.2 || E.oc > 0.55 || E.m >= 8 || (E.m === 7 && E.clock > 20.5));
+    SINGER_OPT.headYaw = Math.sin(time * 0.45) * 0.16;
+    SINGER_OPT.headPitch = 0.04;
+    LF.drawPerson('singer', 1.80, 0.28, 2.65, 0.06, 'stand', time, SINGER_OPT);
+  }
+
+  // Interactive Listen Mode ("入座听歌": sit at the table, tap to hear each phrase, watch cups cool)
+  function stepDepotListen(dt, rs) {
+    var A = LF.act;
+    DP.lT += dt;
+
+    // Seated at table 0 (x 5.20, y 0.86, z 3.45) looking across your amber cup toward her on stage
+    rs.camX = lerp(rs.camX, 5.20, dt * 5.0);
+    rs.camY = lerp(rs.camY, 0.86, dt * 5.0);
+    rs.camZ = lerp(rs.camZ, 3.45, dt * 5.0);
+
+    var focusHer = sst(0.4, 2.0, DP.lT);
+    var lx = lerp(3.4, 1.84, focusHer);
+    var ly = lerp(0.92, 1.12, focusHer);
+    var lz = lerp(2.85, 2.65, focusHer);
+    LF.fp = [rs.camX, rs.camY, rs.camZ, lx, ly, lz];
+
+    // Gentle telephoto pull-in during active phrases so her profile & upturned smile read cleanly
+    var targetFov = DP.phrase >= 2 ? -22 : (DP.singAmt > 0.1 ? -16 : -8);
+    LF.fpFov = lerp(LF.fpFov || 0, targetFov, dt * 2.4);
+
+    if (DP.phrase < 2) {
+      A.hint = DP.singT > 0 ? '静听清声…' : '点一下：听下一句';
+      if (TAP && DP.singT === 0) {
+        startPhrase(DP.phrase + 1, rs);
+      }
+    } else {
+      A.hint = '点一下：起身';
+      if ((DP.singT === 0 && TAP) || DP.lT > 16.0) {
+        rs.mode = 'walk';
+        LF.fpFov = 0;
+        rs.tx = 6.25; rs.ty = 0.92; rs.tz = 3.85;
+        rs.yaw = 1.24; rs.pitch = 0.04;
+      }
+    }
+  }
+
+  LF.registerRoom({
+    id: 'depot',
+    personKey: 'singer',
+    pillLabel: '入驿',
+    closedLabel: '驿已闭',
+    closedText: '驿已闭（十六时至廿三时开）',
+    door: { x: 125.8, z: 79.4, face: 'S', scooterDist: 3.4, overviewX: 124.0, overviewZ: 78.0, overviewDist: 12.0, glideLen: 1.8, returnDist: 1.9 },
+    isOpen: function () { return E.clock >= 16.0 && E.clock < 23.0; },
+    isPeak: isPeakDepot,
+    entryCam: { x: 6.25, y: 0.92, z: 3.85, startX: 7.15, startZ: 5.05, yaw: 1.24, pitch: 0.04 },
+    exitDoor: { x: 7.15, y: 0.72, z: 5.40, dist: 2.8 },
+    bounds: { x0: 2.85, x1: 8.10, z0: 0.90, z1: 4.80 },
+    spots: [
+      { x: 6.25, y: 0.92, z: 3.85, yaw: 1.24 }, // 0: Entrance view (stage, singer, arched windows, front table)
+      { x: 4.95, y: 0.92, z: 2.55, yaw: 1.54 }, // 1: Center hall facing stage
+      { x: 3.10, y: 0.92, z: 2.65, yaw: 1.57 }, // 2: Close to stage edge & vintage mic
+      { x: 5.85, y: 0.92, z: 4.35, yaw: 0.12 }  // 3: Looking out south arched windows & door
+    ],
+    hint: '拖：环顾 · 点地：移步 · 点舞台或酒杯：入座听歌',
+    doorSfx: 'depot_door',
+    applyEnv: function (lights, bgCol) {
+      var dl = E.dayl, oc = E.oc || 0;
+      // Cool deep October twilight through the arched windows contrasting the warm brick interior
+      bgCol.setRGB(lerp(0.06, 0.42, dl) * (1 - 0.16 * oc),
+                   lerp(0.09, 0.48, dl) * (1 - 0.14 * oc),
+                   lerp(0.18, 0.64, dl) * (1 - 0.10 * oc));
+      lights.hemi.intensity = lerp(0.38, 0.56, dl);
+      lights.hemi.color.setRGB(0.92, 0.76, 0.54);
+      lights.key.intensity = lerp(0.86, 0.96, dl);
+      lights.key.color.setRGB(1.0, 0.84, 0.56);
+      lights.key.position.set(3.2, 7.2, 3.6);
+      lights.key.target.position.set(2.0, 1.0, 2.65);
+      // Warm golden stage key light gilding her cardigan & forearms ("灯下如金")
+      lights.fill.position.set(2.35, 1.75, 2.65);
+      lights.fill.color.setHex(0xffc86e);
+      lights.fill.intensity = 1.65;
+    },
+    onEnter: resetDepot,
+    drawOutside: drawDepotOutside,
+    ambientHud: function (rs) {
+      return (rs.insideT < 5.0 && isPeakDepot() && rs.mode === 'walk') ? '秋夕既凉，旧驿有台。' : '';
+    },
+    drawRoom: drawDepotRoom,
+    onTap: function (nx, ny, rs) {
+      if (!LF.camera) return false;
+      // Tap her on stage OR the glowing amber cup on table 0 to sit & listen
+      var hit = false;
+      _rProjV.set(1.85, 1.05, 2.65).project(LF.camera);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.28) hit = true;
+      _rProjV.set(4.71, 0.65, 3.25).project(LF.camera);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.24) hit = true;
+      if (hit) {
+        rs.mode = 'listen';
+        DP.lT = 0;
+        startPhrase(0, rs);
+        return true;
+      }
+      return false;
+    },
+    stepMode: stepDepotListen
+  });
+})();
+// === REPLACEMENT 6: LF.roomAudio (replaces the roomAudio block in acts.js) ===
+// Uses page's AudioContext & LF.sndOut only; adds depot door, resonant formant vocal phrases
+// with rafter echo ("韩娥之音，信可绕梁"), and quiet brick-hall ambience.
+(function () {
+  var rCtx = null, rNoise = null, sizzleGain = null, depotGain = null, chatterT = 8.0;
+
+  // Three warm modal vocal phrases (Hz) for 歌女
+  var PHRASES = [
+    [329.6, 392.0, 440.0, 392.0],
+    [440.0, 415.3, 349.2, 329.6],
+    [293.7, 329.6, 440.0, 329.6]
+  ];
+
+  function initRoomAudio(AC) {
+    if (rCtx || !AC || !LF.sndOut) return;
+    rCtx = AC;
+    var len = Math.floor(rCtx.sampleRate * 1.2);
+    rNoise = rCtx.createBuffer(1, len, rCtx.sampleRate);
+    var d = rNoise.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    // Eatery gentle steam-table simmer
+    var sNz = rCtx.createBufferSource(); sNz.buffer = rNoise; sNz.loop = true;
+    var sBp = rCtx.createBiquadFilter(); sBp.type = 'bandpass'; sBp.frequency.value = 1750; sBp.Q.value = 1.6;
+    sizzleGain = rCtx.createGain(); sizzleGain.gain.value = 0.0;
+    sNz.connect(sBp); sBp.connect(sizzleGain); sizzleGain.connect(LF.sndOut);
+    sNz.start();
+
+    // Depot warm dark-brick hall air tone
+    var dNz = rCtx.createBufferSource(); dNz.buffer = rNoise; dNz.loop = true;
+    var dBp = rCtx.createBiquadFilter(); dBp.type = 'bandpass'; dBp.frequency.value = 210; dBp.Q.value = 1.1;
+    depotGain = rCtx.createGain(); depotGain.gain.value = 0.0;
+    dNz.connect(dBp); dBp.connect(depotGain); depotGain.connect(LF.sndOut);
+    dNz.start();
+  }
+
+  function playRoomSfx(name, vol, arg) {
+    if (!rCtx || rCtx.state !== 'running' || !LF.sndOut) return;
+    var now = rCtx.currentTime, v = vol == null ? 0.65 : vol;
+
+    if (name === 'eatery_door') {
+      var freqs = [1318, 1760];
+      for (var i = 0; i < 2; i++) {
+        var o = rCtx.createOscillator(); o.type = 'sine'; o.frequency.value = freqs[i];
+        var g = rCtx.createGain();
+        g.gain.setValueAtTime(0.065 * v, now + i * 0.055);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.45 + i * 0.08);
+        o.connect(g); g.connect(LF.sndOut);
+        o.start(now + i * 0.055); o.stop(now + 0.56);
+      }
+      var n = rCtx.createBufferSource(); n.buffer = rNoise;
+      var lp = rCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 280;
+      var ng = rCtx.createGain();
+      ng.gain.setValueAtTime(0.12 * v, now + 0.45);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.66);
+      n.connect(lp); lp.connect(ng); ng.connect(LF.sndOut);
+      n.start(now + 0.45); n.stop(now + 0.68);
+
+    } else if (name === 'ladle_scoop') {
+      var ol = rCtx.createOscillator(); ol.type = 'triangle'; ol.frequency.value = 640;
+      var gl = rCtx.createGain();
+      gl.gain.setValueAtTime(0.055 * v, now);
+      gl.gain.exponentialRampToValueAtTime(0.0008, now + 0.09);
+      ol.connect(gl); gl.connect(LF.sndOut);
+      ol.start(now); ol.stop(now + 0.10);
+
+      var ns = rCtx.createBufferSource(); ns.buffer = rNoise;
+      var fp = rCtx.createBiquadFilter(); fp.type = 'bandpass';
+      fp.frequency.setValueAtTime(520, now + 0.03);
+      fp.frequency.exponentialRampToValueAtTime(320, now + 0.18);
+      var gs = rCtx.createGain();
+      gs.gain.setValueAtTime(0.09 * v, now + 0.03);
+      gs.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
+      ns.connect(fp); fp.connect(gs); gs.connect(LF.sndOut);
+      ns.start(now + 0.03); ns.stop(now + 0.22);
+
+    } else if (name === 'depot_door') {
+      // Heavy timber depot door latch & low wooden creak/thud
+      var nd = rCtx.createBufferSource(); nd.buffer = rNoise;
+      var bd = rCtx.createBiquadFilter(); bd.type = 'bandpass'; bd.frequency.value = 620; bd.Q.value = 2.4;
+      var gd = rCtx.createGain();
+      gd.gain.setValueAtTime(0.12 * v, now);
+      gd.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      nd.connect(bd); bd.connect(gd); gd.connect(LF.sndOut);
+      nd.start(now); nd.stop(now + 0.08);
+
+      var od = rCtx.createOscillator(); od.type = 'sine';
+      od.frequency.setValueAtTime(92, now + 0.44);
+      od.frequency.exponentialRampToValueAtTime(54, now + 0.62);
+      var god = rCtx.createGain();
+      god.gain.setValueAtTime(0.18 * v, now + 0.44);
+      god.gain.exponentialRampToValueAtTime(0.001, now + 0.64);
+      od.connect(god); god.connect(LF.sndOut);
+      od.start(now + 0.44); od.stop(now + 0.66);
+
+    } else if (name === 'depot_phrase') {
+      // Warm formant-filtered solo vocal phrase with gentle vibrato & two-tap rafter echo
+      var notes = PHRASES[(arg || 0) % PHRASES.length];
+      var dur = 2.55, step = 0.56;
+      var osc1 = rCtx.createOscillator(); osc1.type = 'triangle';
+      var osc2 = rCtx.createOscillator(); osc2.type = 'sine';
+      var vib = rCtx.createOscillator(); vib.frequency.value = 5.2;
+      var vibG = rCtx.createGain(); vibG.gain.value = 4.2;
+      vib.connect(vibG); vibG.connect(osc1.frequency); vibG.connect(osc2.frequency);
+
+      osc1.frequency.setValueAtTime(notes[0], now);
+      osc2.frequency.setValueAtTime(notes[0] * 2, now);
+      for (var ni = 1; ni < notes.length; ni++) {
+        var tn = now + ni * step;
+        osc1.frequency.exponentialRampToValueAtTime(notes[ni], tn);
+        osc2.frequency.exponentialRampToValueAtTime(notes[ni] * 2, tn);
+      }
+
+      var mix = rCtx.createGain(); mix.gain.value = 1.0;
+      var g2 = rCtx.createGain(); g2.gain.value = 0.24;
+      osc1.connect(mix); osc2.connect(g2); g2.connect(mix);
+
+      // Two warm "ah/oh" vocal formants (680 Hz & 1320 Hz)
+      var f1 = rCtx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 680;  f1.Q.value = 3.2;
+      var f2 = rCtx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1320; f2.Q.value = 4.2;
+      var env = rCtx.createGain();
+      env.gain.setValueAtTime(0.0005, now);
+      env.gain.linearRampToValueAtTime(0.16 * v, now + 0.28);
+      env.gain.setValueAtTime(0.14 * v, now + dur - 0.65);
+      env.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+
+      mix.connect(f1); mix.connect(f2);
+      f1.connect(env); f2.connect(env);
+      env.connect(LF.sndOut);
+
+      // Two-tap warm rafter echo ("信可绕梁")
+      var delays = [0.24, 0.54], gains = [0.26, 0.13];
+      for (var di = 0; di < 2; di++) {
+        var dl = rCtx.createDelay(0.8); dl.delayTime.value = delays[di];
+        var dlp = rCtx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 950;
+        var dg = rCtx.createGain(); dg.gain.value = gains[di];
+        env.connect(dl); dl.connect(dlp); dlp.connect(dg); dg.connect(LF.sndOut);
+      }
+
+      osc1.start(now); osc2.start(now); vib.start(now);
+      osc1.stop(now + dur + 0.05); osc2.stop(now + dur + 0.05); vib.stop(now + dur + 0.05);
+
+    } else if (name === 'eatery_murmur') {
+      var nm = rCtx.createBufferSource(); nm.buffer = rNoise;
+      var fm = rCtx.createBiquadFilter(); fm.type = 'bandpass'; fm.frequency.value = 340; fm.Q.value = 4.0;
+      var gm = rCtx.createGain();
+      gm.gain.setValueAtTime(0.0005, now);
+      gm.gain.linearRampToValueAtTime(0.022 * v, now + 0.18);
+      gm.gain.exponentialRampToValueAtTime(0.0005, now + 0.62);
+      nm.connect(fm); fm.connect(gm); gm.connect(LF.sndOut);
+      nm.start(now); nm.stop(now + 0.65);
+    }
+  }
+
+  LF.roomAudio = {
+    init: initRoomAudio,
+    sfx: playRoomSfx,
+    update: function (dt, E, roomId) {
+      if (!rCtx || rCtx.state !== 'running') return;
+      var now = rCtx.currentTime;
+      sizzleGain.gain.setTargetAtTime(roomId === 'eatery' ? 0.011 : 0.0, now, 0.15);
+      depotGain.gain.setTargetAtTime(roomId === 'depot' ? 0.010 : 0.0, now, 0.15);
+      if (roomId === 'eatery') {
+        chatterT -= dt;
+        if (chatterT <= 0) {
+          chatterT = 7.0 + Math.random() * 6.5;
+          playRoomSfx('eatery_murmur', 0.55);
+        }
+      }
+    }
+  };
+})();
+
+
+LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; if (A.gym) { LF.rider = null; LF.gymAct(); return; } if (A.room) { LF.rider = null; LF.roomAct(); return; } if (A.ride) ride(); else { LF.rider = null; ACTS[A.m](); } if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
 })();
