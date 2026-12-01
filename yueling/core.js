@@ -268,6 +268,76 @@ B.box(77.08, 25.12, 91.86, 0.10, 0.16, 0.12, cSconce);
 }
 
 buildGymDoorStatic({ box: (cx, cy, cz, sx, sy, sz, c) => B.box(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, c) });
+// (Gemini Neon, rooms round 1) the eatery's south door under the red awning, and its warm vestibule
+// === C4: Static South Door & Warm Vestibule for 当垆之女 (eatery x 61-66, z 84-87, face S toward Third St) ===
+// Pass baseY = building ground height (23 or 24) so threshold meets pavement cleanly with zero acne.
+function buildEateryDoorStatic(B, baseY) {
+  var y0 = baseY != null ? baseY : 24.0;
+  var cFrame = [0.20, 0.19, 0.18], cCurb = [0.46, 0.44, 0.42];
+  var cWallIn = [0.84, 0.78, 0.65], cSideIn = [0.76, 0.70, 0.58];
+  var cFlrIn = [0.62, 0.56, 0.48], cCeilIn = [0.86, 0.80, 0.68];
+  var cSteel = [0.70, 0.72, 0.74], cRed = [0.66, 0.16, 0.14];
+  var cFoodA = [0.64, 0.30, 0.14], cFoodB = [0.82, 0.64, 0.24];
+
+  // Solid threshold (z 87.38-87.48) and solid warm vestibule floor (z 87.10-87.38), clear of z 87.00 wall
+  B.box(64.40, y0 - 0.48, 87.43, 1.32, 1.00, 0.10, cCurb);   // top y0 + 0.02
+  B.box(64.40, y0 - 0.44, 87.24, 1.24, 1.00, 0.28, cFlrIn);  // top y0 + 0.06
+
+  // Warm-lit shallow vestibule interior (z 87.06-87.38)
+  B.box(64.40, y0 + 0.70, 87.08, 1.32, 1.40, 0.06, cWallIn); // interior cream wall (front z 87.11)
+  B.box(64.40, y0 + 1.35, 87.24, 1.24, 0.06, 0.28, cCeilIn);
+  B.box(63.80, y0 + 0.70, 87.24, 0.06, 1.28, 0.28, cSideIn);
+  B.box(65.00, y0 + 0.70, 87.24, 0.06, 1.28, 0.28, cSideIn);
+
+  // Glimpse of stainless steam counter & warm trays beyond the glass door
+  B.box(64.40, y0 + 0.34, 87.14, 1.14, 0.56, 0.06, cSteel);
+  B.box(64.16, y0 + 0.63, 87.14, 0.34, 0.04, 0.06, cFoodA);
+  B.box(64.62, y0 + 0.63, 87.14, 0.34, 0.04, 0.06, cFoodB);
+
+  // Portal jambs, header, and red awning lip framing the doorway
+  B.box(63.74, y0 + 0.70, 87.26, 0.09, 1.42, 0.40, cFrame);
+  B.box(65.06, y0 + 0.70, 87.26, 0.09, 1.42, 0.40, cFrame);
+  B.box(64.40, y0 + 1.41, 87.26, 1.42, 0.09, 0.40, cFrame);
+  B.box(64.40, y0 + 1.56, 87.64, 1.66, 0.14, 0.56, cRed);
+}
+buildEateryDoorStatic({ box: (cx, cy, cz, sx, sy, sz, c) => B.box(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, c) }, h[I(64, 88)]);
+// (rooms round 2) the old depot's south-east door
+// === ADDITION 3: buildDepotDoorStatic (core.js) ===
+// South-east depot door at x 125.8, z 79.0 — clear of the outdoor wooden platform (x 121.5-124.5, z 80.6-82.4).
+// Call in core.js: buildDepotDoorStatic(adapter, h[I(126, 80)]);
+function buildDepotDoorStatic(B, baseY) {
+  var y0 = baseY != null ? baseY : 5.0;
+  var cFrame = [0.18, 0.15, 0.13], cCurb = [0.42, 0.39, 0.36];
+  var cBrickIn = [0.54, 0.28, 0.20], cSideIn = [0.44, 0.24, 0.18];
+  var cFlrIn = [0.34, 0.24, 0.17], cCeilIn = [0.28, 0.20, 0.15];
+  var cStage = [0.46, 0.32, 0.20], cCanopy = [0.22, 0.18, 0.16];
+  var cBrass = [0.76, 0.64, 0.42];
+
+  // Solid stone threshold (z 79.38-79.48) and solid dark-wood vestibule floor (z 79.10-79.38)
+  B.box(125.80, y0 - 0.48, 79.43, 1.48, 1.00, 0.10, cCurb);
+  B.box(125.80, y0 - 0.44, 79.24, 1.40, 1.00, 0.28, cFlrIn);
+
+  // Warm-lit shallow brick vestibule strictly clear of south brick wall at z 79.00
+  B.box(125.80, y0 + 0.72, 79.08, 1.48, 1.44, 0.06, cBrickIn);
+  B.box(125.80, y0 + 1.38, 79.24, 1.40, 0.06, 0.28, cCeilIn);
+  B.box(125.12, y0 + 0.72, 79.24, 0.06, 1.30, 0.28, cSideIn);
+  B.box(126.48, y0 + 0.72, 79.24, 0.06, 1.30, 0.28, cSideIn);
+
+  // Glimpse of warm timber stage & vintage silver mic inside the depot
+  B.box(125.80, y0 + 0.16, 79.15, 1.24, 0.18, 0.08, cStage);
+  B.box(125.80, y0 + 0.72, 79.16, 0.03, 0.88, 0.03, cFrame);
+  B.box(125.80, y0 + 1.16, 79.16, 0.08, 0.11, 0.08, cBrass);
+
+  // Timber portal frame, small overhanging depot eave, and flanking iron lanterns
+  B.box(125.06, y0 + 0.72, 79.26, 0.10, 1.46, 0.40, cFrame);
+  B.box(126.54, y0 + 0.72, 79.26, 0.10, 1.46, 0.40, cFrame);
+  B.box(125.80, y0 + 1.44, 79.26, 1.58, 0.10, 0.40, cFrame);
+  B.box(125.80, y0 + 1.54, 79.62, 1.92, 0.08, 0.56, cCanopy);
+  B.box(124.84, y0 + 1.14, 79.14, 0.10, 0.16, 0.10, cFrame);
+  B.box(126.76, y0 + 1.14, 79.14, 0.10, 0.16, 0.10, cFrame);
+}
+buildDepotDoorStatic({ box: (cx, cy, cz, sx, sy, sz, c) => B.box(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, c) }, h[I(126, 80)]);
+
 
 spots.studio = hall('studio', 58, 100, 8, 4, 4, { tag: 'studio' }); hall('dorm', 56, 92, 9, 4, 5); hall('dorm 2', 72, 101, 8, 4, 5);
 { const y = lot(78, 85, 2, 2, 0); if (y >= 0) { const br = C(0x8a4636); B.box(78, y, 85, 80, y + 15, 87, br); B.box(77.7, y + 15, 84.7, 80.3, y + 15.6, 87.3, col.stone);

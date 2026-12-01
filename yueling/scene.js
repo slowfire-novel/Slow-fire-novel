@@ -68,12 +68,44 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = I(i, j), k =
   let th = .1 + .8 * fbm(i * .06 + 9, j * .06 + 4); if (k === K.WHEAT || k === K.CORN) th += (j % 2 ? .13 : -.13); if (k === K.WOODS) th += .08; snowTh[c] = cl(th, .04, .96); }
 const P = { sand: C(0xb9a77c), rock: C(0xa39a84), road: C(0x4a4a4e), pave: C(0x8f8c85), track: C(0xb5533c), court: C(0x3f6f9f), trail: C(0xa89c84), wfloor: C(0x5b4a32), reedsoil: C(0x7d7350), bell: C(0x8a7ce2), green: C(0x6fbf4f), greenW: C(0xa5a56a) };
 
+// ---------- (Gemini Neon, weather round 3) patchy hoarfrost that melts in the sun first and lingers in shade, dew sheen at low sun
+const frostSh = new Float32Array(N * N), frostPat = new Float32Array(N * N), lowMask = new Float32Array(N * N), sunEast = new Float32Array(N * N);
+LF.frostSh = frostSh;
+let _wMaskInit = 0, _rfSh = null;
+function initWeatherMasks() {
+  _wMaskInit = 1;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const c = I(i, j), hc = h[c], hS = j < N - 1 ? h[c + N] : hc, hN = j > 0 ? h[c - N] : hc, hE = i < N - 1 ? h[c + 1] : hc, hW = i > 0 ? h[c - 1] : hc;
+    const slope = cl(Math.max(0, hS - hc) * .32 + Math.max(0, hE - hc) * .22, 0, .85);
+    frostSh[c] = cl(slope + cl(litter[c] * .85, 0, .65), 0, 1);
+    frostPat[c] = cl(.55 * patch[c] + .30 * fbm(i * .21 + 17, j * .21 + 5) + .15 * rnd[c], 0, 1);
+    lowMask[c] = Math.max(sst(19, 5, hc), sst(20, 8, Math.hypot(i - 27.5, j - 43.5)) * .92);
+    // Morning sun-facing slope (+x east / slightly south) catches low-sun dew sheen brightest
+    sunEast[c] = cl(.58 + (hW - hE) * .28 + (hN - hS) * .10, .2, 1.0);
+  }
+  if (LF.trees) for (let t = 0; t < LF.trees.length; t++) {
+    const tr = LF.trees[t], r = Math.max(2, tr.r || 3), x0 = Math.max(0, (tr.x - r * 1.1) | 0), x1 = Math.min(N - 1, (tr.x + r * .6) | 0);
+    const z0 = Math.max(0, (tr.z - r * 1.7) | 0), z1 = Math.min(N - 1, (tr.z + r * .25) | 0);
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+      const d = Math.hypot((i - tr.x + r * .25) / (r * 1.1), (j - tr.z + r * .75) / (r * 1.3));
+      if (d < 1) { const c = I(i, j); frostSh[c] = Math.max(frostSh[c], (1 - d) * .95); }
+    }
+  }
+}
+
 LF.paintTerrain = function (E) {
+  if (!_wMaskInit) initWeatherMasks();
   const T = E.T, S = E.S, a = tCol.array, g0 = kf(GR, T), tf = kf(TF, T), cs = kf(CS, T), prc = kf(PRC, T), gg = mix(P.greenW, P.green, sst(.4, 1.1, T) * (1 - sst(8.4, 9.4, T)));
   const litA = sst(7.45, 8.2, T) * (1 - .6 * sst(9.6, 11.5, T)) + (T < 1.4 ? (1 - sst(0, 1.4, T)) * .4 : 0), age = T < 2 ? 1 : sst(8.3, 9.6, T);
-  const gkA = sst(8.44, 8.58, T) * (1 - sst(9.6, 10.6, T)), bell = pulse(T, 1.1, 1.95, .2), candy = pulse(T, 7.97, 8.1, .02), wetm = 1 - .22 * E.wet, frost = E.frost, sroad = E.Sroad;
+  const gkA = sst(8.44, 8.58, T) * (1 - sst(9.6, 10.6, T)), bell = pulse(T, 1.1, 1.95, .2), candy = pulse(T, 7.97, 8.1, .02), wetm = 1 - .22 * E.wet, sroad = E.Sroad;
+  const fShd = E.frost || 0, fSun = E.frostSun !== undefined ? E.frostSun : fShd;
+  const dewS = (E.dew || 0) * (.45 + .55 * sst(-3, 5, E.elev) * (1 - sst(16, 30, E.elev)));
+  const dewSun = sst(-2, 7, E.elev);
   const whc = {};
-  { const ac = mix([g0[0] * .9, g0[1] * .93, g0[2] * .9], snowC, cl(S * 1.05, 0, 1) * .92); LF.apron.material.color.setRGB(ac[0], ac[1], ac[2]); }
+  {
+    const af = cl(fSun * .42, 0, .48), ac = mix([lerp(g0[0] * .9, .9, af), lerp(g0[1] * .93, .94, af), lerp(g0[2] * .9, .98, af)], snowC, cl(S * 1.05, 0, 1) * .92);
+    LF.apron.material.color.setRGB(ac[0], ac[1], ac[2]);
+  }
   for (let c = 0; c < N * N; c++) {
     const s = topS[c]; if (s < 0) continue; const k = kind[c], r0 = rnd[c], v = .965 + .07 * r0, pt = patch[c]; let r, g, b, sn = 1, soft = false;
     switch (k) {
@@ -103,7 +135,27 @@ LF.paintTerrain = function (E) {
       if (A > 0) { const L = LIT[lt]; r = lerp(r, lerp(L[0], OLD[0], ag), A); g = lerp(g, lerp(L[1], OLD[1], ag), A); b = lerp(b, lerp(L[2], OLD[2], ag), A); }
     }
     if (wetm < 1 && k !== 15) { r *= wetm; g *= wetm; b *= wetm; }
-    if (frost > 0 && soft) { const t = frost * .3; r = lerp(r, .86, t); g = lerp(g, .9, t); b = lerp(b, .92, t); }
+    // (weather round 4) a brighter cool silver-blue sheen on open lawns facing the low sun
+    if (dewS > .01 && (k === 0 || k === 9 || k === 15 || k === 17 || k === 6 || k === 7)) {
+      // Bright cool silver-blue sheen on open sun-lit lawns/prairie; tree-shaded rings stay deeper green
+      const dw = (k === 6 || k === 7) ? .30 : .66;
+      const openSky = 1 - frostSh[c] * .62;
+      const sBoost = .76 + .40 * sunEast[c] * dewSun;
+      const dt = cl(dewS * dw * (.58 + .42 * frostPat[c]) * openSky * sBoost * (1 + .38 * lowMask[c]), 0, .74);
+      r = lerp(r, .82, dt); g = lerp(g, .91, dt); b = lerp(b, .96, dt);
+    }
+    // Patchy per-cell hoarfrost: melts first in sun, lingers in shade & low hollows
+    if (fShd > .01) {
+      const fw = (k === 0 || k === 9 || k === 15 || k === 17 || k === 6 || k === 7) ? .80 : (k === 13 || k === 14) ? .36 : k === 8 ? .24 : (k === 5 || k === 12) ? .10 : 0;
+      if (fw > 0) {
+        const sh = frostSh[c], lf = lerp(fSun, fShd, sh);
+        if (lf > .02 && (fw > .15 || lf > .72)) {
+          const fp = sst(.78 - lf * .88, 1.06 - lf * .82, frostPat[c] + lowMask[c] * .16 + sh * .12);
+          const ft = cl(fp * fw * (.55 + .45 * lf), 0, .84);
+          if (ft > .005) { r = lerp(r, .90, ft); g = lerp(g, .94, ft); b = lerp(b, .98, ft); }
+        }
+      }
+    }
     if (S > 0) { const t = sst(snowTh[c] - .07, snowTh[c] + .07, S) * sn; if (t > 0) { r = lerp(r, snowC[0], t); g = lerp(g, snowC[1], t); b = lerp(b, snowC[2], t); } }
     const o = s * 3; a[o] = a[o + 3] = a[o + 6] = a[o + 9] = r; a[o + 1] = a[o + 4] = a[o + 7] = a[o + 10] = g; a[o + 2] = a[o + 5] = a[o + 8] = a[o + 11] = b;
   }
@@ -154,8 +206,27 @@ LF.paintWindows = function (E) {
   nCol.needsUpdate = true;
 };
 LF.paintRoofs = function (E) {
-  const a = bCol.array, t = cl(E.S * 1.5, 0, 1);
-  for (const rf of LF.roofs) { const c = rf.c, r = lerp(c[0], snowC[0], t), g = lerp(c[1], snowC[1], t), b = lerp(c[2], snowC[2], t), o = rf.s * 3; a[o] = a[o + 3] = a[o + 6] = a[o + 9] = r; a[o + 1] = a[o + 4] = a[o + 7] = a[o + 10] = g; a[o + 2] = a[o + 5] = a[o + 8] = a[o + 11] = b; }
+  const a = bCol.array, roofs = LF.roofs, sn = cl(E.S * 1.5, 0, 1);
+  const fShd = E.frost || 0, fSun = E.frostSun !== undefined ? E.frostSun : fShd;
+  if (!_rfSh || _rfSh.length !== roofs.length) {
+    _rfSh = new Float32Array(roofs.length);
+    const bn = typeof bNorm !== 'undefined' && bNorm && bNorm.array ? bNorm.array : null;
+    for (let i = 0; i < roofs.length; i++) {
+      const s = roofs[i].s, h0 = hash2(s, 31);
+      if (bn) { // North (-z) & west (-x) sloped roofs stay frosted longest; flat roofs vary by shade
+        const nx = bn[s * 3], nz = bn[s * 3 + 2];
+        _rfSh[i] = (Math.abs(nz) > .08 || Math.abs(nx) > .08) ? cl(.52 - nz * .55 - nx * .18 + (h0 - .5) * .2, 0, 1) : cl(.12 + .78 * h0, 0, 1);
+      } else _rfSh[i] = cl(.10 + .84 * h0, 0, 1);
+    }
+  }
+  for (let i = 0; i < roofs.length; i++) {
+    const rf = roofs[i], c = rf.c, sh = _rfSh[i], lf = lerp(fSun, fShd, sh);
+    const ft = lf > .015 ? cl(sst(.10, .62, lf + (sh - .35) * .18) * .80, 0, .82) : 0;
+    let r = lerp(c[0], .91, ft), g = lerp(c[1], .94, ft), b = lerp(c[2], .98, ft);
+    if (sn > 0) { r = lerp(r, snowC[0], sn); g = lerp(g, snowC[1], sn); b = lerp(b, snowC[2], sn); }
+    const o = rf.s * 3;
+    a[o] = a[o + 3] = a[o + 6] = a[o + 9] = r; a[o + 1] = a[o + 4] = a[o + 7] = a[o + 10] = g; a[o + 2] = a[o + 5] = a[o + 8] = a[o + 11] = b;
+  }
   bCol.needsUpdate = true;
 };
 

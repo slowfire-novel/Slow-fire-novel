@@ -1821,6 +1821,152 @@ horse(a.x - Math.cos(a.hd)*1.12, y, a.z - Math.sin(a.hd)*1.12, a.hd, a.st, a.ph 
 }
 }
 
+// ---------- (Gemini Neon, weather round 3) where the pooled fog lies
+// ---------- (Gemini Neon, weather round 4) the pooled fog as a continuous blanket: one grid over the valley and the creek, one over Celery Bog, lifted and thinned as it burns off
+const WISP_MAX = 22, WISP_P = new Float32Array(WISP_MAX * 5); // [x, baseY, z, size, seed] for burning-off top wisps
+let _wispN = 0, _fbInit = 0, _fbV = -1, _fbH = -1;
+const _dewDir = new THREE.Vector3();
+const _FB = {
+  vPos: null, vAlp: null, vGh: null, vCrk: null, vEdg: null, vGeo: null,
+  bPos: null, bAlp: null, bGh: null, bEdg: null, bBd: null, bGeo: null,
+  mLow: null, mHi: null, meshes: null
+};
+
+function makeFogMat(phase) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: {
+      uCol: { value: new THREE.Color(.78, .84, .92) },
+      uSunCol: { value: new THREE.Color(1.0, .93, .79) },
+      uFogCol: { value: new THREE.Color(.78, .84, .92) },
+      uSunDir: { value: new THREE.Vector3(1, .2, 0) },
+      uEye: { value: new THREE.Vector3() },
+      uTime: { value: 0 }, uOp: { value: 0 }, uLift: { value: 0 },
+      uPhase: { value: phase }, uWarm: { value: 0 }, uFogNear: { value: 200 }, uFogFar: { value: 900 }
+    },
+    vertexShader:
+      'attribute float aAlpha; uniform float uLift; varying float vA; varying vec3 vW;' +
+      'void main(){ vec3 p=position; p.y+=uLift; vA=aAlpha; vec4 wp=modelMatrix*vec4(p,1.0); vW=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }',
+    fragmentShader:
+      'uniform vec3 uCol,uSunCol,uFogCol,uSunDir,uEye; uniform float uTime,uOp,uPhase,uWarm,uFogNear,uFogFar;' +
+      'varying float vA; varying vec3 vW;' +
+      'float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }' +
+      'float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1.0,0.0)),f.x),mix(h2(i+vec2(0.0,1.0)),h2(i+vec2(1.0,1.0)),f.x),f.y); }' +
+      'void main(){' +
+      '  float n=vn(vW.xz*0.075+vec2(uTime*0.045,uPhase))*0.65+vn(vW.xz*0.17-vec2(uPhase,uTime*0.03))*0.35;' +
+      '  float a=smoothstep(0.06,0.90,vA+(n-0.5)*0.28*(1.0-vA*0.68))*uOp;' +
+      '  float dEye=length(vW-uEye); a*=smoothstep(6.0,22.0,dEye);' +
+      '  if(a<0.005) discard;' +
+      '  vec3 vd=normalize(vW-uEye); float fwd=pow(max(0.0,dot(vd,uSunDir)),3.0);' +
+      '  vec3 col=mix(uCol,uSunCol,clamp(uWarm*(0.42+0.46*fwd),0.0,0.85))*(0.94+0.10*n);' +
+      '  float df=clamp((dEye-uFogNear)/max(1.0,uFogFar-uFogNear),0.0,1.0);' +
+      '  gl_FragColor=vec4(mix(col,uFogCol,df*0.65),a);' +
+      '}'
+  });
+}
+
+function buildGridIdx(nx, nz) {
+  const idx = new Uint16Array(nx * nz * 6); let p = 0, w = nx + 1;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
+    idx[p++] = a; idx[p++] = c; idx[p++] = b; idx[p++] = b; idx[p++] = c; idx[p++] = d;
+  }
+  return idx;
+}
+
+function initFogBlankets() {
+  _fbInit = 1;
+  // 1. Main valley & Wildcat Creek grid (88x88 cells = 89x89 vertices, 2-unit spacing)
+  const vW = 89, vN = vW * vW;
+  _FB.vPos = new Float32Array(vN * 3); _FB.vAlp = new Float32Array(vN);
+  _FB.vGh = new Float32Array(vN); _FB.vCrk = new Float32Array(vN); _FB.vEdg = new Float32Array(vN);
+  for (let j = 0; j < vW; j++) for (let i = 0; i < vW; i++) {
+    const id = j * vW + i, x = cl(i * (N / 88), 0, N - .01), z = cl(j * (N / 88), 0, N - .01);
+    const gh = gy(x, z);
+    _FB.vPos[id * 3] = x; _FB.vPos[id * 3 + 1] = WY + 4; _FB.vPos[id * 3 + 2] = z;
+    _FB.vGh[id] = gh;
+    _FB.vEdg[id] = (hash2(i * 3, j * 3) + hash2(i + 17, j + 29) - 1.0) * 1.4;
+    _FB.vCrk[id] = (x > 140 && z > 33 && z < 63 && gh < 18) ? sst(140, 150, x) * sst(18, 11, gh) * (1 - sst(10, 16, Math.abs(z - 48))) : 0;
+  }
+  _FB.vGeo = new THREE.BufferGeometry();
+  _FB.vGeo.setAttribute('position', new THREE.BufferAttribute(_FB.vPos, 3));
+  _FB.vGeo.setAttribute('aAlpha', new THREE.BufferAttribute(_FB.vAlp, 1));
+  _FB.vGeo.setIndex(new THREE.BufferAttribute(buildGridIdx(88, 88), 1));
+  // 2. Celery Bog dedicated high-res grid (28x20 cells over x 10..46, z 30..58)
+  const bW = 29, bH = 21, bN = bW * bH;
+  _FB.bPos = new Float32Array(bN * 3); _FB.bAlp = new Float32Array(bN);
+  _FB.bGh = new Float32Array(bN); _FB.bEdg = new Float32Array(bN); _FB.bBd = new Float32Array(bN);
+  for (let j = 0; j < bH; j++) for (let i = 0; i < bW; i++) {
+    const id = j * bW + i, x = 10 + i * (36 / 28), z = 30 + j * (28 / 20);
+    _FB.bPos[id * 3] = x; _FB.bPos[id * 3 + 1] = BOGY + 1; _FB.bPos[id * 3 + 2] = z;
+    _FB.bGh[id] = gy(x, z);
+    _FB.bEdg[id] = (hash2(i + 51, j + 73) - .5) * 1.1;
+    _FB.bBd[id] = Math.hypot((x - 27.5) / 14.5, (z - 43.5) / 10.5);
+  }
+  _FB.bGeo = new THREE.BufferGeometry();
+  _FB.bGeo.setAttribute('position', new THREE.BufferAttribute(_FB.bPos, 3));
+  _FB.bGeo.setAttribute('aAlpha', new THREE.BufferAttribute(_FB.bAlp, 1));
+  _FB.bGeo.setIndex(new THREE.BufferAttribute(buildGridIdx(28, 20), 1));
+  _FB.mLow = makeFogMat(0.0); _FB.mHi = makeFogMat(2.3);
+  _FB.meshes = [
+    new THREE.Mesh(_FB.vGeo, _FB.mLow), new THREE.Mesh(_FB.vGeo, _FB.mHi),
+    new THREE.Mesh(_FB.bGeo, _FB.mLow), new THREE.Mesh(_FB.bGeo, _FB.mHi)
+  ];
+  for (let m = 0; m < 4; m++) { _FB.meshes[m].frustumCulled = false; _FB.meshes[m].renderOrder = 2; _FB.meshes[m].visible = false; LF.scene.add(_FB.meshes[m]); }
+  // 3. Light burning-off top wisps (<= 22 Sm.pt: 16 river + 6 bog)
+  _wispN = 0;
+  for (let k = 0; k < 16; k++) {
+    const q = path(RIV, .05 + .90 * (k / 15), (hash2(k, 66) - .5) * 14);
+    const o = _wispN++ * 5; WISP_P[o] = q[0]; WISP_P[o + 1] = WY; WISP_P[o + 2] = q[1]; WISP_P[o + 3] = 22 + 10 * hash2(k, 68); WISP_P[o + 4] = hash2(k, 67);
+  }
+  for (let k = 0; k < 6; k++) {
+    const ang = k * 1.047 + .4, o = _wispN++ * 5;
+    WISP_P[o] = 27.5 + Math.cos(ang) * 7.5; WISP_P[o + 1] = BOGY; WISP_P[o + 2] = 43.5 + Math.sin(ang) * 4.8; WISP_P[o + 3] = 16 + 6 * hash2(k, 79); WISP_P[o + 4] = hash2(k, 81);
+  }
+}
+
+function updateFogBlankets(E, time, ex, ey, ez, inPool) {
+  if (!_fbInit) initFogBlankets();
+  const vfog = E.vfog || 0, vfogH = E.vfogH || 0;
+  const on = vfog > .015;
+  for (let m = 0; m < 4; m++) _FB.meshes[m].visible = on;
+  if (!on) return;
+  // Rebuild vertex heights & per-vertex alpha only when vfog / vfogH move noticeably
+  if (Math.abs(vfog - _fbV) > .015 || Math.abs(vfogH - _fbH) > .015) {
+    _fbV = vfog; _fbH = vfogH;
+    const baseV = WY + 1.5 + 7.2 * vfogH;
+    for (let id = 0, vN = _FB.vAlp.length; id < vN; id++) {
+      const gh = _FB.vGh[id], crk = _FB.vCrk[id], ed = _FB.vEdg[id];
+      const yV = crk > .02 ? Math.max(baseV, gh + .8 + 2.4 * vfogH * crk) : baseV;
+      _FB.vPos[id * 3 + 1] = yV;
+      const aV = sst(baseV + 2.6, baseV - 3.6, gh - ed);
+      _FB.vAlp[id] = cl(Math.max(aV, crk * .85), 0, 1);
+    }
+    _FB.vGeo.attributes.position.needsUpdate = true; _FB.vGeo.attributes.aAlpha.needsUpdate = true;
+    const baseB = BOGY + .55 + 1.9 * vfogH;
+    for (let id = 0, bN = _FB.bAlp.length; id < bN; id++) {
+      const gh = _FB.bGh[id], bd = _FB.bBd[id], ed = _FB.bEdg[id];
+      _FB.bPos[id * 3 + 1] = baseB;
+      _FB.bAlp[id] = cl(sst(1.26, .52, bd) * sst(BOGY + 4.0, BOGY + .45, gh - ed) * 1.12, 0, 1);
+    }
+    _FB.bGeo.attributes.position.needsUpdate = true; _FB.bGeo.attributes.aAlpha.needsUpdate = true;
+  }
+  const fc = LF.fogCol || [.78, .84, .92], fpFade = 1 - sst(.30, .82, inPool);
+  const warm = cl((E.fogLift || 0) * 1.2 + sst(0, 11, E.elev) * (1 - E.oc * .6) * .45, 0, 1);
+  const uL = _FB.mLow.uniforms, uH = _FB.mHi.uniforms;
+  uL.uCol.value.setRGB(fc[0], fc[1], fc[2]); uH.uCol.value.setRGB(fc[0], fc[1], fc[2]);
+  uL.uFogCol.value.copy(LF.scene.fog.color); uH.uFogCol.value.copy(LF.scene.fog.color);
+  uL.uSunDir.value.copy(E.sunDir); uH.uSunDir.value.copy(E.sunDir);
+  uL.uEye.value.set(ex, ey, ez); uH.uEye.value.set(ex, ey, ez);
+  uL.uTime.value = time; uH.uTime.value = time;
+  uL.uWarm.value = warm; uH.uWarm.value = warm;
+  uL.uFogNear.value = LF.scene.fog.near; uH.uFogNear.value = LF.scene.fog.near;
+  uL.uFogFar.value = LF.scene.fog.far; uH.uFogFar.value = LF.scene.fog.far;
+  uL.uLift.value = 0; uH.uLift.value = .65 + 2.4 * vfogH;
+  uL.uOp.value = cl(vfog * .74, 0, .76) * fpFade;
+  uH.uOp.value = cl(vfog * (.16 + .40 * vfogH), 0, .52) * fpFade;
+}
+
 LF.life = function (time, target) {
   const m = E.m, p = E.p, T = E.T, night = E.night, dayl = E.dayl, lit = .3 + .7 * dayl;
   LF.bolt.visible = false; LF.flash = 0; LF.auroraU.uA.value = 0;
@@ -1830,12 +1976,75 @@ LF.life = function (time, target) {
   const onAct = !!(LF.act && !LF.act.ride);
   { const dtL = Math.min(2, Math.max(0, time - (LF.ltT === undefined ? time : LF.ltT))); LF.ltT = time; lightning(time, dtL, target); }   // storms: June's squall, July's evening shower, August's dawn rain   // a month's own activity has the stage to itself; a scooter ride leaves the world as it is
 
-  // --- fog on the river on August and September mornings; dew that glints on the grass at sunrise in July and August; frost that glints in November and December
-  if ((m === 5 || m === 6) && p < .3) { const fa = (1 - sst(.14, .28, p)) * (1 - E.rain); if (fa > .01) for (let k = 0; k < 40; k++) { const q = path(RIV, .04 + .92 * fr(k / 40 + time * .0015), (hash2(k, 66) - .5) * 9); Sm.pt(q[0], WY + 1.2 + 2.2 * hash2(k, 67), q[1], 11 + 6 * hash2(k, 68), .86, .88, .9, .2 * fa); } }
-  { const dew = (m === 4 || m === 5) && p < .4 ? sst(-3, 2, E.elev) * (1 - sst(12, 24, E.elev)) * (1 - E.rain) : 0, fz = (m === 8 || m === 9) ? E.frost : 0, gl = Math.max(dew, fz);
-    if (gl > .02) { const bx = Math.floor(target.x), bz = Math.floor(target.z); for (let k = 0; k < 90; k++) { const x = bx + Math.floor((hash2(k, 71) - .5) * 60) + .5, z = bz + Math.floor((hash2(k, 72) - .5) * 60) + .5; if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
-        const kd = kind[I(Math.floor(x), Math.floor(z))]; if (kd !== K.GRASS && kd !== K.TURF && kd !== K.GREEN) continue; const tw = Math.max(0, Math.sin(time * 2.2 + k * 1.7));
-        G.pt(x + hash2(k, 73) * .6 - .3, gy(x, z) + .1, z + hash2(k, 74) * .6 - .3, fz > dew ? 1.1 : 1.3, fz > dew ? .9 : .8, .95, 1, gl * tw * .7); } } }
+  // --- (Gemini Neon, weather round 4) the fog blanket and its burning-off wisps, lamp halos in the fog, dew and frost glints near the eye
+  const inFP = !!(LF.act && LF.fp);   // (integration) LF.fp is [eye x, y, z, look x, y, z]
+  const ex = inFP ? LF.fp[0] : camera.position.x, ey = inFP ? LF.fp[1] : camera.position.y, ez = inFP ? LF.fp[2] : camera.position.z;
+  const inPool = LF.fogAt(ex, ey, ez, E);
+  // 1. Continuous valley & Celery Bog fog blanket meshes + soft burning-off top wisps (<= 22 Sm.pt)
+  updateFogBlankets(E, time, ex, ey, ez, inPool);
+  if (E.vfog > .04 && E.vfogH > .08) {
+    const fc = LF.fogCol || [.78, .84, .92], wA = cl(E.vfog * (.14 + .20 * (E.fogLift || 0)) * sst(.08, .55, E.vfogH), 0, .24) * (1 - sst(.35, .85, inPool));
+    if (wA > .01) for (let k = 0; k < _wispN; k++) {
+      const o = k * 5, sd = WISP_P[o + 4], isBog = WISP_P[o + 1] > 15;
+      const px = WISP_P[o] + Math.sin(time * .08 + sd * 19) * 3.0;
+      const pz = WISP_P[o + 2] + Math.cos(time * .07 + sd * 23) * 3.0;
+      const py = WISP_P[o + 1] + (isBog ? 1.5 + 2.6 * E.vfogH : 3.2 + 8.0 * E.vfogH) + sd;
+      const fd = sst(8, 22, Math.hypot(px - ex, py - ey, pz - ez));
+      if (fd > .02) Sm.pt(px, py, pz, WISP_P[o + 3], fc[0], fc[1], fc[2], wA * fd);
+    }
+  }
+  // 2. Street-lamp misty halos in pooled fog (LF.lamps: list of [x, y, z])
+  if (LF.lamps && (inPool > .08 || E.vfog > .15)) {
+    const lampOn = 1 - sst(1, 7, E.elev);
+    if (lampOn > .02) {
+      const maxD = inFP ? 58 : 96, lamps = LF.lamps;
+      for (let k = 0; k < lamps.length; k++) {
+        const lp = lamps[k], lx = lp[0], ly = lp[1], lz = lp[2];
+        const d = Math.hypot(lx - ex, ly - ey, lz - ez);
+        if (d > maxD) continue;
+        const lf = LF.fogAt(lx, ly, lz, E); if (lf < .08) continue;
+        const ha = lf * lampOn * (inFP ? sst(1.4, 5.0, d) * lerp(.55, 1.0, inPool) : .62);
+        if (ha < .02) continue;
+        G.pt(lx, ly, lz, inFP ? 5.2 : 4.2, 1.0, .82, .52, cl(ha * .48, 0, .58));
+        G.pt(lx, ly - .3, lz, inFP ? 12.5 : 9.0, .96, .80, .58, cl(ha * .22, 0, .30));
+      }
+    }
+  }
+  // 3. World-anchored dew & frost sparkles (overview lawns & ahead on scooter path in first person)
+  {
+    const sunG = sst(-1, 5, E.elev);
+    const dewG = E.dew > .04 ? E.dew * sunG * (1 - sst(18, 30, E.elev)) : 0;
+    const frsG = (E.frost > .05 && E.S < .45) ? E.frost * sunG : 0;
+    if (dewG > .02 || frsG > .02) {
+      let ax = target.x, az = target.z;
+      if (inFP) {
+        _dewDir.set(LF.fp[3] - LF.fp[0], 0, LF.fp[5] - LF.fp[2]).normalize(); ax = ex + _dewDir.x * 13; az = ez + _dewDir.z * 13;
+      }
+      const st = inFP ? 2 : 3, rad = inFP ? 16 : 36;
+      const x0 = Math.max(2, ((ax - rad) / st | 0) * st), x1 = Math.min(N - 3, ax + rad);
+      const z0 = Math.max(2, ((az - rad) / st | 0) * st), z1 = Math.min(N - 3, az + rad);
+      const szBase = inFP ? .28 : .60, fSh = LF.frostSh;
+      for (let gz = z0; gz <= z1; gz += st) for (let gx = x0; gx <= x1; gx += st) {
+        const jx = gx + hash2(gx, gz) * st, jz = gz + hash2(gz + 31, gx + 17) * st;
+        const ci = cl(jx | 0, 1, N - 2), cj = cl(jz | 0, 1, N - 2), c = I(ci, cj), kd = kind[c];
+        const isGrass = kd === K.GRASS || kd === K.TURF || kd === K.GREEN || kd === K.PRAIRIE;
+        const isField = kd === K.WHEAT || kd === K.CORN || kd === K.REED;
+        if (!isGrass && !(frsG > .02 && isField)) continue;
+        const dC = Math.hypot(jx - ex, jz - ez);
+        if (inFP && (dC < 2.2 || dC > 36)) continue;
+        const ang = Math.atan2(jx - ex, jz - ez) * 14 + time * 2.0 + hash2(gx, gz + 7) * 43;
+        const tw = Math.sin(ang); if (tw < .42) continue;
+        const sp = tw * tw * tw * tw * tw * tw, y0 = LF.h[c] + .14;
+        if (dewG >= frsG && isGrass) {
+          const openB = fSh ? (1 - fSh[c] * .55) : 1, lowB = 1 + .35 * sst(18, 6, LF.h[c]), warm = hash2(gx + 9, gz) > .68;
+          G.pt(jx, y0, jz, szBase * (.8 + .55 * sp), warm ? 1 : .88, warm ? .96 : .97, warm ? .86 : 1, cl(dewG * sp * openB * lowB, 0, 1));
+        } else if (frsG > .02) {
+          const fLoc = fSh ? lerp(E.frostSun, E.frost, fSh[c]) : frsG;
+          if (fLoc > .08) G.pt(jx, y0, jz, szBase * (.7 + .5 * sp), .84, .94, 1, cl(fLoc * sunG * sp * .9, 0, 1));
+        }
+      }
+    }
+  }
   // --- every month: the river and the creek flow. Flecks of foam ride them downstream; in autumn the flecks are fallen leaves; under ice nothing moves
   if (E.ice < .75) { const fall = m === 7 || m === 8, a = 1 - E.ice;
     for (let k = 0; k < 46; k++) { const u = fr(time * .0045 + k / 46 + hash2(k, 61) * .02), q = path(RIV, .03 + u * .94, (hash2(k, 62) - .5) * 1.4 * hwAt(.03 + u * .94)); M.box(q[0], WY + .04, q[1], .5 * a, .05, .17 * a, fall ? LEAFC[k % 3] : FOAM); }
