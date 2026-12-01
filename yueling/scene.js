@@ -343,7 +343,7 @@ mush.forEach((p, k) => mushM.setColorAt(k, new THREE.Color(p[6]))); scene.add(mu
 LF.mushUp = (T, u) => sst(5.18 + u * .3, 5.26 + u * .3, T) * (1 - sst(6 + u * .3, 6.1 + u * .3, T));
 LF.paintMush = function (E) {
   const on = E.T > 5.1 && E.T < 6.5; mushM.visible = on; if (!on) return; const m = mushM.instanceMatrix.array;
-  for (let k = 0; k < mush.length; k++) { const p = mush[k], s = LF.mushUp(E.T, p[7]), q = k * 16; m[q] = p[3] * s; m[q + 5] = p[4] * s; m[q + 10] = p[5] * s; m[q + 12] = p[0]; m[q + 13] = p[1]; m[q + 14] = p[2]; m[q + 15] = 1; }
+  for (let k = 0; k < mush.length; k++) { const p = mush[k], s = LF.mushUp(E.T, p[7]) * (LF.mushGrow === undefined ? 1 : LF.mushGrow), q = k * 16; m[q] = p[3] * s; m[q + 5] = p[4] * s; m[q + 10] = p[5] * s; m[q + 12] = p[0]; m[q + 13] = p[1]; m[q + 14] = p[2]; m[q + 15] = 1; }
   mushM.instanceMatrix.needsUpdate = true;
 };
 LF.stats = { trunks: tr.length, leaves: lf.length, crops: crops.length, mush: mush.length, tris: (TG.ix.length + WG.ix.length + LF.B.ix.length) / 3 };

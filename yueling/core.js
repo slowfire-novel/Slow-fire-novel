@@ -157,6 +157,13 @@ for (let g = 0; g < 18; g++) { const gi = 46 + (g % 6) * 5 + Math.floor(hash2(g,
   if (!(flag[I(gi, gj)] & F.GOLF)) continue; rect(gi - 1, gj - 1, gi + 2, gj + 2, c => { if (flag[c] & F.GOLF) flag[c] |= F.NOTREE; });
   rect(gi, gj, gi + 2, gj + 2, c => { if (flag[c] & F.GOLF) { kind[c] = K.GREEN; flag[c] |= F.NOTREE; } }); greens.push([gi + 1, gj + 1]);
   const bs = g % 2 ? 3 : -2; rect(gi + bs, gj + (g % 3), gi + bs + 1, gj + (g % 3) + 1, c => { if ((flag[c] & F.GOLF) && kind[c] !== K.GREEN) { kind[c] = K.SAND; flag[c] |= F.NOTREE; } }); }
+// the airport south-west of campus (the university is known for flight) and the kart oval where April's race is run; each takes the nearest flat, open ground
+function flatSpot(w, d, cx, cz) { let best = null, bd = 1e9; for (let j = 4; j < N - d - 4; j++) for (let i = 4; i < N - w - 4; i++) { const dd = Math.hypot(i + w / 2 - cx, j + d / 2 - cz); if (dd >= bd) continue; let lo = 99, hi = 0, ok = true;
+    for (let b = 0; b < d && ok; b++) for (let a = 0; a < w; a++) { const c = I(i + a, j + b), k = kind[c]; if ((k !== K.GRASS && k !== K.WHEAT && k !== K.CORN) || (flag[c] & (F.TOWN | F.GOLF | F.NOTREE | F.SLOPE | F.FLOOD)) || !(flag[c] & F.RIGHT) || (i + a > 10 && i + a < 52 && j + b > 78 && j + b < 122)) { ok = false; break; } lo = Math.min(lo, h[c]); hi = Math.max(hi, h[c]); }
+    if (ok && hi - lo <= 2) { best = [i, j, hi]; bd = dd; } } return best; }
+{ const s = flatSpot(24, 6, 56, 122); if (s) { rect(s[0], s[1], s[0] + 23, s[1] + 5, c => { h[c] = s[2]; kind[c] = K.GRASS; flag[c] |= F.NOTREE; }); rect(s[0] + 1, s[1] + 3, s[0] + 22, s[1] + 4, c => { kind[c] = K.PAVE; }); LF.airport = { x0: s[0] + 1, x1: s[0] + 23, z: s[1] + 4, y: s[2] }; } }
+{ const s = flatSpot(14, 10, 54, 58); if (s) { const kt = LF.kart = { x0: s[0] + 4, x1: s[0] + 10, z: s[1] + 5, y: s[2] };
+    rect(s[0], s[1], s[0] + 13, s[1] + 9, (c, i, j) => { const d = segDist(i + .5, j + .5, kt.x0, kt.z, kt.x1, kt.z)[0]; h[c] = s[2]; flag[c] |= F.NOTREE; kind[c] = d < 1.7 ? K.TURF : d < 3.5 ? K.ROAD : K.GRASS; }); } }
 // the fort clearing, the fairground, the campus lawn
 rect(28, 124, 44, 132, c => { if ((flag[c] & F.FLOOD) && kind[c] === K.GRASS) { kind[c] = K.TURF; flag[c] |= F.NOTREE; } });
 rect(141, 104, 151, 113, c => { if (kind[c] === K.GRASS) { kind[c] = K.TURF; flag[c] |= F.NOTREE; } });
@@ -241,6 +248,8 @@ for (const j of [63, 68, 76, 81, 92, 97, 104, 109]) for (const i of [119, 125, 1
   for (let k = 0; k < 6; k++) { const x = 38.5 + k * 1.9; B.box(x, y + .45, 73.75, x + .08, y + .55, 74.85, col.white); B.box(x, y, 73.75, x + .08, y + .5, 73.83, col.white); B.box(x, y, 74.77, x + .08, y + .5, 74.85, col.white); }
   for (const cx of [61.5, 65.5]) B.box(cx - 1.5, h[I(61, 43)], 43.96, cx + 1.5, h[I(61, 43)] + .45, 44.04, col.white); spots.tennis = [61.5, h[I(61, 43)], 43.5];
   for (const g of greens) { const gy = h[I(g[0], g[1])]; B.box(g[0] - .04, gy, g[1] - .04, g[0] + .04, gy + 1.5, g[1] + .04, col.white); B.box(g[0] + .04, gy + 1.1, g[1] - .03, g[0] + .6, gy + 1.5, g[1] + .03, C(0xd43d2f)); } }
+if (LF.airport) { const a = LF.airport, y = a.y; B.box(a.x0 + 1, y, a.z - 3.6, a.x0 + 5, y + 1.8, a.z - 1.6, col.conc); B.box(a.x0 + .8, y + 1.8, a.z - 3.8, a.x0 + 5.2, y + 2.1, a.z - 1.4, col.slab);                 // a hangar
+  const jx = a.x0 + 8, jz = a.z - 2.4; B.box(jx, y + .25, jz - .16, jx + 2.4, y + .6, jz + .16, col.white); B.box(jx + .9, y + .32, jz - 1.1, jx + 1.4, y + .4, jz + 1.1, col.white); B.box(jx, y + .5, jz - .04, jx + .4, y + 1, jz + .04, C(0xb5332a)); B.box(jx, y + .5, jz - .45, jx + .3, y + .56, jz + .45, col.white); }   // a small jet on the apron
 // bridges: the road bridge and the footbridge to the depot
 { const b = LF.bridge;
   for (let i = b.i0; i < b.i1; i++) { const y = b.yAt(i + .5), g = Math.min(h[I(i, RJ)], h[I(i, RJ + 1)]);   // deck, girder, parapets, and a pier every sixth cell
