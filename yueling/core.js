@@ -245,7 +245,7 @@ for (const j of [63, 68, 76, 81, 92, 97, 104, 109]) for (const i of [119, 125, 1
     for (let i = 30; i <= 42; i++) for (const j of [124, 132]) if (kind[I(i, j)] === K.TURF && i % 2 === 0) B.box(i + .35, h[I(i, j)], j + .35, i + .65, h[I(i, j)] + 1.3, j + .65, col.log);
     spots.fort = [38.5, y, 128.5]; } else console.warn('no room for fort'); }
 { const y = h[I(43, 70)];
-  for (const gx of [36.1, 49.9]) { B.box(gx - .08, y, 69, gx + .08, y + .9, 69.12, col.white); B.box(gx - .08, y, 70.88, gx + .08, y + .9, 71, col.white); B.box(gx - .08, y + .82, 69, gx + .08, y + .9, 71, col.white); }
+  for (const gx of [36.1, 49.9]) { B.box(gx - .08, y, 68.48, gx + .08, y + 1.2, 68.6, col.white); B.box(gx - .08, y, 71.4, gx + .08, y + 1.2, 71.52, col.white); B.box(gx - .08, y + 1.12, 68.48, gx + .08, y + 1.2, 71.52, col.white); }
   for (let k = 0; k < 6; k++) { const x = 38.5 + k * 1.9; B.box(x, y + .45, 73.75, x + .08, y + .55, 74.85, col.white); B.box(x, y, 73.75, x + .08, y + .5, 73.83, col.white); B.box(x, y, 74.77, x + .08, y + .5, 74.85, col.white); }
   for (const cx of [61.5, 65.5]) B.box(cx - 1.5, h[I(61, 43)], 43.96, cx + 1.5, h[I(61, 43)] + .45, 44.04, col.white); spots.tennis = [61.5, h[I(61, 43)], 43.5];
   for (const g of greens) { const gy = h[I(g[0], g[1])]; B.box(g[0] - .04, gy, g[1] - .04, g[0] + .04, gy + 1.5, g[1] + .04, col.white); B.box(g[0] + .04, gy + 1.1, g[1] - .03, g[0] + .6, gy + 1.5, g[1] + .03, C(0xd43d2f)); } }

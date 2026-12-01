@@ -117,7 +117,7 @@ function paints(force) {
   if (force || s === 0) LF.paintTerrain(E); if (force || s === 1) LF.paintTrees(E); if (force || s === 2) LF.paintCrops(E);
   if (force || s === 3) LF.paintWater(E, time); if (force || s === 4) { LF.paintWindows(E); LF.paintRoofs(E); } if (force || s === 5) LF.paintMush(E);
 }
-function endAct() { if (!LF.act) return; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); $('hud').textContent = ''; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas); setAuto(true); dirty = true; }
+function endAct() { if (!LF.act) return; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); $('hud').textContent = ''; $('pad').hidden = true; padOn = false; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas); setAuto(true); dirty = true; }
 function step(dt) {
   time += dt;
   if (LF.act) { const A = LF.act; A.dt = Math.min(dt, .05); A.t += A.dt; A.st += A.dt; if (g.down) g.t += A.dt; if (!A.look) { lookY *= .86; lookP *= .86; }
@@ -130,7 +130,8 @@ function step(dt) {
   LF.env(T); moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); LF.endLayers();
   paints(dirty); dirty = false; if (LF.act && LF.fp) { const f = LF.fp, dx = f[3] - f[0], dy = f[4] - f[1], dz = f[5] - f[2], yaw = Math.atan2(dz, dx) + lookY, pit = cl(Math.atan2(dy, Math.hypot(dx, dz)) + lookP, -1.5, 1.5);   // the eye of the one doing it; a drag turns the head
     camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[0] + Math.cos(yaw) * Math.cos(pit), f[1] + Math.sin(pit), f[2] + Math.sin(yaw) * Math.cos(pit)); if (LF.fpRoll) camera.rotateZ(LF.fpRoll); { const fw = (innerWidth < innerHeight ? 80 : 64) + (LF.fpFov || 0); if (Math.abs(camera.fov - fw) > .25) { camera.fov = fw; camera.updateProjectionMatrix(); } }
-    const A = LF.act; if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || ACT[A.m][0]) + ' ×'; } }
+    const A = LF.act; if (!!A.pad !== padOn) { padOn = !!A.pad; $('pad').hidden = !padOn; } if (A.pad) { $('paddot').style.left = (50 + 46 * A.pad.cx) + '%'; $('paddot').style.top = (50 - 46 * A.pad.cy) + '%'; { const pv = Math.round(100 * A.pad.pw); if (pv !== padPw) { padPw = pv; $('pad').style.setProperty('--pw', pv); } } if (!!A.pad.on !== padLit) { padLit = !!A.pad.on; $('pad').classList.toggle('on', padLit); } }
+    if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || ACT[A.m][0]) + ' ×'; } }
   g.rel = g.tap = null; draw(); frame++; if (frame % 10 === 0) hud();
 }
 function loop(now) {
@@ -179,18 +180,19 @@ $('rec').onclick = () => { recOn = !recOn; press('rec', recOn); if (!recOn) { re
 recA.addEventListener('ended', () => { recOn = false; press('rec', false); });
 // ---------- one thing to do in each month besides watching: [label, camera x, z, distance, azimuth, polar, look-up, seconds, hour of the day]
 const ACT = [['惊鸟', 15], ['踢球', 14.5], ['抛帽', 15], ['聚萤', 21.5], ['漂流', 14], ['催菌', 10.5], ['挥杆', 8.1], ['生火', 15.5], ['观星', 22.5], ['呵气', 20.5], ['拨烬', 7.5], ['滑橇', 13]];
-let actWas = false, hudWas = null, hintWas = null;
+let actWas = false, hudWas = null, hintWas = null, padOn = false, padLit = false, padPw = -1;
 $('act').onclick = () => { if (LF.act) { endAct(); return; } const m = Math.floor(T), a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(a[1]), true); setAuto(false);
   g.down = false; g.rel = g.tap = null; gid = -1; lookY = lookP = 0; hudWas = hintWas = null;
   LF.act = { m: m, t: 0, dt: 0, s: 0, st: 0, dur: 60, look: true, hint: '', hud: '', clock: 0 }; setPlay(false); press('act', true);
   camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp'); };
 // gestures while taking part. LF.g holds what the hand is doing: down, how far it has dragged (as a fraction of the screen's short side), how long it has held,
 // and for one frame after it lifts either a tap (where) or a release (the whole drag). acts.js reads these; a drag also turns the head when the scene allows it
-const g = LF.g = { down: false, x: 0, y: 0, dx: 0, dy: 0, t: 0, moved: 0, rel: null, tap: null }; let gid = -1, gx0 = 0, gy0 = 0, gpx = 0, gpy = 0, lookY = 0, lookP = 0;
+const g = LF.g = { down: false, x: 0, y: 0, dx: 0, dy: 0, t: 0, moved: 0, rel: null, tap: null, px0: 0, py0: 0, path: [] }; let gid = -1, gx0 = 0, gy0 = 0, gpx = 0, gpy = 0, lookY = 0, lookP = 0;
 const gN = e => { g.x = e.clientX / innerWidth * 2 - 1; g.y = 1 - e.clientY / innerHeight * 2; };
-cv.addEventListener('pointerdown', e => { if (!LF.act || gid !== -1) return; gid = e.pointerId; g.down = true; g.t = 0; g.moved = 0; g.dx = g.dy = 0; gx0 = gpx = e.clientX; gy0 = gpy = e.clientY; gN(e); });
+cv.addEventListener('pointerdown', e => { if (!LF.act || gid !== -1) return; gid = e.pointerId; g.down = true; g.t = 0; g.moved = 0; g.dx = g.dy = 0; gx0 = gpx = e.clientX; gy0 = gpy = e.clientY; gN(e); g.px0 = e.clientX; g.py0 = e.clientY; g.path = [[e.clientX, e.clientY]];
+  if (LF.act.pad) { const r = $('padball').getBoundingClientRect(); LF.padRect = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 }; } });
 cv.addEventListener('pointermove', e => { if (e.pointerId !== gid || !LF.act) return; const S = Math.min(innerWidth, innerHeight), mx = (e.clientX - gpx) / S, my = (e.clientY - gpy) / S; gpx = e.clientX; gpy = e.clientY;
-  g.dx = (e.clientX - gx0) / S; g.dy = (e.clientY - gy0) / S; g.moved += Math.hypot(mx, my); gN(e); if (LF.act.look) { lookY = cl(lookY - mx * 2.2, -2.8, 2.8); lookP = cl(lookP + my * 1.8, -1.1, 1.1); } });
+  g.dx = (e.clientX - gx0) / S; g.dy = (e.clientY - gy0) / S; g.moved += Math.hypot(mx, my); gN(e); { const q = g.path[g.path.length - 1]; if (g.path.length < 64 && Math.hypot(e.clientX - q[0], e.clientY - q[1]) > 5) g.path.push([e.clientX, e.clientY]); } if (LF.act.look) { lookY = cl(lookY - mx * 2.2, -2.8, 2.8); lookP = cl(lookP + my * 1.8, -1.1, 1.1); } });
 const gUp = e => { if (e.pointerId !== gid) return; gid = -1; if (!LF.act || !g.down) { g.down = false; return; } g.down = false; gN(e);
   if (g.moved < .025 && g.t < .4) g.tap = { x: g.x, y: g.y }; else g.rel = { dx: g.dx, dy: g.dy, len: Math.hypot(g.dx, g.dy), t: g.t, moved: g.moved }; };
 cv.addEventListener('pointerup', gUp); cv.addEventListener('pointercancel', gUp); addEventListener('blur', () => { gid = -1; g.down = false; });
