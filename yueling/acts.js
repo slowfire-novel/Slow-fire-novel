@@ -9080,7 +9080,7 @@ function kartRace() {   // (2 Dec, Gemini Neon) a race: grid start, eight rivals
       const line = '轮驰春郊，风逐电掣，争先于曲直之间。';
       A.hud = `第${cn(A.finPlace)}名 · ${line}`;
       sfx('cheer', .7);
-      end(5.5);
+      A.dur = A.t + 5.5;   // (integration) end(34) already ran at the start, so end(5.5) did nothing and the finish waited to t 34
       if (LF.gameKit) {
         if (A.finPlace <= 3) LF.gameKit.hit(1.1, 'cheer');
         LF.gameKit.result({ key: 'kart', score: A.finPlace, unit: '名', better: 'low', ok: A.finPlace <= 3, line: line });
@@ -9222,7 +9222,7 @@ function huntPigeons() {   // (2 Dec, Gemini Neon) readable pale pigeons, a 4.5�
     if (A.hits >= 6 || st > 19.5) {
       go(1); A.hint = ''; A.look = true;
       const line = '或有雹云列阵而横，雷自西原殷殷而至。';
-      A.hud = line; sfx('thunder', .55); end(5.5);
+      A.hud = line; sfx('thunder', .55); A.dur = A.t + 5.5;   // (integration) not end(5.5): end(26) already ran at the start
       if (LF.gameKit) LF.gameKit.result({ key: 'hunt', score: A.hits, unit: '只', better: 'high', ok: A.hits >= 1, line: line });
     }
   } else {
@@ -9418,7 +9418,7 @@ function barrelRace() {
       const line = '夏市高轮转，蹄旋三桶疾，争秒于尘影之间。';
       A.hud = `${line} · ${tot}s${penTxt}`;
       sfx('cheer', .55);
-      end(5.5);
+      A.dur = A.t + 5.5;   // (integration) not end(5.5): end(26) already ran at the start
       if (LF.gameKit) {
         LF.gameKit.result({ key: 'barrel', score: tot, unit: '秒', better: 'low', ok: A.pen === 0, line: line });
         A.hud = `${line} · ${tot}s${penTxt}`;

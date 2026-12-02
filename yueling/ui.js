@@ -24,6 +24,10 @@ const SH = [
 if (LF.kart) SH[1].splice(4, 0, [.485, (LF.kart.x0 + LF.kart.x1) / 2, LF.kart.z, 22, 20, 54, 0]);   // April: a look at the kart race between the match and the whirlwind
 const cam = { tx: 30, ty: 16, tz: 56, dist: 78, az: -20 * DEG, pol: 56 * DEG, lift: 0 }, goal = Object.assign({}, cam), target = new THREE.Vector3();
 function shot() {
+  if (LF.disaster && LF.disaster.camGoal) {   // (disasters, Gemini Neon) a disaster that is on brings the overview to it, and lets go when it passes
+    const d = LF.disaster.camGoal(time);
+    if (d) { goal.tx = d[0]; goal.tz = d[1]; goal.dist = d[2]; goal.az = (d[3] + Math.sin(time * .045) * 8) * DEG; goal.pol = d[4] * DEG; goal.lift = d[5] || 0; goal.ty = gy(goal.tx, goal.tz); return; }
+  }
   const L = SH[E.m]; let s = L[0]; for (const q of L) if (E.p >= q[0]) s = q;
   goal.tx = s[1]; goal.tz = s[2]; goal.dist = s[3]; goal.az = (s[4] + Math.sin(time * .045) * 9) * DEG; goal.pol = s[5] * DEG; goal.lift = s[6];
   for (const P of LF.people) if (P.a > .4) { goal.tx = P.pos.x; goal.tz = P.pos.z; goal.dist = P.k === 2 || P.k === 7 ? 34 : 44; goal.pol = 54 * DEG; goal.lift = 0; goal.ty = P.pos.y - 3.4; return; }
@@ -143,7 +147,7 @@ function step(dt) {
   else if (playing && !scrub && !LF.sitHold) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
     T = (T + dt * LF.lerp(1.14, .55, on) / SPEEDS[speedIx][1]) % 12; }
   sound(dt); sliceStep(dt);
-  LF.env(T); if (LF.paintApply) LF.paintApply(T, LF.inRoom || LF.gym);
+  LF.env(T); if (LF.disaster) LF.disaster.applyEnv(E, dt); if (LF.paintApply) LF.paintApply(T, LF.inRoom || LF.gym);   // (disasters) a disaster raises the weather after the month sets it
   if (LF.inRoom) { LF.roomApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside one of the other rooms: only the room, in the rooms' own scene
   else if (LF.gym) { LF.gymApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside the climbing gym: only the room is drawn, in its own scene
   else { moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); if (LF.gymDrawOutsideDoor) LF.gymDrawOutsideDoor(target); if (LF.drawOutsideRooms) LF.drawOutsideRooms(target); if (LF.outdoorDraw) for (const f of LF.outdoorDraw) { try { f(E, time, target); } catch (e) { console.warn(e); } } LF.endLayers(); }
@@ -259,6 +263,7 @@ const SFX = { thud: v => { tone(150, 55, .16, .5 * v); nz('lowpass', 500, 120, .
   match: v => nz('bandpass', 5000, 2500, .22, .28 * v, 2), scrape: v => nz('bandpass', 1800, 1100, .16, .22 * v, 3), rustle: v => nz('bandpass', 4200, 2600, .35, .3 * v, 1.5), cheer: v => nz('bandpass', 700, 1500, 1.3, .3 * v, .6, .3), net: v => nz('bandpass', 1500, 600, .25, .3 * v),
   laugh: v => { for (let k = 0; k < 4; k++) later(k * 110, () => tone(600 + k * 70, 480 + k * 50, .09, .07 * v)); }, whistle: v => tone(2850, 2950, .32, .12 * v), flap: v => { for (let k = 0; k < 4; k++) later(k * 90, () => nz('lowpass', 900, 500, .05, .25 * v)); },
   conk: v => { tone(1700, 2100, .09, .12 * v); later(120, () => tone(2300, 2300, .07, .12 * v)); later(230, () => { for (let k = 0; k < 9; k++) later(k * 32, () => tone(3100 + (k % 2) * 380, 3100, .03, .1 * v)); }); },   // the red-winged blackbird's conk-la-ree
+  siren: v => { tone(420, 880, 1.7, .045 * v, 'triangle'); later(1700, () => tone(880, 420, 1.7, .045 * v, 'triangle')); },   // (disasters) the tornado siren's rise and fall
   check: v => tone(2600, 1900, .045, .14 * v), door: v => tone(140, 90, .2, .3 * v),
   ring: v => { tone(2380, 2360, .45, .1 * v); tone(3570, 3560, .3, .035 * v); later(150, () => { tone(2380, 2360, .55, .1 * v); tone(3570, 3560, .35, .035 * v); }); },   // a thumb bell, twice
   wood: v => tone(520, 190, .09, .36 * v, 'triangle'),   // a ball off a trunk
@@ -310,7 +315,7 @@ const ACT = [['惊鸟', 15], ['踢球', 14.5], ['抛帽', 15], ['聚萤', 21.5],
 let actWas = false, hudWas = null, hintWas = null, padOn = false, padLit = false, padPw = -1;
 // second games keep their own hour of the day (the hunt is in the afternoon, before June's storm)
 const KIND_CLOCK = LF.kindClock = { hunt: 15.5, kart: 14, barrel: 18.5 };
-const KIND_NAME = { ski: '滑雪', sled: '滑橇', kart: '赛车', hunt: '猎鸽', barrel: '绕桶' };   // the act pill names the second game, not the month's first
+const KIND_NAME = LF.kindName = { ski: '滑雪', sled: '滑橇', kart: '赛车', hunt: '猎鸽', barrel: '绕桶', tornado: '避风', flood: '筑堤', hail: '护檐', fire: '截火', blizzard: '铲雪' };   // the act pill names the second game, not the month's first
 function startAct(m, kind) { const a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(kind && KIND_CLOCK[kind] !== undefined ? KIND_CLOCK[kind] : a[1]), true); setAuto(false);
   g.down = false; g.rel = g.tap = null; gid = -1; lookY = lookP = 0; hudWas = hintWas = null;
   LF.act = { m: m, t: 0, dt: 0, s: 0, st: 0, dur: 60, look: true, hint: '', hud: '', clock: 0 }; if (kind) LF.act.kind = kind; setPlay(false); press('act', true);

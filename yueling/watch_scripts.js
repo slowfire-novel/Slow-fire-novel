@@ -110,6 +110,59 @@
     { wait: 2.5 }
   ];
 
+  // 四月 避风 (disasters, Gemini Neon): steer at each neighbour not yet waved in (facing west, right is −z), tap to wave, reach the storm cellar
+  const torSteer = () => {
+    const step = { dur: .65 };
+    step.drag = A => {
+      if (!A || !A.nbr) return [[.5, .7], [.5, .7]];
+      const S = Math.min(innerWidth, innerHeight);
+      let targetZ = 70.0;
+      for (const nb of A.nbr) { if (!nb.ok && nb.x < A.px + 0.5) { targetZ = nb.z; break; } }
+      const dx = Math.max(-.26, Math.min(.26, (A.pz - targetZ) * .18));
+      const x1 = .5 + dx * S / innerWidth;
+      return [[.5, .7], [.5 + (x1 - .5) * .5, .7], [x1, .7]];
+    };
+    return step;
+  };
+  S['1:tornado'] = [
+    { wait: .4 },
+    { loop: [torSteer(), { tap: () => [.5, .62] }], while: A => A.s === 0, max: 32 },
+    { until: A => A.s === 1, timeout: 6 },
+    { wait: 2.5 }
+  ];
+
+  // 五月 筑堤 (disasters, Gemini Neon): tap the threatened bay to stack bags ahead of each surge
+  S['2:flood'] = [
+    { wait: .35 },
+    { loop: [{ tap: A => [(A.warnSlot + 0.5) / 4, .62] }, { wait: .32 }], while: A => A.s === 0, max: 52 },
+    { until: A => A.s === 1, timeout: 6 },
+    { wait: 2.5 }
+  ];
+
+  // 六月 护檐 (disasters, Gemini Neon): tap the warned bay to slide the shutter under each squall
+  S['3:hail'] = [
+    { wait: .35 },
+    { loop: [{ tap: A => [A.warnBay === 0 ? .18 : (A.warnBay === 2 ? .82 : .5), .62] }, { wait: .45 }], while: A => A.s === 0, max: 44 },
+    { until: A => A.s === 1, timeout: 6 },
+    { wait: 2.5 }
+  ];
+
+  // 十月 截火 (disasters, Gemini Neon): tap the segment the flames will reach first, and clear it
+  S['7:fire'] = [
+    { wait: .3 },
+    { loop: [{ tap: A => { const idx = (A.warnSeg !== undefined && A.warnSeg >= 0) ? A.warnSeg : 2; return [(idx + 0.5) / 5, .62]; } }, { wait: .26 }], while: A => A.s === 0, max: 56 },
+    { until: A => A.s === 1, timeout: 6 },
+    { wait: 2.5 }
+  ];
+
+  // 一月 铲雪 (disasters, Gemini Neon): shovel in the calm, hold still while a whiteout gust blows
+  S['10:blizzard'] = [
+    { wait: .35 },
+    { loop: [{ until: A => A.gustState < 2 || A.s !== 0, timeout: 2.2 }, { tap: () => [.5, .64] }, { wait: .32 }], while: A => A.s === 0, max: 45 },
+    { until: A => A.s === 1, timeout: 6 },
+    { wait: 2.5 }
+  ];
+
   // 七月 绕桶: the reins follow the pattern on their own while the hand is off them; the fingertip asks for pace on the run-in, on the
   // stretch between the barrels and on the run home
   S['4:barrel'] = [
