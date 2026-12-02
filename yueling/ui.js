@@ -453,7 +453,7 @@ PS.add(new THREE.Mesh(
   })
 ));
 
-let styleOn = false; LF.paintOn = styleOn;
+let styleOn = true; LF.paintOn = styleOn; press('sty', true);   // (round 7) the world opens painted in the month's school; the button switches to plain colour
 
 function draw() {
   const activeScene = LF.inRoom && LF.roomScene ? LF.roomScene : LF.gym && LF.gymScene ? LF.gymScene : scene;
