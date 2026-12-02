@@ -204,7 +204,9 @@ function hall(name, i0, j0, w, d, floors, o) {
   B.box(i0, y, j0, i0 + w, y + .8, j0 + d, o.base || col.base); B.box(i0, y + .8, j0, i0 + w, y + H, j0 + d, wall);
   B.box(i0 - .15, y + H, j0 - .15, i0 + w + .15, y + H + .3, j0 + d + .15, o.roof || col.slab, roofs);
   windowsOn(i0, y, j0, i0 + w, j0 + d, floors, fh, o.tag);
-  return { x: i0 + w / 2, y: y, z: j0 + d / 2, top: y + H, i0: i0, j0: j0, w: w, d: d };
+  const rec = { name: name, x: i0 + w / 2, y: y, z: j0 + d / 2, top: y + H, i0: i0, j0: j0, w: w, d: d, floors: floors };
+  (LF.halls = LF.halls || []).push(rec);   // (art round) a registry of the halls and shops, so pictures can find their walls
+  return rec;
 }
 function house(i0, j0, w, d, tag) {
   const y = lot(i0, j0, w, d, 1); if (y < 0) return null; const H = 2.1, rc = pick(ROOFS);

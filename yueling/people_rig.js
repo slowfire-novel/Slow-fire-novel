@@ -38,7 +38,12 @@
 
   // Build one BufferGeometry per part; cull faces touching an occupied cell in the same part
   // (keeps every joint seam watertight when limbs rotate).
-  function buildPartGeo(q, c, start, cnt, piv) {
+  // the 256 smooth-normal directions of people_vox.js (Fibonacci sphere, same order as limbs2.py)
+  const FIB = new Float32Array(256 * 3);
+  for (let i = 0; i < 256; i++) { const y = 1 - 2 * (i + .5) / 256, r = Math.sqrt(1 - y * y), a = Math.PI * (3 - Math.sqrt(5)) * (i + .5); FIB[i * 3] = Math.cos(a) * r; FIB[i * 3 + 1] = y; FIB[i * 3 + 2] = Math.sin(a) * r; }
+  const SMOOTH = 0.7;   // how much of each face's light comes from the body's smooth normal (no terrace stripes)
+  function buildPartGeo(q, c, start, cnt, piv, rot, nm) {   // rot: turn about z round the pivot (an A-pose arm brought down to hang)
+    const cr = Math.cos(rot || 0), sr = Math.sin(rot || 0);
     const end = start + cnt;
     let x0 = 127, y0 = 127, z0 = 127, x1 = -128, y1 = -128, z1 = -128;
     for (let i = start; i < end; i++) {
@@ -71,14 +76,20 @@
       const k = i * 3, x = q[k], y = q[k + 1], z = q[k + 2];
       const lx = x - x0, ly = y - y0, lz = z - z0;
       const r = c[k], g = c[k + 1], b = c[k + 2];
-      const ox = x - px, oy = y - py, oz = z - pz;
+      const ox0 = x - px, oy0 = y - py, oz = z - pz, ox = ox0 * cr - oy0 * sr, oy = ox0 * sr + oy0 * cr;
       for (let f = 0; f < 6; f++) {
         const F = FACES[f], nx = lx + F[0], ny = ly + F[1], nz = lz + F[2];
         if (nx >= 0 && nx < sx && ny >= 0 && ny < sy && nz >= 0 && nz < sz && occ[nx + sx * ny + sxy * nz]) continue;
-        const fnx = F[0], fny = F[1], fnz = F[2];
+        let ax = F[0], ay = F[1], az = F[2];
+        if (nm) {
+          const j = nm[i] * 3, bx = FIB[j], by = FIB[j + 1], bz = FIB[j + 2];
+          if (ax * bx + ay * by + az * bz > 0) { ax = ax * (1 - SMOOTH) + bx * SMOOTH; ay = ay * (1 - SMOOTH) + by * SMOOTH; az = az * (1 - SMOOTH) + bz * SMOOTH; const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l; }
+        }
+        const fnx = ax * cr - ay * sr, fny = ax * sr + ay * cr, fnz = az;
         for (let v = 0; v < 4; v++) {
           const o = 3 + v * 3;
-          pos[vp] = ox + F[o];     pos[vp + 1] = oy + F[o + 1]; pos[vp + 2] = oz + F[o + 2];
+          const vx = ox0 + F[o], vy = oy0 + F[o + 1];
+          pos[vp] = vx * cr - vy * sr; pos[vp + 1] = vx * sr + vy * cr; pos[vp + 2] = oz + F[o + 2];
           nrm[vp] = fnx;           nrm[vp + 1] = fny;           nrm[vp + 2] = fnz;
           col[vp] = r;             col[vp + 1] = g;             col[vp + 2] = b;
           vp += 3;
@@ -96,10 +107,60 @@
     return geo;
   }
 
+  // ---------- (round 7c) image-to-3D people: a textured mesh skinned to the same ten joints, loaded per person on demand
+  // from people/pNN.json (made by people3d/tools/mesh2rig.py). Until a person's mesh has arrived, the voxel body stands in.
+  const MESH = LF.personMeshes = Object.create(null), meshAsked = Object.create(null);
+  LF.meshBase = LF.meshBase || 'people/';
+  function askMesh(k) {
+    if (meshAsked[k] || typeof fetch !== 'function') return;
+    meshAsked[k] = 1;
+    fetch(LF.meshBase + 'p' + (k < 10 ? '0' : '') + k + '.json').then(r => r.ok ? r.json() : null).then(d => {
+      if (!d) return;
+      MESH[k] = d;
+      const old = rigs[k]; if (old) { if (old.root.parent) old.root.parent.remove(old.root); delete rigs[k]; }   // the next draw builds the mesh rig
+    }).catch(() => {});
+  }
+  function buf(s) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
+  function buildMeshRig(k) {
+    const d = MESH[k], pv = d.piv, nv = d.nv;
+    const pos = new Float32Array(buf(d.pos)), uv = new Float32Array(buf(d.uv)), idx = new Uint16Array(buf(d.idx));
+    const bi = new Uint8Array(buf(d.bi)), bw = new Uint8Array(buf(d.bw));
+    const si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4);
+    for (let i = 0; i < nv; i++) { si[i * 4] = bi[i * 2]; si[i * 4 + 1] = bi[i * 2 + 1]; const w = bw[i] / 255; sw[i * 4] = w; sw[i * 4 + 1] = 1 - w; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    const tex = new THREE.TextureLoader().load(d.tex);   // uvs come from trimesh in the OpenGL convention, so the default flipY holds
+    const mat = new THREE.MeshLambertMaterial({ map: tex, skinning: true });
+    if (LF.patchLambert) LF.patchLambert(mat);
+    const hm = [(pv.hipL[0] + pv.hipR[0]) * .5, (pv.hipL[1] + pv.hipR[1]) * .5, (pv.hipL[2] + pv.hipR[2]) * .5];
+    const pivMap = { head: pv.neck, torso: hm, uarmL: pv.shoulderL, farmL: pv.elbowL, uarmR: pv.shoulderR, farmR: pv.elbowR,
+      thighL: pv.hipL, shinL: pv.kneeL, thighR: pv.hipR, shinR: pv.kneeR };
+    const names = LF_VOX_PARTS, parts = {}, bones = [];
+    for (let i = 0; i < names.length; i++) { const b = new THREE.Bone(); b.name = names[i]; parts[names[i]] = b; bones.push(b); }
+    parts.torso.rotation.order = parts.head.rotation.order = 'YXZ';
+    const pelvis = new THREE.Bone(); pelvis.name = 'pelvis'; pelvis.rotation.order = 'YXZ'; pelvis.position.set(hm[0], hm[1], hm[2]); bones.push(pelvis);
+    const at = (c, p, pc, pp) => { c.position.set(pc[0] - pp[0], pc[1] - pp[1], pc[2] - pp[2]); p.add(c); };
+    at(parts.torso, pelvis, hm, hm); at(parts.head, parts.torso, pv.neck, hm);
+    at(parts.uarmL, parts.torso, pv.shoulderL, hm); at(parts.farmL, parts.uarmL, pv.elbowL, pv.shoulderL);
+    at(parts.uarmR, parts.torso, pv.shoulderR, hm); at(parts.farmR, parts.uarmR, pv.elbowR, pv.shoulderR);
+    at(parts.thighL, pelvis, pv.hipL, hm); at(parts.shinL, parts.thighL, pv.kneeL, pv.hipL);
+    at(parts.thighR, pelvis, pv.hipR, hm); at(parts.shinR, parts.thighR, pv.kneeR, pv.hipR);
+    const mesh = new THREE.SkinnedMesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    mesh.add(pelvis); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
+    const root = new THREE.Group(); root.rotation.order = 'YXZ'; root.visible = false; root.add(mesh);
+    const kneeY = (pv.kneeL[1] + pv.kneeR[1]) * .5;
+    return (rigs[k] = { root, pelvis, parts, hm, h: d.h, thighLen: hm[1] - kneeY, rest: d.rest, mesh: true });
+  }
+  const LF_VOX_PARTS = ['head', 'torso', 'uarmL', 'farmL', 'uarmR', 'farmR', 'thighL', 'shinL', 'thighR', 'shinR'];
+
   function buildRig(k) {
+    if (MESH[k]) return buildMeshRig(k);
+    askMesh(k);
     const vox = window.LF_VOX, d = vox && vox.people && vox.people[k];
     if (!d || !d.q || d.q[0] === '<') return null;
-    const q = b64(d.q, true), c = b64(d.c, false), pv = d.piv;
+    const q = b64(d.q, true), c = b64(d.c, false), pv = d.piv, nm = d.nm ? b64(d.nm, false) : null;
     const hm = [
       (pv.hipL[0] + pv.hipR[0]) * 0.5,
       (pv.hipL[1] + pv.hipR[1]) * 0.5,
@@ -119,22 +180,24 @@
     let off = 0;
     for (let i = 0; i < names.length; i++) {
       const name = names[i], cnt = d.counts[i];
-      const m = new THREE.Mesh(buildPartGeo(q, c, off, cnt, pivMap[name]), MAT);
+      const rot = d.rest ? (name === 'uarmL' || name === 'farmL' ? -d.rest.L : name === 'uarmR' || name === 'farmR' ? d.rest.R : 0) : 0;
+      const m = new THREE.Mesh(buildPartGeo(q, c, off, cnt, pivMap[name], rot, nm), MAT);
       m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       if (name === 'torso' || name === 'head') m.rotation.order = 'YXZ';
       parts[name] = m;
       off += cnt;
     }
-    const attach = (child, parent, pC, pP) => {
-      child.position.set(pC[0] - pP[0], pC[1] - pP[1], pC[2] - pP[2]);
+    const attach = (child, parent, pC, pP, rot) => {   // rot: the parent arm's own turn, which carries the elbow with it
+      const ex = pC[0] - pP[0], ey = pC[1] - pP[1], cr = Math.cos(rot || 0), sr = Math.sin(rot || 0);
+      child.position.set(ex * cr - ey * sr, ex * sr + ey * cr, pC[2] - pP[2]);
       parent.add(child);
     };
     attach(parts.torso,  pelvis,       hm,           hm);
     attach(parts.head,   parts.torso,  pv.neck,      hm);
     attach(parts.uarmL,  parts.torso,  pv.shoulderL, hm);
-    attach(parts.farmL,  parts.uarmL,  pv.elbowL,    pv.shoulderL);
+    attach(parts.farmL,  parts.uarmL,  pv.elbowL,    pv.shoulderL, d.rest ? -d.rest.L : 0);
     attach(parts.uarmR,  parts.torso,  pv.shoulderR, hm);
-    attach(parts.farmR,  parts.uarmR,  pv.elbowR,    pv.shoulderR);
+    attach(parts.farmR,  parts.uarmR,  pv.elbowR,    pv.shoulderR, d.rest ? d.rest.R : 0);
     attach(parts.thighL, pelvis,       pv.hipL,      hm);
     attach(parts.shinL,  parts.thighL, pv.kneeL,     pv.hipL);
     attach(parts.thighR, pelvis,       pv.hipR,      hm);
@@ -157,6 +220,7 @@
       const name = JOINTS[i], a = p[name];
       rig.parts[name].rotation.set(a[0], a[1], a[2]);
     }
+    if (rig.rest) { rig.parts.uarmL.rotation.z -= rig.rest.L || 0; rig.parts.uarmR.rotation.z += rig.rest.R || 0; }   // a mesh's arms stand a little out: let them hang
   }
 
   function onScreen(cam, x, y, z, h) {
@@ -256,8 +320,9 @@
     rig.root.rotation.set((opts && opts.rx) || 0, Math.PI * 0.5 - (hd || 0), (opts && opts.rz) || 0);
     const s = h / rig.h, up = !!(opts && opts.upperOnly);
     rig.root.scale.set(s, s, s * ((opts && opts.sz) || 1));
-    rig.parts.thighL.visible = rig.parts.shinL.visible =
-    rig.parts.thighR.visible = rig.parts.shinR.visible = !up;
+    if (rig.mesh) { const ls = up ? .001 : 1; rig.parts.thighL.scale.setScalar(ls); rig.parts.thighR.scale.setScalar(ls); }
+    else rig.parts.thighL.visible = rig.parts.shinL.visible =
+      rig.parts.thighR.visible = rig.parts.shinR.visible = !up;
     rig.root.visible = true;
     return rig;
   };

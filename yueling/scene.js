@@ -107,8 +107,8 @@ if (uPaintOn > 0.001) {
     // 青绿: stronger mineral blue-green in shadows & far hills + silk paper lift
     float farH = smoothstep(28.0, 120.0, dist);
     vec3 mineral = mix(vec3(0.08, 0.36, 0.42), vec3(0.14, 0.46, 0.38), clamp(wn.y, 0.0, 1.0));
-    pCol = mix(pCol, mineral, shMask * 0.42);
-    pCol = mix(pCol, mix(mineral, uPaperCol, 0.48), farH * 0.52);
+    pCol = mix(pCol, mineral, shMask * 0.22);   // (integration) 0.42 turned eye-level spring scenes dark teal
+    pCol = mix(pCol, mix(mineral, uPaperCol, 0.48), farH * 0.32);
     pCol *= 1.0 + n * uAccent.x * (0.08 + 0.85 * wallMask);
   } else if (uStyleMode < 1.5) {
     // 印象: oblong warm/cool brush dabs
@@ -250,12 +250,20 @@ LF.ND_RT = new THREE.WebGLRenderTarget(4, 4, {
 
 LF.ND_MAT = new THREE.ShaderMaterial({
   uniforms: { uMaxDist: { value: 180.0 } }, // match your typical camera/fog far distance
+  skinning: true,   // (integration) the mesh people are skinned: draw them in their pose, not their bind pose
   vertexShader: `
+    #include <common>
+    #include <skinning_pars_vertex>
     varying vec3 vN;
     varying float vZ;
     void main() {
-      vec4 mv = vec4(position, 1.0);
-      vec3 n = normal;
+      #include <beginnormal_vertex>
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <begin_vertex>
+      #include <skinning_vertex>
+      vec4 mv = vec4(transformed, 1.0);
+      vec3 n = objectNormal;
       #ifdef USE_INSTANCING
         mv = instanceMatrix * mv;
         n = mat3(instanceMatrix) * n;

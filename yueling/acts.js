@@ -26,7 +26,9 @@ const end = s => { if (first('end')) A.dur = A.t + s; };
 const CN = '零一二三四五六七八九';
 function cn(n) { n = Math.round(n); if (n < 10) return CN[n]; if (n < 20) return '十' + (n % 10 ? CN[n % 10] : ''); if (n < 100) return CN[(n / 10) | 0] + '十' + (n % 10 ? CN[n % 10] : ''); return '百余'; }
 const V3 = new THREE.Vector3();
-function ndc(x, y, z) { V3.set(x, y, z).project(camera); return V3.z < 1 ? [V3.x, V3.y] : null; }
+// where a point shows on screen. A game runs before ui.js puts the camera at the eye (the overview camera has just moved), so during a game use
+// the snapshot of last frame's first-person camera, which is what the player is looking at (head turns included)
+function ndc(x, y, z) { V3.set(x, y, z).project(LF.act && LF.fpSnap ? LF.fpSnap : camera); return V3.z < 1 ? [V3.x, V3.y] : null; }
 const sky = (az, alt, r) => { const a = az * Math.PI / 180, b = alt * Math.PI / 180; return [EYE[0] + Math.cos(b) * Math.cos(a) * r, EYE[1] + Math.sin(b) * r, EYE[2] + Math.cos(b) * Math.sin(a) * r]; };   // az 0 is east, 90 south
 // a jumping, cheering figure: person() with both arms thrown up
 function cheerer(x, z, c, s, y, hd, k) { const j = Math.abs(Math.sin(A.t * 8 + k * 1.7)) * .22 * s, px = -Math.sin(hd), pz = Math.cos(hd); person(x, z, c, s, y + j, hd); for (const d of [-1, 1]) M.box(x + px * .2 * s * d, y + j + .98 * s, z + pz * .2 * s * d, .08 * s, .34 * s, .08 * s, SKIN); }
@@ -42,32 +44,174 @@ function splash(x, y, z, a, big) { if (a < 0 || a > 1.6) return; const r = .25 +
   for (let k = 0; k < 8; k++) { const an = k * .785; M.box(x + Math.cos(an) * (r + .2), y + .03, z + Math.sin(an) * (r + .2), .3 * f + .05, .03, .1, [.86, .9, .93], -an + 1.57); } for (let k = 0; k < 4; k++) Sm.pt(x + Math.cos(k * 1.6) * r * .5, y + .2 + h * .5, z + Math.sin(k * 1.6) * r * .5, .5 * big, .93, .96, 1, f * .2); }
 
 // ---------- 三月 惊鸟: walk into the pale reeds and the red-winged blackbirds go up
+// (Gemini Neon, games round 8) a clap on the bog deck flushes the blackbirds and two ducks; they wheel over the bleached reeds and settle
 function reedbirds() {
   const ex = 28, ez = 32.4, y0 = gy(ex, ez), BY = LF.kit.bogY(), t = A.t, dt = A.dt;
-  if (first('i')) { A.hint = '点一下：拍手'; A.look = true; A.l = [28, y0 + 2.3, 36.5]; A.ru = 0; A.fw = 0; A.bp = []; A.sing = -9; A.nx = 1.2; sfx('conk'); A.sing = t; }
-  if (A.s === 0 && (TAP || st > 6.5)) { go(1); A.ru = 1; A.shk = .03; A.hint = ''; A.clap = t; sfx('tock'); sfx('rustle'); sfx('flap'); }
-  if (A.s === 1 && st > 8.5) { go(2); A.hud = '枯苇犹白，赤羽已鸣。'; end(5.5); }
-  if (A.s === 0 && t > A.nx) { A.nx = t + 2.6; A.sing = t; sfx('conk'); } if (A.s === 2 && first('s2')) { A.sing = t + .6; } if (A.s === 2 && st > .6 && first('s2b')) sfx('conk');
-  if (A.s === 1) for (let k = 0; k < 6; k++) if (st > .08 + k * .28 && first('ck' + k)) sfx('check'); if (A.s === 1 && st > .5 && first('dk')) sfx('splash', .6);
-  A.ru *= Math.exp(-dt * 1.1);
-  // the reeds, last year's, bleached; they shake when you push in
-  const perch = [];
-  for (let k = 0; k < 46; k++) { const x = 24.6 + hash2(k, 201) * 6.8, z = 34.1 + hash2(k, 202) * 2.6, y = gy(x, z), h = 2.3 + hash2(k, 203) * .7, a = Math.sin(t * 1.3 + k * .7) * .035 + A.ru * Math.sin(t * 17 + k * 2.1) * .13 * Math.exp(-Math.hypot(x - 28, z - 34.4) / 2.5);
-    M.box(x + a * h * .5, y + h / 2, z, .045, h, .045, STRAW, 0, 0, -a); M.box(x + a * h, y + h + .08, z, .08, .2, .08, [.62, .52, .38]); if (k < 15) perch.push(k === 0 ? [ex - .7, y0 + 2.36, ez + 2.1] : [x + a * h, y + (k < 4 ? h + .28 : h * .7), z]); }
-  // fifteen birds: three in plain sight on the reed tops, the rest down in the stalks until you come too close
-  const C = [28 + 5.5 * Math.cos(.75 * st + 2), BY + 4.6 + 1.2 * Math.sin(st * .9), 39.5 + 3.5 * Math.sin(.75 * st + 2)]; let up = 0;
-  for (let j = 0; j < 15; j++) { const d = j * .07, b = A.s === 1 ? ease((st - d) / 1.2) * (1 - ease((st - 5.6 - d * 2) / 2.2)) : 0, p = perch[j], o = [C[0] + Math.cos(j * 2.4 + st * 1.9) * 1.7, C[1] + Math.sin(j * 1.3 + st * 2.3) * .7, C[2] + Math.sin(j * 2.4 + st * 1.9) * 1.7];
-    const x = lerp(p[0], o[0], b), y = lerp(p[1], o[1], b), z = lerp(p[2], o[2], b), q = A.bp[j] || [x, y, z - 1]; let hd = Math.atan2(z - q[2], x - q[0]); if (b < .02) hd = 1.2 + j * 2.1; A.bp[j] = [x, y, z]; up = Math.max(up, b);
-    bird(x, y, z, hd, b > .02 ? t * 17 + j : null, j === 0 ? 1.3 : 1.5, j === 0 ? .45 * sst(0, .15, t - A.sing) * (1 - sst(.5, .8, t - A.sing)) : 0); }
-  // two ducks leave the water at the same moment
-  if (A.s === 1 && st > .4 && st < 4.5) for (let k = 0; k < 2; k++) { const u = st - .4 - k * .2; if (u < 0) continue; const x = 26 + k * 1.3 + u * 3, z = 38.6 + k * 1.2 + u * 1.5, y = BY + .12 + Math.max(0, u - 1.1) * 1.3, w = Math.sin(t * 22 + k) * .8;
-    M.box(x, y, z, .4, .16, .18, [.45, .36, .26], -.46); M.box(x + .2, y + .08, z + .1, .12, .12, .12, k ? [.4, .32, .22] : [.1, .35, .22], -.46); for (const d of [-1, 1]) M.box(x - .09 * d, y + .05 + w * .06, z + .18 * d, .2, .03, .3, [.5, .45, .4], -.46, d * w);
-    if (u < 1.3) for (let q = 0; q < 5; q++) G.pt(x - q * .3, BY + .08, z - q * .15, .45, .9, .95, 1, .7 * (1 - q / 5)); }
-  const want = up > .05 ? C : [28, y0 + 2.3, 36.5]; for (let k = 0; k < 3; k++) A.l[k] += (want[k] - A.l[k]) * Math.min(1, dt * 2.6);
-  M.box(ex - .7, y0 + 1.1, ez + 2.1, .1, 2.3, .1, [.34, .25, .16]);
-  M.box(ex, y0 + 1.42, ez - .1, 2.6, .12, 2.2, WOOD); for (const dx of [-1.2, 1.2]) for (const dz of [-1.1, .9]) M.box(ex + dx, y0 + .9, ez + dz, .12, 1.8, .12, [.3, .21, .13]); M.box(ex, y0 + 2.02, ez + .95, 2.6, .08, .08, WOOD); M.box(ex, y0 + 1.7, ez + .95, 2.6, .06, .06, WOOD);   // the viewing deck and its rail
+
+  // --- 1. State & beats (0: quiet + hero song, 1: clap -> flush -> wheel -> settle, 2: hero encore + hud)
+  if (first('i')) {
+    A.hint = '点一下：拍手'; A.look = true;
+    A.l = [28, y0 + 2.15, 37.2];
+    A.bp = []; A.sing = t; A.nx = t + 2.4; A.wave = -9; A.clap = -9;
+    sfx('conk');
+  }
+  if (A.s === 0 && (TAP || st > 6.5)) {
+    go(1); A.hint = ''; A.clap = t;
+  }
+  const cf = A.s === 1 ? st - .14 : -1; // post-impact clock (0.14s anticipation before palms meet)
+  if (A.s === 1 && cf >= 0 && first('hit')) {
+    A.wave = t; A.shk = .038;
+    sfx('tock'); sfx('rustle'); sfx('flap');
+  }
+  if (A.s === 1 && st > 8.6) {
+    go(2); A.hud = '枯苇犹白，赤羽已鸣。'; end(5.5);
+  }
+  // Bird & duck audio cues
+  if (A.s === 0 && t > A.nx) { A.nx = t + 2.5; A.sing = t; sfx('conk'); }
+  if (A.s === 1 && cf > 0) {
+    for (let k = 0; k < 6; k++) if (cf > .06 + k * .26 && first('ck' + k)) sfx('check');
+    if (cf > .18 && first('dk')) sfx('splash', .75);
+    if (cf > .65 && first('dk2')) sfx('splash', .45);
+  }
+  if (A.s === 2 && st > .55 && first('s2')) { A.sing = t; sfx('conk'); }
+
+  // --- 2. Bleached reeds + radial shockwave from the deck
+  const perch = [], wAge = t - A.wave;
+  for (let k = 0; k < 68; k++) {
+    // Hero reed (k === 0): ~3.3 m ahead-left, framed against pale stalks & bog water, never near the eye
+    const isHero = k === 0;
+    const x = isHero ? ex - .95 : 23.6 + hash2(k, 201) * 8.8;
+    const z = isHero ? ez + 3.25 : 34.4 + hash2(k, 202) * 3.2;
+    const y = gy(x, z), h = isHero ? 2.15 : 2.1 + hash2(k, 203) * .85;
+    const dx = x - ex, dz = z - (ez + 1.0), dist = Math.hypot(dx, dz) + .001;
+    // Radial wave bends reeds outward as the clap front passes at ~9 m/s
+    let bendX = Math.sin(t * 1.25 + k * .65) * .035, bendZ = Math.cos(t * 1.05 + k * .5) * .02;
+    if (wAge > 0 && wAge < 2.6) {
+      const front = wAge * 9.0, env = Math.exp(-Math.pow((dist - front) / 1.35, 2)) * Math.exp(-wAge * .95);
+      const vib = Math.sin(wAge * 16 - dist * 1.4) * .07 * Math.exp(-wAge * 1.4);
+      const push = .24 * env + vib;
+      bendX += (dx / dist) * push; bendZ += (dz / dist) * push;
+    }
+    const tx = x + bendX * h, tz = z + bendZ * h;
+    M.box(x + bendX * h * .5, y + h * .5, z + bendZ * h * .5, .042, h, .042, STRAW, 0, bendZ, -bendX);
+    M.box(tx, y + h + .08, tz, .075, .22, .075, [.78, .72, .58], 0, bendZ, -bendX); // pale bleached plume
+    if (k < 15) {
+      // 0..2 sit on reed tops in plain sight; 3..14 tuck deeper in the stalks
+      const py = k < 3 ? y + h + .22 : y + h * (.62 + hash2(k, 204) * .22);
+      perch.push([tx, py, tz]);
+    }
+  }
+
+  // --- 3. Two ducks: resting on open bog water, then skittering & lifting off on the clap
+  for (let k = 0; k < 2; k++) {
+    const x0 = 26.2 + k * 1.55, z0 = 39.2 + k * 1.15;
+    const u = A.s === 1 ? cf - .12 - k * .16 : -1;
+    if (u < 0) {
+      // Floating quietly before the clap
+      const bob = Math.sin(t * 2.4 + k * 2.1) * .03, yaw = -.35 + Math.sin(t * .7 + k) * .18;
+      M.box(x0, BY + .08 + bob, z0, .42, .16, .2, [.44, .35, .26], yaw);
+      M.box(x0 + Math.cos(yaw) * .2, BY + .18 + bob, z0 - Math.sin(yaw) * .2, .13, .13, .13, k ? [.4, .32, .22] : [.1, .38, .24], yaw);
+    } else if (u < 4.6) {
+      // Skitter across the water in bright spray, then climb away
+      const run = Math.min(u, 1.15), lift = Math.max(0, u - 1.05);
+      const x = x0 + u * 3.1, z = z0 + u * 1.65;
+      const y = BY + .1 + lift * 1.35 + (u < 1.1 ? Math.abs(Math.sin(u * 20)) * .08 : 0);
+      const w = Math.sin(t * 24 + k) * .85;
+      M.box(x, y, z, .42, .16, .18, [.45, .36, .26], -.48);
+      M.box(x + .21, y + .09, z + .1, .13, .12, .12, k ? [.4, .32, .22] : [.1, .38, .24], -.48);
+      for (const d of [-1, 1]) M.box(x - .08 * d, y + .05 + w * .06, z + .18 * d, .22, .03, .32, [.52, .47, .42], -.48, d * w);
+      if (run < 1.15) {
+        for (let q = 0; q < 6; q++) G.pt(x - q * .28, BY + .09 + hash2(q, 51) * .12, z - q * .14 + (hash2(q, 52) - .5) * .25, .42, .92, .96, 1, .75 * (1 - q / 6));
+      }
+    }
+  }
+
+  // --- 4. Two-handed clap (called after eye() in second half)
+  const drawClap = () => {
+    const ct = t - A.clap;
+    if (A.clap < 0 || ct < 0 || ct > .58) return;
+    // Rise & spread (0..0.10) -> brief beat -> snap shut (0.14) -> recoil & lower (0.22..0.58)
+    const rise = sst(0, .1, ct), drop = sst(.26, .58, ct);
+    const snap = sst(.1, .145, ct), open = sst(.17, .36, ct);
+    const sep = .19 * (1 - snap) + .11 * open;
+    const yOff = -.38 + .2 * rise - .24 * drop;
+    const yaw = -Math.atan2(F[2], F[0]);
+    const CUFF = [.26, .28, .32];
+    for (const d of [-1, 1]) {
+      const palm = vs(d * (.03 + sep), yOff, .56 - .04 * snap), fing = vs(d * (.026 + sep * .9), yOff + .1, .58 - .04 * snap);   // (tuned) a smaller palm with the fingers above it
+      const arm = vs(d * (.09 + sep * 1.15), yOff - .14, .48);
+      M.box(palm[0], palm[1], palm[2], .085, .095, .034, SKIN, yaw, 0, d * (.28 * (1 - snap) + .08));
+      M.box(fing[0], fing[1], fing[2], .07, .09, .028, SKIN, yaw, 0, d * (.2 * (1 - snap) + .05));
+      M.box(arm[0], arm[1], arm[2], .09, .18, .06, CUFF, yaw, .25, d * .35);   // (tuned) box x runs along the gaze, so the hands show their edges as palms meet
+    }
+    // Brief air/dust puff ring right at impact
+    if (ct >= .14 && ct < .34) {
+      const p = (ct - .14) / .2, r = .04 + p * .18;
+      for (let q = 0; q < 8; q++) {
+        const a = q * .785 + p * .5, pt = vs(Math.cos(a) * r, yOff + Math.sin(a) * r, .49);
+        Sm.pt(pt[0], pt[1], pt[2], .22, .9, .88, .82, .45 * (1 - p));
+      }
+    }
+  };
+
+  // --- 5. Fifteen red-winged blackbirds: perched -> fan-out flush -> low banking wheel -> settle
+  const C = [
+    28 + 5.2 * Math.cos(.72 * Math.max(0, cf) + 1.85),
+    BY + 2.95 + .85 * Math.sin(Math.max(0, cf) * .95),
+    39.6 + 2.8 * Math.sin(.72 * Math.max(0, cf) + 1.85)
+  ];
+  let up = 0;
+  for (let j = 0; j < 15; j++) {
+    const p = perch[j];
+    const d = j === 0 ? 0 : .04 + j * .055; // hero flushes first, others ripple out
+    const u = A.s === 1 ? cf - d : -1;
+    // Launch cleanly (0..1.05s), wheel over the reeds, then drop back in (5.2..7.5s)
+    const rise = u > 0 ? ease(u / 1.05) : 0;
+    const land = u > 0 ? 1 - ease((u - 5.2 - (j % 4) * .22) / 2.0) : 0;
+    const b = rise * land;
+
+    // Fan-out impulse pushes birds outward & forward (never toward the eye)
+    const side = (j % 2 ? 1 : -1) * (1.2 + (j % 5) * .65);
+    const fanEnv = Math.sin(Math.min(1, Math.max(0, u / 1.6)) * Math.PI);
+    const ang = j * 2.35 + Math.max(0, cf) * 1.85;
+    const rad = 1.6 + (j % 4) * .55;
+    const ox = C[0] + Math.cos(ang) * rad + side * fanEnv * .9;
+    const oy = C[1] + Math.sin(j * 1.3 + Math.max(0, cf) * 2.2) * .65 + fanEnv * .45;
+    const oz = Math.max(ez + 3.4, C[2] + Math.sin(ang) * rad + fanEnv * 1.1);
+
+    const x = lerp(p[0], ox, b), y = lerp(p[1], oy, b), z = lerp(p[2], oz, b);
+    const q = A.bp[j] || [x, y, z - 1];
+    let hd = Math.atan2(z - q[2], x - q[0]);
+    if (b < .02) {
+      // Hero faces slightly toward you on the pale reed; others perch at natural angles
+      hd = j === 0 ? Math.atan2(ez - z, ex - x) + .35 : 1.1 + j * 2.1;
+    }
+    A.bp[j] = [x, y, z];
+    up = Math.max(up, b);
+
+    // Epaulet flare: hero puffs crimson on every song; all birds flash red shoulders while banking
+    const heroSing = j === 0 ? .62 * sst(0, .14, t - A.sing) * (1 - sst(.55, .95, t - A.sing)) : 0;
+    const bankFlash = b > .04 ? .32 + .24 * Math.max(0, Math.sin(ang + .6)) : 0;
+    bird(x, y, z, hd, b > .02 ? t * 18 + j * 1.1 : null, j === 0 ? 1.4 : 1.45, Math.max(heroSing, bankFlash));
+  }
+
+  // --- 6. Viewing deck & rail
+  M.box(ex, y0 + 1.42, ez - .1, 2.6, .12, 2.2, WOOD);
+  for (const dx of [-1.2, 1.2]) for (const dz of [-1.1, .9]) {
+    M.box(ex + dx, y0 + .9, ez + dz, .12, 1.8, .12, [.3, .21, .13]);
+  }
+  M.box(ex, y0 + 2.02, ez + .95, 2.6, .08, .08, WOOD);
+  M.box(ex, y0 + 1.7, ez + .95, 2.6, .06, .06, WOOD);
+
+  // --- 7. Camera: follow the wheeling flock, then rest on the hero bird against the pale reeds
+  const restLook = A.s === 2
+    ? [perch[0][0] + .35, perch[0][1] + .05, perch[0][2] + .4]
+    : [28, y0 + 2.15, 37.2];
+  const want = up > .08 ? [C[0], C[1] - .2, C[2]] : restLook;
+  for (let k = 0; k < 3; k++) A.l[k] += (want[k] - A.l[k]) * Math.min(1, dt * 2.4);
+
   eye(ex, y0 + 2.6, ez, A.l[0], A.l[1], A.l[2]);
-  if (A.clap !== undefined && t - A.clap < .35) { const c = Math.min(1, (t - A.clap) / .08), o = .16 * (1 - c) + .16 * sst(.12, .35, t - A.clap); for (const d of [-1, 1]) { const p = vs(d * (.05 + o), -.2, .5); M.box(p[0], p[1], p[2], .09, .16, .12, SKIN, -Math.atan2(F[2], F[0])); } }
+  drawClap();
 }
 
 // ---------- 四月 踢球: open play. A ball is played to you, defenders close, and you have as long as it stays under your foot.
@@ -175,115 +319,685 @@ function kick() {
 }
 
 // ---------- 五月 抛帽: commencement on the stadium grass, the halls and the bell tower beyond
+// (Gemini Neon, games round 8) organic rows in gold stoles, your own cap thrown by a drag, a friend who turns back to wave, then the four-way parting
 function capsUp() {
-  const ex = 40.9, ez = 70, y = gy(44, 70), t = A.t, dt = A.dt, GOLD = [.95, .78, .25];
-  if (first('i')) { A.hint = '向上拖：抛帽'; A.look = false; A.pw = .8; A.pit = 0; }
-  if (A.s === 0 && ((REL && REL.dy < -.05) || st > 6.5)) { A.pw = REL ? cl(REL.len / .3, .55, 1) : .8; go(1); sfx('swish'); A.hint = ''; }
-  if (A.s === 1) { if (st > .4 && first('ch')) sfx('cheer'); for (let k = 0; k < 3; k++) if (st > 1 + k * .65 && first('bl' + k)) sfx('bell'); if (st > 4.4) { go(2); A.look = true; A.hud = '是月学子毕业，抛冠于空，各散四方。'; end(8); } }
-  A.pit += ((A.s === 1 && st < 2.5 ? 1 : 0) - A.pit) * Math.min(1, dt * 2.4); eye(ex, y + 1.05, ez, ex + 4, y + .95 + A.pit * 3.4, ez);
-  const DIR = [[1, .5], [-.3, 1], [.2, -1], [1, -.4]];
-  for (let k = 0; k < 30; k++) { let x = 43.2 + (k % 6) * .82 + hash2(k, 211) * .3, z = 67.5 + Math.floor(k / 6) * 1.05 + hash2(k, 212) * .4; const x0 = x, z0 = z; let hd = Math.atan2(ez - z, ex - x) + (hash2(k, 213) - .5) * 1.5, wk = false;
-    if (A.s === 2) { const u = Math.max(0, st - .6 - hash2(k, 214) * 2.2), D = DIR[k % 4], dl = Math.hypot(D[0], D[1]); x += D[0] / dl * u * 1.25; z += D[1] / dl * u * 1.25; if (u > 0) { hd = Math.atan2(D[1], D[0]); wk = true; } }
-    const s = .92, jump = A.s === 1 && st > .3 && st < 2.6 ? Math.abs(Math.sin(t * 7 + k)) * .12 : 0; person(x, z, BLK, s, y + jump, wk ? hd : undefined); M.box(x, y + jump + .34 * s, z, .36 * s, .5 * s, .31 * s, [.07, .07, .09]);   // the gown
-    const tk = A.s === 1 ? st - .35 - hash2(k, 215) * .5 : A.s === 2 ? 9 : -1, H = 3 + 3 * hash2(k, 216), T = 1.15 + .4 * hash2(k, 217);   // each cap: up, a turn in the air, down onto the grass
-    if (tk < 0) { M.box(x, y + 1.07 * s, z, .3, .035, .3, BLK, k); M.box(x + .11, y + 1.0 * s, z + .11, .03, .1, .03, GOLD); }
-    else { const u = Math.min(1, tk / (2 * T)), cx = x0 + (hash2(k, 218) - .5) * 1.5 * u, cz = z0 + (hash2(k, 219) - .5) * 1.5 * u, cy = y + (u < 1 ? 1.07 + H * (4 * u * (1 - u)) : .03); M.box(cx, cy, cz, .38, .04, .38, BLK, u < 1 ? tk * 9 : k, u < 1 ? tk * 7 : 0); if (u < 1) M.box(cx + .13, cy - .07, cz + .13, .035, .12, .035, GOLD); } }
-  // your own cap, in your hand and then in the air
-  if (A.s === 0) { const p = vs(.2, -.27 + (GS.down ? cl(-GS.dy, 0, .3) * .5 : 0), .6); M.box(p[0], p[1], p[2], .3, .035, .3, BLK, .4); M.box(p[0] + .02, p[1] - .09, p[2] + .06, .1, .12, .1, SKIN); M.box(p[0] + .1, p[1] - .05, p[2] + .08, .025, .09, .025, GOLD); }
-  else if (A.s === 1) { const u = Math.min(1, st / 3), cy = y + .7 + 6.4 * A.pw * 4 * u * (1 - u), cx = ex + .8 + u * 1.5; if (u < 1) { M.box(cx, cy, ez + .2, .38, .04, .38, BLK, st * 10, st * 8); M.box(cx + .1, cy - .06, ez + .3, .03, .1, .03, GOLD); } else M.box(cx, y + .03, ez + .2, .38, .04, .38, BLK, 1); }
-  else M.box(ex + 2.3, y + .03, ez + .2, .38, .04, .38, BLK, 1);
+  const ex = 40.9, ez = 70, y = gy(44, 70), t = A.t, dt = A.dt;
+  const GOLD = [.95, .78, .25], GOWN = [.07, .07, .09];
+
+  // --- 1. State & beats (0: ready + drag, 1: caps up + cheer + bells, 2: friend waves + four-way scatter + hud)
+  if (first('i')) {
+    A.hint = '向上拖：抛帽'; A.look = false;
+    A.pw = .82; A.pit = 0; A.drag = 0;
+  }
+  if (A.s === 0 && ((REL && REL.dy < -.05) || st > 6.5)) {
+    A.pw = REL ? cl(REL.len / .28, .58, 1) : .82;
+    go(1); sfx('swish'); A.hint = '';
+  }
+  if (A.s === 1) {
+    if (st > .35 && first('ch')) sfx('cheer');
+    for (let k = 0; k < 3; k++) if (st > .95 + k * .68 && first('bl' + k)) sfx('bell');
+    if (st > 4.5) {
+      go(2); A.look = true;
+      A.hud = '是月学子毕业，抛冠于空，各散四方。';
+      end(8);
+    }
+  }
+
+  // --- 2. Camera: pitch up to follow the caps & bell tower, then settle back onto the parting crowd
+  const wantPit = A.s === 1 && st < 2.65 ? 1 : 0;
+  A.pit += (wantPit - A.pit) * Math.min(1, dt * 2.5);
+  eye(ex, y + 1.08, ez, ex + 4, y + .95 + A.pit * 3.55, ez);
+
+  // --- 3. Your own hand & mortarboard (in-hand drag -> follow-through -> spinning arc -> resting on grass)
+  const rawDrag = A.s === 0 && GS.down ? cl(-GS.dy / .28, 0, 1) : 0;
+  A.drag += (rawDrag - A.drag) * Math.min(1, dt * 14);
+  const yaw = -Math.atan2(F[2], F[0]);
+
+  if (A.s === 0) {
+    const d = A.drag, sway = Math.sin(t * 2.2) * .012;
+    const p = vs(.2, -.24 + d * .16 + sway, .74 - d * .05);   // (tuned) the cap held further off and smaller, so it does not fill the corner of a phone
+    const arm = vs(.25, -.4 + d * .15 + sway, .62 - d * .04);
+    // Sleeve + hand + angled mortarboard + swinging gold tassel
+    M.box(arm[0], arm[1], arm[2], .09, .2, .07, GOWN, yaw, .22, -.2);
+    M.box(p[0], p[1] - .05, p[2], .06, .07, .06, SKIN, yaw);
+    M.box(p[0], p[1] + .02, p[2], .21, .024, .21, BLK, yaw + .45, -.18 - d * .35);
+    M.box(p[0] + .05, p[1] - .03, p[2] + .06, .018, .08, .018, GOLD, yaw, Math.sin(t * 3.5) * .25 + d * .4);
+  } else if (A.s === 1) {
+    // Brief arm follow-through right after release
+    if (st < .45) {
+      const f = sst(0, .14, st) * (1 - sst(.18, .45, st));
+      const arm = vs(.24, -.3 + f * .24, .62);
+      M.box(arm[0], arm[1], arm[2], .09, .2, .07, GOWN, yaw, .35 - f * .5, -.15);
+    }
+    const u = Math.min(1, st / 2.9);
+    const cx = ex + .75 + u * 1.75, cz = ez + .18 + u * .22;
+    const cy = y + (u < 1 ? .82 + 6.5 * A.pw * 4 * u * (1 - u) : .03);
+    if (u < 1) {
+      M.box(cx, cy, cz, .38, .038, .38, BLK, st * 10, st * 7.5);
+      M.box(cx + Math.cos(st * 10) * .12, cy - .05, cz + Math.sin(st * 10) * .12, .03, .11, .03, GOLD);
+    } else {
+      M.box(cx, y + .03, cz, .38, .038, .38, BLK, 1.1);
+      M.box(cx + .12, y + .03, cz + .08, .08, .02, .025, GOLD, .4);
+    }
+  } else {
+    M.box(ex + 2.5, y + .03, ez + .4, .38, .038, .38, BLK, 1.1);
+    M.box(ex + 2.62, y + .03, ez + .48, .08, .02, .025, GOLD, .4);
+  }
+
+  // Sunlit gold glints drifting through the air as caps peak
+  if (A.s === 1 && st > .45 && st < 4.2) {
+    const fade = sst(.45, .9, st) * (1 - sst(3.0, 4.2, st));
+    for (let q = 0; q < 14; q++) {
+      const gx = 42.5 + hash2(q, 231) * 7.5 + Math.sin(t * 1.4 + q) * .35;
+      const gz = 66.8 + hash2(q, 232) * 6.4 + Math.cos(t * 1.2 + q) * .35;
+      const gy0 = y + 2.2 + hash2(q, 233) * 3.8 - (st - .45) * .32;
+      G.pt(gx, gy0, gz, .22, 1, .86, .42, .55 * fade * (.5 + .5 * Math.sin(t * 8 + q * 2)));
+    }
+  }
+
+  // --- 4. Thirty graduates: organic clusters, gold stoles, cheering arms, friend's wave & four-way scatter
+  const DIR = [[1, .55], [-.35, 1], [.2, -1], [1, -.45]];
+  for (let k = 0; k < 30; k++) {
+    const isFriend = k === 0;
+    // Friend stands ahead-left facing you; others fan out in loose, staggered clusters
+    let x0, z0;
+    if (isFriend) {
+      x0 = ex + 2.25; z0 = ez - .88;
+    } else {
+      const row = Math.floor((k - 1) / 6), col = (k - 1) % 6;
+      const arc = (col - 2.5) * 1.15 + (row % 2 ? .45 : -.25);
+      x0 = 43.3 + row * 1.12 + Math.abs(col - 2.5) * .22 + (hash2(k, 211) - .5) * .65;
+      z0 = ez + arc + (hash2(k, 212) - .5) * .75;
+    }
+    let x = x0, z = z0;
+    const s = isFriend ? .95 : .86 + hash2(k, 210) * .14;
+    let hd = isFriend
+      ? Math.atan2(ez - z0, ex - x0)
+      : Math.atan2(ez - z0, ex - x0) + (hash2(k, 213) - .5) * 1.3;
+    let wk = false, waving = false;
+
+    if (A.s === 2) {
+      const delay = isFriend ? 2.25 : .45 + hash2(k, 214) * 2.1;
+      const u = Math.max(0, st - delay);
+      const D = DIR[isFriend ? 3 : k % 4], dl = Math.hypot(D[0], D[1]);
+      if (isFriend && st > .25 && st < 2.15) {
+        waving = true;
+        hd = Math.atan2(ez - z, ex - x); // turn back to face you before leaving
+      }
+      if (u > 0) {
+        x += (D[0] / dl) * u * 1.3;
+        z += (D[1] / dl) * u * 1.3;
+        hd = Math.atan2(D[1], D[0]);
+        wk = true;
+      }
+    }
+
+    const cheering = A.s === 1 && st > .28 && st < 2.85;
+    const jump = cheering ? Math.abs(Math.sin(t * 7.2 + k * 1.3)) * .12 : 0;
+    const py = y + jump;
+
+    // Body + gown + gold stole trim
+    person(x, z, BLK, s, py, wk ? hd : undefined);
+    M.box(x, py + .34 * s, z, .36 * s, .5 * s, .31 * s, GOWN, hd);
+    // Gold stole ribbons on chest so figures read as regalia against the turf
+    const fx = Math.cos(hd), fz = Math.sin(hd);
+    M.box(x + fx * .15 * s, py + .48 * s, z + fz * .15 * s, .06 * s, .24 * s, .18 * s, GOLD, hd);
+
+    // Raised cheering arms during the toss, or the friend's parting wave
+    if (cheering) {
+      const pump = Math.sin(t * 11 + k * 1.7) * .18;
+      for (const side of [-1, 1]) {
+        const sx = -fz * side * .22 * s, sz = fx * side * .22 * s;
+        M.box(x + sx, py + (.74 + pump * .3) * s, z + sz, .08 * s, .28 * s, .08 * s, GOWN, hd, side * .25, pump);
+      }
+    } else if (waving) {
+      const wv = Math.sin(st * 11) * .45;
+      const sx = -fz * .23 * s, sz = fx * .23 * s;
+      M.box(x + sx, py + .78 * s, z + sz, .08 * s, .3 * s, .08 * s, GOWN, hd, .2 + wv, .15);
+      M.box(x + sx, py + .95 * s, z + sz, .07 * s, .08 * s, .07 * s, SKIN, hd, .2 + wv, .15);
+    }
+
+    // Each graduate's mortarboard: on head -> spinning high -> resting on the grass
+    const tk = A.s === 1 ? st - (isFriend ? .12 : .28 + hash2(k, 215) * .52) : A.s === 2 ? 9 : -1;
+    const H = 3.2 + 3.0 * hash2(k, 216), T = 1.15 + .38 * hash2(k, 217);
+    if (tk < 0) {
+      M.box(x, py + 1.07 * s, z, .3 * s, .035, .3 * s, BLK, hd + k);
+      M.box(x + .11 * s, py + 1.0 * s, z + .11 * s, .028, .1, .028, GOLD);
+    } else {
+      const u = Math.min(1, tk / (2 * T));
+      const cx = x0 + (hash2(k, 218) - .5) * 1.6 * u;
+      const cz = z0 + (hash2(k, 219) - .5) * 1.6 * u;
+      const cy = y + (u < 1 ? 1.07 * s + H * (4 * u * (1 - u)) : .03);
+      M.box(cx, cy, cz, .36, .038, .36, BLK, u < 1 ? tk * 9 : k, u < 1 ? tk * 7 : 0);
+      if (u < 1) {
+        M.box(cx + Math.cos(tk * 9) * .12, cy - .06, cz + Math.sin(tk * 9) * .12, .03, .11, .03, GOLD);
+      } else {
+        M.box(cx + .11, y + .03, cz + .07, .07, .02, .024, GOLD, k);
+      }
+    }
+  }
 }
 
 // ---------- 六月 聚萤: hold, and they come to your hands; let go, and the field is full of them
+// (Gemini Neon, games round 8) cupped hands that glow as they fill, fireflies that spiral in, and on letting go a wave of light across the fairway
 function gather() {
-  const ex = 62, ez = 27.5, y = gy(ex, ez), t = A.t, dt = A.dt, NF = 110;
-  if (first('i')) { A.hint = '按住：拢萤'; A.look = true; A.c = new Float32Array(NF); A.held = 0; A.hand = 0; A.h = []; const o = [];
-    for (let k = 0; k < NF; k++) { const a = hash2(k, 221) * TAU, r = 1.4 + 15 * hash2(k, 222) * hash2(k, 223); A.h.push([ex - 6.5 + Math.cos(a) * r, y + .3 + hash2(k, 224) * 2.2, ez + Math.sin(a) * r * .9]); o.push(k); }
-    o.sort((p, q) => Math.hypot(A.h[p][0] - ex, A.h[p][2] - ez) - Math.hypot(A.h[q][0] - ex, A.h[q][2] - ez)); A.rank = new Float32Array(NF); o.forEach((k, i) => { A.rank[k] = i; }); }
+  const ex = 62, ez = 27.5, y = gy(ex, ez), t = A.t, dt = A.dt, NF = 120;
+
+  // --- 1. State & initialization
+  if (first('i')) {
+    A.hint = '按住：拢萤'; A.look = true;
+    A.c = new Float32Array(NF);
+    A.held = 0; A.hand = 0; A.open = 0; A.h = [];
+    const o = [];
+    for (let k = 0; k < NF; k++) {
+      const a = hash2(k, 221) * TAU;
+      const r = 1.6 + 15.5 * hash2(k, 222) * hash2(k, 223);
+      A.h.push([ex - 6.8 + Math.cos(a) * r, y + .32 + hash2(k, 224) * 2.2, ez + Math.sin(a) * r * .92]);
+      o.push(k);
+    }
+    o.sort((p, q) => Math.hypot(A.h[p][0] - ex, A.h[p][2] - ez) - Math.hypot(A.h[q][0] - ex, A.h[q][2] - ez));
+    A.rank = new Float32Array(NF);
+    o.forEach((k, i) => { A.rank[k] = i; });
+  }
+
   eye(ex, y + 1.05, ez, ex - 7, y + 1.0, ez);
+
+  // --- 2. Hold / release beat (idle > 5.5s auto-gathers for ~6s then releases)
   const hold = A.s === 0 && (GS.down ? GS.t > .12 : (A.idle > 5.5 && A.held < 6));
-  if (A.s === 0) { if (hold) { A.held += dt; if (first('pf')) sfx('puff', .4); } else if (A.held > 1.4) { go(1); A.hint = ''; sfx('swish', .5); end(9); } }
-  A.hand += ((hold ? 1 : 0) - A.hand) * Math.min(1, dt * 4);
-  const cup = vs(0, -.3, .78); let n = 0;
-  for (let k = 0; k < NF; k++) { const want = hold && A.held * 17 > A.rank[k] ? 1 : 0; A.c[k] += (want - A.c[k]) * Math.min(1, dt * (want ? 1.6 : A.s ? 3.2 : .8)); const c = ease(A.c[k]); if (A.c[k] > .6) n++;
-    const h = A.h[k], hx = h[0] + Math.sin(t * .5 + k) * .5, hy = h[1] + Math.sin(t * .8 + k * 2) * .25 + (A.s ? Math.min(2, st * .5) * hash2(k, 226) : 0), hz = h[2] + Math.cos(t * .45 + k * 3) * .5, rr = .1 + .2 * hash2(k, 225);
-    const b = Math.pow(Math.max(0, Math.sin(t * (1.5 + hash2(k, 227)) + k * 1.9)), 3);
-    const fx = lerp(hx, cup[0] + Math.cos(t * 2 + k) * rr, c), fy = lerp(hy, cup[1] + Math.sin(t * 3.1 + k) * rr * .6, c), fz = lerp(hz, cup[2] + Math.sin(t * 2 + k) * rr, c);
-    G.pt(fx, fy, fz, Math.max(.03, Math.hypot(fx - EYE[0], fy - EYE[1], fz - EYE[2]) * .05), .8, 1, .35, lerp(b, .5 + .5 * b, c)); }
-  if (A.s === 0) A.hud = n > 0 ? cn(n) : ''; else { A.hud = st < 1.3 ? A.hud : '余数之不能尽，亦不欲尽。';   // let go: the whole field answers, by the thousand
-    const f = ease(st / 2.5); for (let k = 0; k < 420; k++) { const x = ex - 4 + (hash2(k, 231) - .6) * 70, z = ez + (hash2(k, 232) - .5) * 70; G.pt(x + Math.sin(t * .4 + k) * .6, gy(x, z) + .3 + hash2(k, 233) * 4.5, z, cl(Math.hypot(x - ex, z - ez) * .05, .15, 1.3), .8, 1, .35, f * Math.pow(Math.max(0, Math.sin(t * (1.3 + hash2(k, 234)) + k * 2.3)), 3)); } }
-  if (A.hand > .02) for (const d of [-1, 1]) { const p = vs(d * .13, -.7 + .32 * A.hand, .72); M.box(p[0], p[1], p[2], .11, .05, .16, SKIN, -Math.atan2(F[2], F[0]), 0, 0); }
-  for (let k = 0; k < 16; k++) { const x = ex - 3.2 - hash2(k, 241) * 7, z = ez + (hash2(k, 242) - .5) * 11, w = .25 + hash2(k, 243) * .4; for (let q = 0; q < 3; q++) M.box(x + (q - 1) * .1, gy(x, z) + w * .5, z, .05, w, .14, [.04, .09, .05], k + q, 0, (q - 1) * .45); }   // grass and brush, dark against the last light
-  for (let k = 0; k < 7; k++) { const z = 14 + fr(t * .06 + k / 7) * 26, x = 43.6 + Math.sin(z * .3) * .6, yy = gy(x, z) + .8, on = hash2(Math.floor(z * 1.6), 9) > .28 ? 1 : .15; G.pt(x, yy, z, 1.7, 1, .97, .85, .9 * on); G.pt(x, yy - .1, z - .9, 1, 1, .15, .1, .6 * on); }   // riders coming home through the woods, lamps in a line
+  if (A.s === 0) {
+    if (hold) {
+      A.held += dt;
+      if (first('pf')) sfx('puff', .4);
+    } else if (A.held > 1.4) {
+      go(1); A.hint = ''; sfx('swish', .55); end(9.5);
+    }
+  }
+  A.hand += ((hold ? 1 : 0) - A.hand) * Math.min(1, dt * 4.2);
+  A.open += ((A.s === 1 && st < 1.2 ? 1 : 0) - A.open) * Math.min(1, dt * 5.5);
+
+  // --- 3. Near fireflies: spiral into cupped hands while held, lift & exhale on release
+  const cup = vs(0, -.29, .76);
+  let n = 0;
+  for (let k = 0; k < NF; k++) {
+    const want = hold && A.held * 18 > A.rank[k] ? 1 : 0;
+    A.c[k] += (want - A.c[k]) * Math.min(1, dt * (want ? 1.65 : A.s ? 2.6 : .85));
+    const c = ease(A.c[k]);
+    if (A.c[k] > .58) n++;
+
+    const h = A.h[k];
+    const lift = A.s === 1 ? Math.min(2.6, st * (.65 + hash2(k, 226) * .55)) : 0;
+    const hx = h[0] + Math.sin(t * .5 + k) * .55;
+    const hy = h[1] + Math.sin(t * .8 + k * 2) * .25 + lift;
+    const hz = h[2] + Math.cos(t * .45 + k * 3) * .55;
+
+    // Gentle swirl inside the hollow + curved arc while traveling in
+    const rr = .07 + .14 * hash2(k, 225);
+    const arc = Math.sin(c * Math.PI) * .35;
+    const sw = t * 2.1 + k * 1.7;
+    const tx = cup[0] + Math.cos(sw) * rr;
+    const ty = cup[1] + .03 + Math.sin(t * 3.0 + k) * rr * .55;
+    const tz = cup[2] + Math.sin(sw) * rr;
+
+    const fx = lerp(hx, tx, c) + Math.cos(k * 2.3) * arc;
+    const fy = lerp(hy, ty, c) + arc * .45;
+    const fz = lerp(hz, tz, c) + Math.sin(k * 2.3) * arc;
+
+    const blink = Math.pow(Math.max(0, Math.sin(t * (1.5 + hash2(k, 227)) + k * 1.9)), 3);
+    const dist = Math.hypot(fx - EYE[0], fy - EYE[1], fz - EYE[2]);
+    G.pt(fx, fy, fz, Math.max(.032, dist * .048), .82, 1, .35, lerp(blink, .55 + .45 * blink, c));
+  }
+
+  // --- 4. HUD & distant fairway: quiet baseline dusk winks -> outward wave bloom on release
+  if (A.s === 0) {
+    A.hud = n > 0 ? cn(n) : '';
+  } else {
+    A.hud = st < 1.35 ? A.hud : '余数之不能尽，亦不欲尽。';
+  }
+  const waveFront = A.s === 1 ? st * 24 : 0;
+  for (let k = 0; k < 440; k++) {
+    const x = ex - 4.5 + (hash2(k, 231) - .62) * 72;
+    const z = ez + (hash2(k, 232) - .5) * 70;
+    const dist = Math.hypot(x - ex, z - ez);
+    // Keep ~10% softly winking before release so the dusk field feels expectant; wave-bloom the rest after
+    let vis = k < 42 ? .42 : 0;
+    if (A.s === 1) {
+      const w = sst(dist - 8, dist + 2, waveFront);
+      vis = Math.max(vis, ease(w));
+    }
+    if (vis < .02) continue;
+    const blink = Math.pow(Math.max(0, Math.sin(t * (1.25 + hash2(k, 234)) + k * 2.3)), 3);
+    const fy = gy(x, z) + .32 + hash2(k, 233) * 4.4 + (A.s === 1 ? vis * .4 : 0);
+    G.pt(x + Math.sin(t * .4 + k) * .6, fy, z, cl(dist * .048, .14, 1.25), .82, 1, .35, vis * blink);
+  }
+
+  // --- 5. Articulated cupped hands + warm palm-lantern glow (phone-scaled at .70-.76 forward)
+  const hVis = Math.max(A.hand, A.open * .85);
+  if (hVis > .02) {
+    const yaw = -Math.atan2(F[2], F[0]);
+    const CUFF = [.14, .16, .2];
+    const spread = .095 + A.open * .085;
+    const yBase = -.66 + .34 * A.hand - .08 * A.open;
+    const roll = .36 * (1 - A.open * .75);
+    for (const d of [-1, 1]) {
+      const palm = vs(d * spread, yBase, .73);
+      const fing = vs(d * (spread + .025), yBase + .025, .79);
+      const cuff = vs(d * (spread + .055), yBase - .08, .64);
+      M.box(palm[0], palm[1], palm[2], .11, .032, .085, SKIN, yaw, .12, d * roll);
+      M.box(fing[0], fing[1], fing[2], .075, .026, .075, SKIN, yaw, .38, d * (roll + .15));
+      M.box(cuff[0], cuff[1], cuff[2], .13, .055, .08, CUFF, yaw, .15, d * .18);
+    }
+    // Warm glow blooming inside the cupped hollow as fireflies gather
+    if (n > 0 && A.hand > .2) {
+      const g = cl(n / 35, .15, 1) * A.hand * (.85 + .15 * Math.sin(t * 6));
+      G.pt(cup[0], cup[1] + .02, cup[2], .26 + g * .18, .85, 1, .4, .55 * g);
+    }
+  }
+
+  // --- 6. Dusk grass/brush + low drifting fairway mist
+  for (let k = 0; k < 24; k++) {
+    const x = ex - 2.8 - hash2(k, 241) * 9.5;
+    const z = ez + (hash2(k, 242) - .5) * 13;
+    const w = .26 + hash2(k, 243) * .45;
+    for (let q = 0; q < 3; q++) {
+      M.box(x + (q - 1) * .1, gy(x, z) + w * .5, z, .05, w, .14, [.04, .09, .05], k + q, 0, (q - 1) * .45);
+    }
+  }
+  for (let k = 0; k < 10; k++) {
+    const mx = ex - 6 - hash2(k, 251) * 16 + Math.sin(t * .18 + k) * 1.2;
+    const mz = ez + (hash2(k, 252) - .5) * 18 + Math.cos(t * .15 + k) * 1.0;
+    Sm.pt(mx, gy(mx, mz) + .45 + hash2(k, 253) * .5, mz, 2.2 + hash2(k, 254) * 1.4, .55, .62, .72, .11);
+  }
+
+  // --- 7. Riders coming home through the woods, lamps in a line
+  for (let k = 0; k < 7; k++) {
+    const z = 14 + fr(t * .06 + k / 7) * 26;
+    const x = 43.6 + Math.sin(z * .3) * .6;
+    const yy = gy(x, z) + .8;
+    const on = hash2(Math.floor(z * 1.6), 9) > .28 ? 1 : .15;
+    G.pt(x, yy, z, 1.7, 1, .97, .85, .9 * on);
+    G.pt(x, yy - .1, z - .9, 1, 1, .15, .1, .6 * on);
+  }
 }
 
 // ---------- 七月 漂流: down the river on a tube, under the bridge, past the children on the pier
+// (Gemini Neon, games round 8) the current you can feel: glints and wake, a paddling hand, the roped flotilla, the pier and the three jumpers
 let RU = null;
 function float() {
   const WY = LF.kit.WY(), t = A.t, dt = A.dt, PX = 103.5, PZ = 89;
-  if (!RU) { const near = (x, z) => { let b = 0, bd = 1e9; RIV.forEach((p, k) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = k; } }); return b / (RIV.length - 1); }; RU = [near(111.5, 77.5), near(101.5, 97.5)]; }
-  if (first('i')) { A.hint = '左右拖：划水'; A.look = false; A.off = -1; A.vo = 0; A.lw = 0; A.spin = 0; A.sp = []; A.ps = 0; A.jt = [-1, -1, -1]; sfx('splash', .4); }
-  const u = lerp(RU[0], RU[1], Math.min(1, t / 21)), sx = GS.down ? cl(GS.dx * 4, -1, 1) : Math.sin(t * .5) * .12;
-  A.vo += (sx * 2.2 - A.vo) * Math.min(1, dt * 2.5); A.off = cl(A.off + A.vo * dt, -3, 1.1); A.spin += (sx * .5 - A.spin) * Math.min(1, dt * 1.5);
-  const sgn = Math.abs(sx) > .25 && GS.down ? Math.sign(sx) : 0; if (sgn && sgn !== A.ps) sfx('splash', .35); A.ps = sgn;
-  const q = path(RIV, u, A.off), q2 = path(RIV, u + .02, A.off * .5), hd = Math.atan2(q2[1] - q[1], q2[0] - q[0]) + A.spin * .6, ex = q[0], ez = q[1];
-  { const dp = Math.hypot(ex - PX, ez - PZ), ahead = (PX - ex) * Math.cos(hd) + (PZ - ez) * Math.sin(hd), want = dp < 10 && ahead > .6 && !(A.jt[2] > 0 && t - A.jt[2] > 2.2) ? .7 : 0; A.lw += (want - A.lw) * Math.min(1, dt * 1.6);
-    eye(ex, WY + .64 + Math.sin(t * 1.7) * .03, ez, lerp(ex + Math.cos(hd) * 5, PX + 1.2, A.lw), WY + .5 + .35 * A.lw, lerp(ez + Math.sin(hd) * 5, PZ - .2, A.lw)); }
-  // your own tube, your shins and your toes
-  for (const a of [-1.05, -.52, 0, .52, 1.05]) M.box(ex + Math.cos(hd + a) * .6, WY + .14, ez + Math.sin(hd + a) * .6, .36, .26, .22, [.07, .07, .08], -(hd + a + 1.5708));
-  for (const d of [-1, 1]) { const fx = ex + Math.cos(hd + d * .2) * .66, fz = ez + Math.sin(hd + d * .2) * .66; stick([ex + Math.cos(hd + d * .45) * .2, WY + .34, ez + Math.sin(hd + d * .45) * .2], [fx, WY + .32, fz], .09, SKIN); M.box(fx, WY + .38, fz, .09, .16, .09, SKIN); }
-  if (sgn) { const p = [ex + R[0] * .66 * sgn + F[0] * .2, WY + .1, ez + R[2] * .66 * sgn + F[2] * .2]; M.box(p[0], p[1] + .1, p[2], .09, .2, .09, SKIN); for (let k = 0; k < 4; k++) G.pt(p[0] + Math.sin(t * 9 + k) * .2, WY + .1 + .15 * k * Math.abs(Math.sin(t * 7)), p[2] + Math.cos(t * 8 + k) * .2, .4, .9, .96, 1, .7); }
-  // the tubes ahead, roped one to the next; one carries the cooler
-  let prev = null; for (let k = 1; k < 5; k++) { const w = path(RIV, u + .0125 * k, -1.2 + Math.sin(k * 1.9) * .9 + Math.sin(t * .3 + k) * .3), by = WY + Math.sin(t * 1.6 + k) * .04 + (A.bob || 0) * Math.sin(t * 9 + k) * .08;
-    for (let a = 0; a < 6; a++) M.box(w[0] + Math.cos(a * 1.047) * .46, by + .13, w[1] + Math.sin(a * 1.047) * .46, .34, .24, .2, [.07, .07, .08], -(a * 1.047 + 1.5708));
-    if (k === 3) { M.box(w[0], by + .28, w[1], .4, .3, .3, [.82, .15, .12]); M.box(w[0], by + .45, w[1], .42, .06, .32, WHITE); } else { person(w[0], w[1], SHIRT[k + 1], .8, by - .12); if (A.bob > .2) for (const d of [-1, 1]) M.box(w[0] + d * .16, by + .75, w[1], .07, .3, .07, SKIN); }
-    if (prev) stick([prev[0], WY + .2, prev[1]], [w[0], WY + .2, w[1]], .03, [.8, .75, .6]); prev = w; }
-  A.bob = (A.bob || 0) * Math.exp(-dt * .8);
-  // the pier's footing, and three children on it: they wave, then go in one after another
-  M.box(PX, WY + .22, PZ, 1.5, .5, 2.1, [.62, .62, .6]); const dist = Math.hypot(ex - PX, ez - PZ);
-  for (let k = 0; k < 3; k++) { const x0 = PX + .5, z0 = PZ - .7 + k * .7, x1 = x0 + 1.5 + k * .3, z1 = z0 - .4 + k * .4; if (A.jt[k] < 0 && (dist < 5.6 - k * .8 || t > 14 + k)) { A.jt[k] = t; if (k === 0) { A.hud = '童子自桥墩跃下，水花溅湿岸草。'; } }
+  if (!RU) {
+    const near = (x, z) => {
+      let b = 0, bd = 1e9;
+      RIV.forEach((p, k) => {
+        const d = Math.hypot(p[0] - x, p[1] - z);
+        if (d < bd) { bd = d; b = k; }
+      });
+      return b / (RIV.length - 1);
+    };
+    RU = [near(111.5, 77.5), near(101.5, 97.5)];
+  }
+
+  // --- 1. State & steering (drag left/right to paddle; idle drifts gently down-current)
+  if (first('i')) {
+    A.hint = '左右拖：划水'; A.look = false;
+    A.off = -1; A.vo = 0; A.lw = 0; A.spin = 0;
+    A.sp = []; A.ps = 0; A.pdl = 0; A.pSide = 0; A.bob = 0;
+    A.jt = [-1, -1, -1];
+    sfx('splash', .4);
+  }
+  const u = lerp(RU[0], RU[1], Math.min(1, t / 21));
+  const sx = GS.down ? cl(GS.dx * 4, -1, 1) : Math.sin(t * .5) * .12;
+  A.vo += (sx * 2.2 - A.vo) * Math.min(1, dt * 2.5);
+  A.off = cl(A.off + A.vo * dt, -3, 1.1);
+  A.spin += (sx * .52 - A.spin) * Math.min(1, dt * 1.6);
+
+  const sgn = Math.abs(sx) > .22 && GS.down ? Math.sign(sx) : 0;
+  if (sgn && sgn !== A.ps) { sfx('splash', .38); A.pSide = sgn; }
+  A.ps = sgn;
+  A.pdl += ((sgn ? 1 : 0) - A.pdl) * Math.min(1, dt * 7);
+
+  // --- 2. Position & camera (glances toward the pier as you approach the jumpers)
+  const q = path(RIV, u, A.off), q2 = path(RIV, u + .02, A.off * .5);
+  const hd = Math.atan2(q2[1] - q[1], q2[0] - q[0]) + A.spin * .58;
+  const ex = q[0], ez = q[1];
+  const waveBob = Math.sin(t * 1.7) * .03 + A.bob * Math.sin(t * 8.5) * .06;
+  {
+    const dp = Math.hypot(ex - PX, ez - PZ);
+    const ahead = (PX - ex) * Math.cos(hd) + (PZ - ez) * Math.sin(hd);
+    const want = dp < 10.5 && ahead > .5 && !(A.jt[2] > 0 && t - A.jt[2] > 2.4) ? .72 : 0;
+    A.lw += (want - A.lw) * Math.min(1, dt * 1.6);
+    eye(
+      ex, WY + .65 + waveBob, ez,
+      lerp(ex + Math.cos(hd) * 5, PX + 1.1, A.lw),
+      WY + .52 + .36 * A.lw,
+      lerp(ez + Math.sin(hd) * 5, PZ - .2, A.lw)
+    );
+  }
+
+  // --- 3. Sunlit river glints & gentle tube wake
+  for (let k = 0; k < 24; k++) {
+    const gu = cl(u + .004 + hash2(k, 261) * .065, 0, .99);
+    const goff = -3.4 + hash2(k, 262) * 5.8;
+    const gp = path(RIV, gu, goff);
+    const glint = Math.pow(Math.max(0, Math.sin(t * (2.2 + hash2(k, 263) * 2) + k * 2.1)), 4);
+    if (glint > .15) G.pt(gp[0], WY + .06, gp[1], .24 + glint * .22, 1, .97, .86, .55 * glint);
+  }
+  for (let k = 1; k <= 4; k++) {
+    const wp = path(RIV, Math.max(0, u - k * .0035), A.off + Math.sin(t * 2 + k) * .12);
+    Sm.pt(wp[0], WY + .06, wp[1], .32 + k * .14, .88, .94, .98, .22 * (1 - k / 5));
+  }
+
+  // --- 4. Your own tube, shins/toes, and sweeping paddle stroke
+  const ty = WY + .14 + waveBob * .6;
+  for (const a of [-1.05, -.52, 0, .52, 1.05]) {
+    M.box(ex + Math.cos(hd + a) * .6, ty, ez + Math.sin(hd + a) * .6, .36, .25, .22, [.07, .07, .08], -(hd + a + 1.5708));
+  }
+  for (const d of [-1, 1]) {
+    const fx = ex + Math.cos(hd + d * .17) * .98, fz = ez + Math.sin(hd + d * .17) * .98;   // (tuned) thinner shins, feet further out, so they do not stand up like posts on a phone
+    stick([ex + Math.cos(hd + d * .3) * .42, ty + .16, ez + Math.sin(hd + d * .3) * .42], [fx, ty + .17, fz], .052, SKIN);
+    M.box(fx, ty + .22, fz, .058, .11, .058, SKIN, -hd);
+  }
+  if (A.pdl > .05 && A.pSide) {
+    const s = A.pSide, cyc = Math.sin(t * 7.5), reach = .24 + cyc * .22;
+    const dip = Math.max(0, Math.cos(t * 7.5));
+    const px = ex + R[0] * .68 * s + F[0] * reach;
+    const pz = ez + R[2] * .68 * s + F[2] * reach;
+    const py = WY + .18 - dip * .12;
+    const sh = [ex + R[0] * .38 * s + F[0] * .08, WY + .42, ez + R[2] * .38 * s + F[2] * .08];
+    stick(sh, [px, py + .06, pz], .065, SKIN);
+    M.box(px, py, pz, .075, .14, .09, SKIN, -hd);
+    if (dip > .2) {
+      for (let k = 0; k < 5; k++) {
+        G.pt(
+          px + Math.sin(t * 11 + k * 1.7) * .24,
+          WY + .08 + k * .09 * dip,
+          pz + Math.cos(t * 10 + k * 1.5) * .24,
+          .32, .92, .97, 1, .7 * A.pdl * dip
+        );
+      }
+    }
+  }
+
+  // --- 5. Roped flotilla ahead: friends in tubes + cooler tube with towel & cans
+  let prev = null;
+  for (let k = 1; k < 5; k++) {
+    const w = path(RIV, u + .0125 * k, -1.2 + Math.sin(k * 1.9) * .9 + Math.sin(t * .3 + k) * .3);
+    const by = WY + Math.sin(t * 1.6 + k) * .04 + A.bob * Math.sin(t * 9 + k) * .09;
+    for (let a = 0; a < 6; a++) {
+      M.box(w[0] + Math.cos(a * 1.047) * .46, by + .13, w[1] + Math.sin(a * 1.047) * .46, .34, .24, .2, [.07, .07, .08], -(a * 1.047 + 1.5708));
+    }
+    if (k === 3) {
+      // Red cooler, white lid, folded yellow towel & two bright cans
+      M.box(w[0], by + .28, w[1], .4, .3, .3, [.82, .15, .12]);
+      M.box(w[0], by + .45, w[1], .42, .06, .32, WHITE);
+      M.box(w[0] - .08, by + .5, w[1] + .02, .18, .04, .24, [.95, .82, .28], .2);
+      M.box(w[0] + .1, by + .52, w[1] - .05, .05, .09, .05, [.18, .55, .92]);
+      M.box(w[0] + .12, by + .52, w[1] + .05, .05, .09, .05, [.92, .25, .2]);
+    } else {
+      person(w[0], w[1], SHIRT[k + 1], .8, by - .12);
+      if (A.bob > .18) {
+        const wave = Math.sin(t * 11 + k) * .25;
+        for (const d of [-1, 1]) M.box(w[0] + d * .17, by + .76, w[1], .07, .3, .07, SKIN, 0, wave * d, d * .25);
+      }
+    }
+    if (prev) stick([prev[0], WY + .2, prev[1]], [w[0], WY + .2, w[1]], .03, [.82, .77, .62]);
+    prev = w;
+  }
+  A.bob *= Math.exp(-dt * .8);
+
+  // --- 6. Pier footing (with damp waterline) & three children jumping one after another
+  M.box(PX, WY + .24, PZ, 1.5, .48, 2.1, [.62, .62, .6]);
+  M.box(PX, WY + .06, PZ, 1.54, .14, 2.14, [.36, .38, .38]); // dark wet waterline band
+  const dist = Math.hypot(ex - PX, ez - PZ);
+  for (let k = 0; k < 3; k++) {
+    const x0 = PX + .5, z0 = PZ - .7 + k * .7;
+    const x1 = x0 + 1.55 + k * .32, z1 = z0 - .4 + k * .42;
+    if (A.jt[k] < 0 && (dist < 5.8 - k * .8 || t > 14 + k)) {
+      A.jt[k] = t;
+      if (k === 0) A.hud = '童子自桥墩跃下，水花溅湿岸草。';
+    }
     const tj = A.jt[k] < 0 ? -1 : t - A.jt[k];
     const KID = [[.96, .3, .2], [.98, .82, .2], [.2, .72, .92]][k];
-    if (tj < 0) cheerer(x0, z0, KID, .8, WY + .47, 0, k);
-    else if (tj < .25) person(x0, z0, KID, .8, WY + .47 - tj * .5);
-    else if (tj < 1.05) { const v = (tj - .25) / .8; person(lerp(x0, x1, v), lerp(z0, z1, v), KID, .8, WY + .47 + Math.sin(v * Math.PI) * 1.3 - v * .9); }
-    else { if (first('sp' + k)) { A.sp.push([x1, z1, t]); sfx('splash'); A.bob = 1; if (Math.hypot(ex - x1, ez - z1) < 4.5) A.shk = .04; if (k === 1) sfx('laugh'); }
-      if (tj > 2) { const sw = Math.min(1, (tj - 2) / 4); M.box(lerp(x1, x0, sw), WY + .08, lerp(z1, z0, sw), .16, .16, .16, SKIN); M.box(lerp(x1, x0, sw), WY + .17, lerp(z1, z0, sw), .17, .06, .17, [.12, .1, .1]); } } }
-  if (A.bank === undefined) { let bx = PX; while (bx > 90 && kind[I(Math.floor(bx), Math.floor(PZ))] === K.WATER) bx -= 1; A.bank = Math.floor(bx) + .5; }
-  let wet = 0; for (const s of A.sp) { splash(s[0], WY, s[1], t - s[2], 1); const a = t - s[2]; if (a > .2 && a < 4) wet = Math.max(wet, 1 - a / 4); }
-  for (let k = 0; k < 14; k++) { const x = A.bank + .15 - hash2(k, 251) * 1.1, z = PZ - 2.6 + hash2(k, 253) * 5.2, yy = gy(x, z), sw = Math.sin(t * 1.5 + k) * .08 + wet * Math.sin(t * 13 + k * 2) * .3; M.box(x, yy + .28, z, .05, .56, .13, [.3, .62, .22], k, 0, sw); if (wet > 0) G.pt(x, yy + .5, z, .3, .9, .97, 1, wet * (.5 + .5 * Math.sin(t * 6 + k))); }   // the bank's grass: it shakes and shines when the water reaches it
-  if (t > 17 && first('h2')) { A.hud = '一川之上，惟闻笑喧。'; sfx('laugh'); } end(22.5);
+    if (tj < 0) {
+      cheerer(x0, z0, KID, .8, WY + .47, 0, k);
+    } else if (tj < .25) {
+      person(x0, z0, KID, .8, WY + .47 - tj * .55);
+    } else if (tj < 1.05) {
+      const v = (tj - .25) / .8;
+      const kx = lerp(x0, x1, v), kz = lerp(z0, z1, v);
+      const ky = WY + .47 + Math.sin(v * Math.PI) * 1.35 - v * .9;
+      person(kx, kz, KID, .8, ky);
+      // Tucked limbs + trailing spray droplets in mid-air
+      M.box(kx, ky + .32, kz, .24, .22, .24, KID, v * 4);
+      G.pt(kx - .12, ky + .15, kz, .22, .92, .97, 1, .6 * (1 - v));
+    } else {
+      if (first('sp' + k)) {
+        A.sp.push([x1, z1, t]);
+        sfx('splash');
+        A.bob = 1;
+        if (Math.hypot(ex - x1, ez - z1) < 4.8) A.shk = .045;
+        if (k === 1) sfx('laugh');
+      }
+      if (tj > 2) {
+        const sw = Math.min(1, (tj - 2) / 4);
+        const sx = lerp(x1, x0, sw), sz = lerp(z1, z0, sw);
+        const sb = Math.sin(t * 5 + k) * .025;
+        M.box(sx, WY + .08 + sb, sz, .16, .16, .16, SKIN);
+        M.box(sx, WY + .17 + sb, sz, .17, .06, .17, [.12, .1, .1]);
+        Sm.pt(sx + .14, WY + .05, sz, .28, .9, .95, 1, .28);
+      }
+    }
+  }
+
+  // --- 7. Splash mist bursts, drenched glistening bank grass, and closing line
+  if (A.bank === undefined) {
+    let bx = PX;
+    while (bx > 90 && kind[I(Math.floor(bx), Math.floor(PZ))] === K.WATER) bx -= 1;
+    A.bank = Math.floor(bx) + .5;
+  }
+  let wet = 0;
+  for (const s of A.sp) {
+    const a = t - s[2];
+    splash(s[0], WY, s[1], a, 1.15);
+    if (a > 0 && a < 1.1) {
+      const p = a / 1.1;
+      for (let q = 0; q < 4; q++) {
+        const ang = q * 1.57 + s[0];
+        Sm.pt(s[0] + Math.cos(ang) * p * 1.1, WY + .25 + p * .9, s[1] + Math.sin(ang) * p * 1.1, .55 + p * .6, .92, .96, 1, .42 * (1 - p));
+      }
+    }
+    if (a > .18 && a < 4.2) wet = Math.max(wet, 1 - a / 4.2);
+  }
+  for (let k = 0; k < 18; k++) {
+    const x = A.bank + .15 - hash2(k, 251) * 1.25;
+    const z = PZ - 2.8 + hash2(k, 253) * 5.6;
+    const yy = gy(x, z);
+    const sw = Math.sin(t * 1.5 + k) * .08 + wet * Math.sin(t * 13 + k * 2) * .32;
+    M.box(x, yy + .28, z, .05, .56, .13, [.28, .62, .22], k, 0, sw);
+    if (wet > 0) G.pt(x, yy + .52, z, .32, .92, .98, 1, wet * (.5 + .5 * Math.sin(t * 6.5 + k)));
+  }
+
+  if (t > 17 && first('h2')) { A.hud = '一川之上，惟闻笑喧。'; sfx('laugh'); }
+  end(22.5);
 }
 
 // ---------- 八月 催菌: a soaking rain, three days, and six kinds come up round the fallen log in the glade
 const MUSH = ['硫磺贴于老干，叠扇橙黄。', '乳菇通体靛蓝。', '鸟巢极纤，杯如指甲。', '鹅膏独素，极端丽而潜危。', '类脐之菇，丛聚树根。', '鸡油之菌，微有杏香。'];
+// (Gemini Neon, games round 8) the soaking rain, three days, and six kinds rising round the fallen log; a squirrel comes to look
 function mushrooms() {
-  const cx = 30.5, LZ = 101.9, y = gy(30, 101), t = A.t, dt = A.dt;   // the log lies from x 28.2 to 32.8, its near face at z 101.9, its top .6 up
-  if (first('i')) { A.hint = '按住：下一场透雨'; A.look = true; A.wet = 0; A.rain = 0; A.g = [.07, .07, .07, .07, .07, .07]; A.glow = 0; A.cic = 1; }
-  LF.mushGrow = 0; eye(cx + .1, y + .9, LZ + 2.45, cx + .1, y + .34, LZ);
+  const cx = 30.5, LZ = 101.9, y = gy(30, 101), t = A.t, dt = A.dt; // log x: 28.2..32.8, near face z: 101.9, top +.6
+  if (first('i')) {
+    A.hint = '按住：下一场透雨'; A.look = true;
+    A.wet = 0; A.rain = 0; A.g = [.07, .07, .07, .07, .07, .07];
+    A.glow = 0; A.cic = 1;
+  }
+  LF.mushGrow = 0;
+  const camBob = A.s === 0 && A.rain > .1 ? Math.sin(t * 9) * .008 * A.rain : 0;
+  eye(cx + .1, y + .9 + camBob, LZ + 2.45, cx + .1, y + .34, LZ);
+
   const hold = A.s === 0 && (GS.down ? GS.t > .12 : A.idle > 5);
-  A.rain += ((hold ? 1 : 0) - A.rain) * Math.min(1, dt * 3); A.cic = 1 - A.rain;
-  if (A.s === 0) { if (hold) A.wet += dt / 2.8; if (A.wet >= 1) { go(1); A.hint = ''; } }
-  else if (A.s === 1) { A.hud = st < 1.2 ? '透雨既过，一日' : st < 2.4 ? '二日' : '三日'; if (st > 3.6) go(2); }
-  else if (A.s === 2) { for (let j = 0; j < 6; j++) { const v = (st - j * 1.55) / 1.7; if (v > 0) { A.g[j] = Math.max(A.g[j], .07 + .93 * ease(v)); if (first('m' + j)) { sfx('plop', .6); A.hud = MUSH[j]; } } } if (st > 10.4) go(3); }
-  else { A.clock = lerp(10.5, 21.3, ease(st / 4.5)); A.glow = ease((st - 3) / 1.5); A.cic = 1 - ease(st / 3); A.hud = st < 4.4 ? '及暮……' : st < 8 ? '入夜褶明，幽吐绿晕。' : '蕈花戢戢而竞滋。'; end(11.5); }
+  A.rain += ((hold ? 1 : 0) - A.rain) * Math.min(1, dt * 3.2);
+  A.cic = 1 - A.rain;
+
+  if (A.s === 0) {
+    if (hold) {
+      A.wet += dt / 2.8;
+      if (first('rn')) sfx('rain', .45);
+    }
+    if (A.wet >= 1) { go(1); A.hint = ''; }
+  } else if (A.s === 1) {
+    A.hud = st < 1.2 ? '透雨既过，一日' : st < 2.4 ? '二日' : '三日';
+    if (st > 3.6) go(2);
+  } else if (A.s === 2) {
+    for (let j = 0; j < 6; j++) {
+      const v = (st - j * 1.55) / 1.65;
+      if (v > 0) {
+        const pop = ease(Math.min(1, v)) * (1 + .14 * Math.sin(Math.min(1, v) * Math.PI * 2));
+        A.g[j] = Math.max(A.g[j], .07 + .93 * pop);
+        if (first('m' + j)) { sfx('plop', .65); A.hud = MUSH[j]; }
+      }
+    }
+    if (st > 10.4) go(3);
+  } else {
+    A.clock = lerp(10.5, 21.4, ease(Math.min(1, st / 4.2)));
+    A.glow = ease(cl((st - 2.6) / 1.6, 0, 1));
+    A.cic = 1 - ease(cl(st / 2.8, 0, 1));
+    A.hud = st < 4.4 ? '及暮……' : st < 8 ? '入夜褶明，幽吐绿晕。' : '蕈花戢戢而竞滋。';
+    end(11.5);
+  }
+
   const w = Math.min(1, A.wet);
-  for (let k = 0; k < 6; k++) M.box(28.7 + k * .72 + hash2(k, 265) * .2, y + .61, LZ - .28 - (k % 2) * .12, .5, .03, .3, [lerp(.3, .16, w), lerp(.44, .36, w), .16], k);   // moss along the top of the log
-  M.box(32.5, y + 1.4, LZ + .35, .7, 2.8, .7, [.2, .15, .11], .2); M.box(32.15, y + .1, LZ + .75, .5, .2, .22, [.2, .15, .11], -.6);   // an oak's foot at the right
-  for (let k = 0; k < 14; k++) { const x = cx - 2.2 + hash2(k, 261) * 4.4, z = LZ + .25 + hash2(k, 262) * 1.3; M.box(x, y + .012, z, .2, .02, .14, k % 3 ? [.36, .25, .14] : [.45, .36, .18], k); }
-  for (let k = 0; k < 5; k++) { const x = cx - 2.1 + k * 1.05 + hash2(k, 263) * .3, z = LZ - 1 - hash2(k, 264) * .5; for (let q = 0; q < 3; q++) M.box(x + (q - 1) * .12, y + .2, z, .05, .4, .16, [.16, .36, .14], q, 0, (q - 1) * .5); }
-  if (A.rain > .02) for (let k = 0; k < 120; k++) { const x = cx - 2.6 + hash2(k, 271) * 5.2, z = LZ - 1 + hash2(k, 272) * 3.2, v = fr(t * 1.7 + hash2(k, 273)); M.box(x + v * .3, y + (1 - v) * 3.3, z, .007, .3 * A.rain, .007, [.6, .68, .76], 0, 0, .1); if (v > .93) G.pt(x + .3, y + (z < LZ ? .63 : .04), z, .3, .85, .92, 1, .6); }
-  if (w > .3) for (let k = 0; k < 7; k++) G.pt(28.6 + hash2(k, 276) * 3.8, y + .62, LZ - .1 - hash2(k, 277) * .4, .22, .9, .95, 1, .5 * w * Math.max(0, Math.sin(t * 1.7 + k * 2)));   // the wet bark shines
-  if (A.s >= 1) for (let k = 0; k < 9; k++) { const v = fr(t * .12 + k / 9); Sm.pt(cx - 2 + hash2(k, 274) * 4, y + .2 + v * 1.6, LZ - .6 + hash2(k, 275) * 2, 1.2 + v, .9, .93, .9, (A.s === 1 ? .3 : .12) * Math.sin(v * Math.PI)); }
+  // Moss along top of log (darkens as rain soaks in)
+  for (let k = 0; k < 6; k++) {
+    M.box(28.7 + k * .72 + hash2(k, 265) * .2, y + .61, LZ - .28 - (k % 2) * .12,
+      .5, .032, .3, [lerp(.3, .15, w), lerp(.44, .34, w), lerp(.16, .12, w)], k);
+  }
+  // Oak foot at right & bark/leaf litter + small ferns/tufts
+  M.box(32.5, y + 1.4, LZ + .35, .7, 2.8, .7, [.2, .15, .11], .2);
+  M.box(32.15, y + .1, LZ + .75, .5, .2, .22, [.2, .15, .11], -.6);
+  for (let k = 0; k < 16; k++) {
+    const x = cx - 2.25 + hash2(k, 261) * 4.5, z = LZ + .22 + hash2(k, 262) * 1.35;
+    M.box(x, y + .012, z, .22, .02, .14, k % 3 ? [.35, .24, .13] : [.46, .35, .17], k);
+  }
+  for (let k = 0; k < 6; k++) {
+    const x = cx - 2.15 + k * .95 + hash2(k, 263) * .3, z = LZ - 1.05 - hash2(k, 264) * .5;
+    for (let q = 0; q < 3; q++) {
+      M.box(x + (q - 1) * .12, y + .2, z, .05, .4, .16, [.15, .36, .14], q, 0, (q - 1) * .5);
+    }
+  }
+
+  // Slanted rain streaks & splash glints
+  if (A.rain > .02) {
+    for (let k = 0; k < 130; k++) {
+      const x = cx - 2.7 + hash2(k, 271) * 5.4, z = LZ - 1.1 + hash2(k, 272) * 3.3;
+      const v = fr(t * 1.85 + hash2(k, 273));
+      M.box(x + v * .32, y + (1 - v) * 3.4, z, .007, .32 * A.rain, .007, [.62, .7, .78], 0, 0, .11);
+      if (v > .92) {
+        const sy = y + (z < LZ + .35 && x > 28.2 && x < 32.8 ? .63 : .04);
+        G.pt(x + .32, sy, z, .28 + A.rain * .1, .86, .94, 1, .65 * A.rain);
+      }
+    }
+  }
+  // Wet sheen on bark & rising forest mist
+  if (w > .25) {
+    for (let k = 0; k < 8; k++) {
+      const sh = Math.max(0, Math.sin(t * 1.9 + k * 2.1));
+      G.pt(28.6 + hash2(k, 276) * 3.9, y + .62, LZ - .1 - hash2(k, 277) * .45, .24, .9, .96, 1, .52 * w * sh);
+    }
+  }
+  if (A.s >= 1) {
+    for (let k = 0; k < 10; k++) {
+      const v = fr(t * .13 + k / 10);
+      Sm.pt(cx - 2.1 + hash2(k, 274) * 4.2, y + .22 + v * 1.65, LZ - .6 + hash2(k, 275) * 2.1,
+        1.25 + v * .9, .9, .94, .92, (A.s === 1 ? .32 : .14) * Math.sin(v * Math.PI));
+    }
+  }
+
   const g = A.g;
-  { const gg = g[0], x = 29.25, z = LZ + .02; for (let k = 0; k < 4; k++) { M.box(x + (k % 2) * .12 - .06, y + .12 + k * .12, z + .13 * gg, (.42 - k * .05) * gg, .04, .3 * gg, [.96, .56, .12]); M.box(x + (k % 2) * .12 - .06, y + .1 + k * .12, z + .15 * gg, (.46 - k * .05) * gg, .018, .32 * gg, [.99, .82, .3]); } }   // sulphur shelf, stepped up the side of the log
-  { const gg = g[1], x = 29.95, z = LZ + .7; M.box(x, y + .09 * gg, z, .09 * gg, .18 * gg, .09 * gg, [.5, .6, .82]); M.box(x, y + .2 * gg, z, .32 * gg, .06 * gg, .32 * gg, [.22, .35, .7]); M.box(x, y + .235 * gg, z, .14 * gg, .012, .14 * gg, [.14, .24, .55]); M.box(x + .32, y + .06 * gg, z + .2, .06 * gg, .12 * gg, .06 * gg, [.5, .6, .82]); M.box(x + .32, y + .13 * gg, z + .2, .2 * gg, .045 * gg, .2 * gg, [.24, .37, .72]); }   // indigo milk cap
-  { const gg = g[2], x = cx - .05, z = LZ + 1.3; stick([x - .3, y + .03, z - .05], [x + .32, y + .05, z + .08], .035, [.34, .26, .17]); for (let k = 0; k < 5; k++) { const px = x - .22 + k * .11; M.box(px, y + .07, z - .02 + k * .025, .055 * gg, .05 * gg, .055 * gg, [.55, .42, .27]); M.box(px, y + .095 * gg, z - .02 + k * .025, .03 * gg, .012, .03 * gg, [.14, .12, .11]); } }   // bird's nest fungi on a twig
-  { const gg = g[3], x = 31.25, z = LZ + .6; M.box(x, y + .035, z, .15 * gg, .07 * gg, .15 * gg, [.86, .84, .76]); M.box(x, y + .25 * gg, z, .07 * gg, .5 * gg, .07 * gg, [.97, .97, .94]); M.box(x, y + .34 * gg, z, .16 * gg, .02, .16 * gg, [.92, .92, .88]); M.box(x, y + .53 * gg, z, .32 * gg, .09 * gg, .32 * gg, [.97, .97, .93]); }   // the white amanita: ring, cup, and nothing to warn you
-  { const gg = g[4]; for (let k = 0; k < 5; k++) { const x = 31.8 + (k % 3) * .16, z = LZ + .85 + Math.floor(k / 3) * .2 + (k % 2) * .06, sz = (.17 + .09 * hash2(k, 281)) * gg; M.box(x, y + sz * .5, z, .05 * gg, sz, .05 * gg, [.9, .55, .2]); M.box(x, y + sz + .02, z, sz * 1.25, .05 * gg, sz * 1.25, [.96, .5, .1]); if (A.glow > 0) G.pt(x, y + sz - .02, z, .5, .3, 1, .45, A.glow * (.7 + .3 * Math.sin(t * 1.3 + k))); } if (A.glow > 0) G.pt(31.95, y + .1, LZ + .95, 3, .25, 1, .4, A.glow * .3); }   // jack-o'-lanterns at the oak's root: after dark the gills shine green
-  { const gg = g[5]; for (let k = 0; k < 4; k++) { const x = 30.62 + k * .15, z = LZ + .78 + (k % 2) * .14, sz = (.12 + .05 * hash2(k, 282)) * gg; M.box(x, y + sz * .5, z, .06 * gg, sz, .06 * gg, [.98, .78, .2]); M.box(x, y + sz, z, .16 * gg, .04 * gg, .16 * gg, [.98, .74, .14]); M.box(x, y + sz + .03 * gg, z, .21 * gg, .025 * gg, .19 * gg, [.99, .8, .2], k); } }   // chanterelles
-  if (A.s === 2 && st > 4.6 && st < 8.2) { const v = st - 4.6, a = v < 1.2 ? v / 1.2 : v < 2.4 ? 1 : 1 - (v - 2.4) / .8, x = lerp(33.4, 31.75, ease(a)), z = LZ + 1.1 - .35 * ease(a), b = v > 1.2 && v < 2.4 ? Math.sin(v * 12) * .03 : 0, hop = Math.abs(Math.sin(v * 9)) * (a < 1 ? .1 : 0);   // a grey squirrel comes for the amanita, noses it, and thinks better
-    M.box(x, y + .1 + hop, z, .26, .14, .12, [.5, .48, .45]); M.box(x - .16, y + .16 + hop + b, z, .1, .1, .1, [.5, .48, .45]); M.box(x + .14, y + .22 + hop, z, .07, .24, .07, [.6, .58, .55]); }
+
+  // --- 1. Sulphur shelf (硫磺贴于老干，叠扇橙黄): stepped orange brackets with bright yellow margins
+  {
+    const gg = g[0], x = 29.25, z = LZ + .02;
+    for (let k = 0; k < 4; k++) {
+      const sx = (.44 - k * .055) * gg, sz = (.32 - k * .03) * gg;
+      const by = y + .12 + k * .12, ox = x + (k % 2 ? .08 : -.08) * gg;
+      M.box(ox, by + .018, z + .13 * gg, sx, .042, sz, [.96, .54, .1]);
+      M.box(ox, by - .008, z + .15 * gg, sx + .04 * gg, .022, sz + .03 * gg, [1, .84, .28]);
+    }
+  }
+
+  // --- 2. Indigo milk cap (乳菇通体靛蓝): deep cobalt-indigo cap, lighter stem, subtle central dimple
+  {
+    const gg = g[1], x = 29.95, z = LZ + .7;
+    M.box(x, y + .09 * gg, z, .095 * gg, .18 * gg, .095 * gg, [.46, .58, .84]);
+    M.box(x, y + .2 * gg, z, .34 * gg, .062 * gg, .34 * gg, [.2, .34, .74]);
+    M.box(x, y + .234 * gg, z, .15 * gg, .014, .15 * gg, [.12, .22, .56]);
+    // Smaller companion indigo cap beside it
+    M.box(x + .33, y + .06 * gg, z + .21, .065 * gg, .12 * gg, .065 * gg, [.48, .6, .85]);
+    M.box(x + .33, y + .13 * gg, z + .21, .21 * gg, .048 * gg, .21 * gg, [.22, .36, .75]);
+  }
+
+  // --- 3. Bird's nest fungi (鸟巢极纤，杯如指甲): tiny dark-rimmed cups on a forked twig
+  {
+    const gg = g[2], x = cx - .05, z = LZ + 1.3;
+    stick([x - .32, y + .03, z - .06], [x + .34, y + .05, z + .09], .035, [.34, .26, .17]);
+    stick([x + .05, y + .04, z + .01], [x + .24, y + .045, z - .09], .025, [.34, .26, .17]);
+    for (let k = 0; k < 6; k++) {
+      const px = x - .24 + k * .105, pz = z - .03 + k * .022;
+      M.box(px, y + .072 * gg, pz, .062 * gg, .054 * gg, .062 * gg, [.58, .44, .28]);
+      M.box(px, y + .098 * gg, pz, .036 * gg, .014, .036 * gg, [.12, .1, .09]);
+    }
+  }
+
+  // --- 4. White amanita (鹅膏独素，极端丽而潜危): cup base, slender stalk, skirt ring & broad cap
+  {
+    const gg = g[3], x = 31.25, z = LZ + .6;
+    M.box(x, y + .038 * gg, z, .16 * gg, .076 * gg, .16 * gg, [.86, .84, .76]); // volva cup
+    M.box(x, y + .26 * gg, z, .072 * gg, .52 * gg, .072 * gg, [.98, .98, .95]); // stipe
+    M.box(x, y + .36 * gg, z, .17 * gg, .022, .17 * gg, [.93, .93, .89]); // annulus ring
+    M.box(x, y + .54 * gg, z, .34 * gg, .085 * gg, .34 * gg, [.99, .99, .96]); // broad cap
+    M.box(x, y + .585 * gg, z, .22 * gg, .02, .22 * gg, [1, 1, .98]); // crown highlight
+  }
+
+  // --- 5. Jack-o'-lanterns (类脐之菇，丛聚树根): clustered orange-amber caps with green night gill-glow
+  {
+    const gg = g[4];
+    for (let k = 0; k < 6; k++) {
+      const x = 31.78 + (k % 3) * .165 + (k > 2 ? .04 : 0);
+      const z = LZ + .84 + Math.floor(k / 3) * .21 + (k % 2) * .05;
+      const sz = (.16 + .09 * hash2(k, 281)) * gg;
+      M.box(x, y + sz * .5, z, .052 * gg, sz, .052 * gg, [.88, .54, .18]);
+      M.box(x, y + sz + .02, z, sz * 1.28, .052 * gg, sz * 1.28, [.96, .48, .09]);
+      if (A.glow > 0) {
+        G.pt(x, y + sz - .015, z, .52, .28, 1, .45, A.glow * (.75 + .25 * Math.sin(t * 1.4 + k)));
+      }
+    }
+    if (A.glow > 0) G.pt(31.96, y + .11, LZ + .95, 3.2, .24, 1, .4, A.glow * .34);
+  }
+
+  // --- 6. Chanterelles (鸡油之菌，微有杏香): wavy golden-apricot funnel caps
+  {
+    const gg = g[5];
+    for (let k = 0; k < 5; k++) {
+      const x = 30.55 + k * .145, z = LZ + .76 + (k % 2) * .15;
+      const sz = (.11 + .05 * hash2(k, 282)) * gg;
+      M.box(x, y + sz * .52, z, .058 * gg, sz, .058 * gg, [.98, .76, .18]);
+      M.box(x, y + sz + .01, z, .17 * gg, .038 * gg, .17 * gg, [.98, .72, .14]);
+      M.box(x, y + sz + .035 * gg, z, .22 * gg, .026 * gg, .2 * gg, [1, .82, .22], k * .6);
+    }
+  }
+
+  // --- 7. Grey squirrel approaches the amanita, sniffs, and steps back
+  if (A.s === 2 && st > 4.5 && st < 8.2) {
+    const v = st - 4.5;
+    const a = v < 1.2 ? v / 1.2 : v < 2.4 ? 1 : Math.max(0, 1 - (v - 2.4) / .85);
+    const e = ease(a);
+    const x = lerp(33.45, 31.72, e), z = LZ + 1.12 - .36 * e;
+    const sniff = v > 1.2 && v < 2.4 ? Math.sin(v * 13) * .035 : 0;
+    const hop = Math.abs(Math.sin(v * 9.5)) * (a < .95 ? .11 : 0);
+    M.box(x, y + .1 + hop, z, .26, .14, .12, [.5, .48, .45]);
+    M.box(x - .16, y + .16 + hop + sniff, z, .1, .1, .1, [.5, .48, .45]);
+    M.box(x + .14, y + .22 + hop, z, .07, .24, .07, [.6, .58, .55]);
+  }
 }
 
 // ---------- 九月 挥杆: the closing three of a nine-hole course threaded through the prairie and the Celery Bog, seventy-seven strokes already on the card
@@ -1169,129 +1883,1361 @@ fly(x + Math.sin(t + k) * 0.5, g.cam[1] + 1.3 + 2.1 * hash2(k, 300) + Math.sin(t
 // ---------- 十月 生火: at the fort by the river, with flint and steel, the way it was done three hundred years ago
 function campfire() {
   const fx = 40.6, fz = 128.3, y = gy(fx, fz), t = A.t, dt = A.dt;
-  if (first('i')) { A.hint = '划一下：打火镰'; A.look = false; A.k = 0; A.fl = 0; A.spk = -9; A.last = 0; }
+
+  // --- 1. State & beats (0: strike flint 3x, 1: hold to blow fire up, 2: blaze + steam + companions gather + hud)
+  if (first('i')) {
+    A.hint = '划一下：打火镰'; A.look = false;
+    A.k = 0; A.fl = 0; A.spk = -9; A.last = 0; A.blow = 0;
+  }
   eye(43.25, y + .82, 129.35, fx, y + .38, fz);
-  if (A.s === 0) { if (REL || TAP || (st > 4.5 && t - A.spk > 1.5)) { A.k++; A.spk = t; sfx('crack'); sfx('tick'); if (A.k >= 3) { go(1); A.hint = '按住：吹'; } } }
-  else if (A.s === 1) { const hold = GS.down ? GS.t > .1 : A.idle > 4.5; if (hold) { A.fl += dt / 2.6; if (first('pf')) sfx('puff'); if (fr(t * 2) < dt * 2) sfx('puff', .5); } else A.fl = Math.max(.12, A.fl - dt * .07); if (A.fl >= 1) { go(2); A.hint = ''; A.look = true; sfx('whoosh'); end(12); } }
-  else { A.fl = 1; if (st > 5.5) A.hud = '生火而炊，竟日盘桓。'; if (hash2(Math.floor(t * 3), 301) > .62 && first('cr' + Math.floor(t * 3))) sfx('crack', .5); }
-  const f = A.fl, burn = A.s === 2 ? ease(st / 2.5) : 0;
-  for (let k = 0; k < 9; k++) { const a = k * .698; M.box(fx + Math.cos(a) * .66, y + .09, fz + Math.sin(a) * .66, .28, .18, .22, STONE, a + 1.57); }
-  for (let k = 0; k < 6; k++) { const a = k * 1.047 + .3; stick([fx + Math.cos(a) * .42, y + .04, fz + Math.sin(a) * .42], [fx + Math.cos(a) * .04, y + .66, fz + Math.sin(a) * .04], .075, [lerp(.4, .16, burn), lerp(.28, .1, burn), lerp(.16, .07, burn)]); }
-  M.box(fx, y + .07, fz, .24, .1, .24, [lerp(.76, .9, f), lerp(.68, .3, f), lerp(.5, .1, f)]);   // the tinder
-  for (let k = 0; k < 3; k++) { const a = k * 2.094 + .5; stick([fx + Math.cos(a) * 1.0, y, fz + Math.sin(a) * 1.0], [fx, y + 1.85, fz], .05, [.2, .16, .12]); } stick([fx, y + 1.85, fz], [fx, y + 1.2, fz], .02, BLK); M.box(fx, y + 1.02, fz, .36, .3, .36, [.09, .09, .1]); M.box(fx, y + 1.19, fz, .3, .03, .3, [.14, .14, .15]);   // the tripod and the kettle
-  for (let k = 0; k < 2; k++) M.box(42.5 + k * .3, y + .14, 130.3 + k * .5, 1.2, .26, .3, WOOD, .5);
-  if (A.s === 0 || (A.s === 1 && st < .6)) { const v = cl((t - A.spk) / .15, 0, 1), p = vs(-.13, -.25, .5), q = vs(.15 - .2 * (1 - v), -.19 - .06 * (1 - v), .5); M.box(p[0], p[1], p[2], .09, .07, .07, [.52, .52, .55]); M.box(q[0], q[1], q[2], .15, .04, .03, [.15, .15, .17], 0, 0, .5); M.box(p[0], p[1] - .09, p[2], .11, .1, .1, SKIN); M.box(q[0] + .04, q[1] - .08, q[2], .1, .1, .1, SKIN);
-    const a = t - A.spk; if (a < .5) for (let k = 0; k < 9; k++) { const w = cl(a / .32 + hash2(k, 302) * .3, 0, 1), x = lerp(p[0], fx, w), z = lerp(p[2], fz, w), yy = lerp(p[1], y + .14, w) + Math.sin(w * Math.PI) * .25 * hash2(k, 303); G.pt(x + (hash2(k, 304) - .5) * .2, yy, z + (hash2(k, 305) - .5) * .2, .28, 1, .75, .3, 1 - a / .5); } }
-  if (A.k >= 3 || f > 0) { const e = Math.max(.25, f); G.pt(fx, y + .14, fz, .35 + 1.9 * f, 1, .35, .08, e * (.7 + .3 * Math.sin(t * 9))); for (let k = 0; k < 3 + f * 12; k++) { const v = fr(t * (.25 + .1 * f) + k / 15); Sm.pt(fx + Math.sin(k * 2 + v * 3) * (.15 + v * .6), y + .3 + v * (2 + 8 * f), fz + Math.cos(k * 3 + v * 2) * .15, .5 + v * (1 + 2.5 * f), .6, .58, .55, (.12 + .25 * f) * (1 - v)); } }
-  if (f > .42) { const n = Math.floor((f - .42) / .58 * 9) + 2; for (let k = 0; k < n; k++) { const v = fr(t * 1.6 + k * .21); G.pt(fx + Math.sin(t * 9 + k) * .26 * (1 - v * .6), y + .16 + v * (.3 + .36 * f), fz + Math.cos(t * 7 + k * 2) * .26 * (1 - v * .6), 1.0 * (1 - v * .5), 1, .42 + .25 * hash2(k, 306), .08, .5); } G.pt(fx, y + .3, fz, 4, 1, .45, .12, .07 * f); }
-  if (A.s === 2 && st > 3) for (let k = 0; k < 5; k++) { const v = fr(t * .5 + k / 5); Sm.pt(fx + Math.sin(k + v) * .1, y + 1.25 + v * 1.2, fz, .4 + v * .7, .96, .96, .96, .4 * (1 - v)); }
-  // six who were at the market come over, find a place round the fire, and stay
-  if (A.s === 2) { const FROM = [[36.6, 124.8], [34.5, 131.2], [33, 127.6], [45.4, 125.2], [37.5, 131.5], [45.6, 131.4]], ANG = [1.75, 2.45, 3.14, 3.85, 4.55, 5.25];
-    for (let k = 0; k < 6; k++) { const v = ease((st - .8 - k * .8) / 3), sx = fx + Math.cos(ANG[k]) * 2.0, sz = fz + Math.sin(ANG[k]) * 2.0, x = lerp(FROM[k][0], sx, v), z = lerp(FROM[k][1], sz, v), hd = v < 1 ? Math.atan2(sz - FROM[k][1], sx - FROM[k][0]) : undefined, yy = gy(x, z);
-      if (v >= 1) { M.box(sx + Math.cos(ANG[k]) * .1, y + .1, sz + Math.sin(ANG[k]) * .1, .5, .2, .5, WOOD, -ANG[k]); person(sx, sz, k % 2 ? COAT[k] : SHIRT[k + 1], .88, y + .02 + Math.sin(t * .8 + k) * .01); for (const d of [-1, 1]) stick([sx - Math.sin(ANG[k]) * .18 * d, y + .68, sz + Math.cos(ANG[k]) * .18 * d], [sx - Math.cos(ANG[k]) * .42 - Math.sin(ANG[k]) * .12 * d, y + .62, sz - Math.sin(ANG[k]) * .42 + Math.cos(ANG[k]) * .12 * d], .07, SKIN); }
-      else if (st > .8 + k * .8) person(x, z, k % 2 ? COAT[k] : SHIRT[k + 1], .88, yy, hd); } }
+
+  if (A.s === 0) {
+    if (REL || TAP || (st > 4.5 && t - A.spk > 1.5)) {
+      A.k++; A.spk = t;
+      sfx('crack'); sfx('tick');
+      if (A.k >= 3) { go(1); A.hint = '按住：吹'; }
+    }
+  } else if (A.s === 1) {
+    const hold = GS.down ? GS.t > .1 : A.idle > 4.5;
+    A.blow += ((hold ? 1 : 0) - A.blow) * Math.min(1, dt * 8);
+    if (hold) {
+      A.fl += dt / 2.55;
+      if (first('pf')) sfx('puff');
+      if (fr(t * 2) < dt * 2) sfx('puff', .5);
+    } else {
+      A.fl = Math.max(.12, A.fl - dt * .07);
+    }
+    if (A.fl >= 1) { go(2); A.hint = ''; A.look = true; sfx('whoosh'); end(12); }
+  } else {
+    A.fl = 1;
+    if (st > 5.5) A.hud = '生火而炊，竟日盘桓。';
+    if (hash2(Math.floor(t * 3), 301) > .62 && first('cr' + Math.floor(t * 3))) sfx('crack', .5);
+  }
+
+  const f = A.fl, burn = A.s === 2 ? ease(Math.min(1, st / 2.5)) : 0;
+
+  // --- 2. Stone ring, kindling teepee, tinder nest, tripod kettle & benches
+  for (let k = 0; k < 9; k++) {
+    const a = k * .698, h = .17 + hash2(k, 311) * .04;
+    M.box(fx + Math.cos(a) * .66, y + h * .5, fz + Math.sin(a) * .66, .28, h, .22, STONE, a + 1.57);
+  }
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047 + .3;
+    const r0 = .42, r1 = .04;
+    stick(
+      [fx + Math.cos(a) * r0, y + .04, fz + Math.sin(a) * r0],
+      [fx + Math.cos(a) * r1, y + .66, fz + Math.sin(a) * r1],
+      .075,
+      [lerp(.4, .15, burn), lerp(.28, .1, burn), lerp(.16, .07, burn)]
+    );
+  }
+  // Tinder bed + fine dry wisps
+  M.box(fx, y + .07, fz, .24, .1, .24, [lerp(.76, .92, f), lerp(.68, .32, f), lerp(.5, .1, f)]);
+  for (let k = 0; k < 4; k++) {
+    const wa = k * 1.57 + .4;
+    stick([fx - Math.cos(wa) * .14, y + .1, fz - Math.sin(wa) * .14],
+          [fx + Math.cos(wa) * .14, y + .13, fz + Math.sin(wa) * .14], .02, [.78, .68, .46]);
+  }
+  // Tripod, chain, hanging kettle & lid
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.094 + .5;
+    stick([fx + Math.cos(a) * 1.0, y, fz + Math.sin(a) * 1.0], [fx, y + 1.85, fz], .05, [.2, .16, .12]);
+  }
+  stick([fx, y + 1.85, fz], [fx, y + 1.2, fz], .02, BLK);
+  M.box(fx, y + 1.02, fz, .36, .3, .36, [.09, .09, .1]);
+  M.box(fx, y + 1.19, fz, .3, .03, .3, [.14, .14, .15]);
+  // Two rough-hewn benches nearby
+  for (let k = 0; k < 2; k++) {
+    M.box(42.5 + k * .3, y + .14, 130.3 + k * .5, 1.2, .26, .3, WOOD, .5);
+  }
+
+  // --- 3. Flint-and-steel strike & spark shower into the tinder
+  if (A.s === 0 || (A.s === 1 && st < .6)) {
+    const age = t - A.spk;
+    const v = cl(age / .15, 0, 1);
+    const swing = age >= 0 && age < .22 ? Math.sin((age / .22) * Math.PI) : 0;
+    // (sizes cut to about 60% and raised a little so the hands don't fill a 390 px phone screen)
+    const p = vs(-.1, -.2, .5);
+    const q = vs(.1 - .14 * (1 - v) + swing * .035, -.16 - .04 * (1 - v) + swing * .03, .5);
+    M.box(p[0], p[1], p[2], .055, .045, .045, [.52, .52, .55]); // flint
+    M.box(q[0], q[1], q[2], .09, .025, .02, [.15, .15, .17], 0, 0, .5 - swing * .35); // striker steel
+    M.box(p[0], p[1] - .055, p[2], .066, .06, .06, SKIN);
+    M.box(q[0] + .025, q[1] - .05, q[2], .06, .06, .06, SKIN);
+    if (age >= 0 && age < .5) {
+      for (let k = 0; k < 11; k++) {
+        const w = cl(age / .32 + hash2(k, 302) * .3, 0, 1);
+        const sx = lerp(p[0], fx, w), sz = lerp(p[2], fz, w);
+        const sy = lerp(p[1], y + .14, w) + Math.sin(w * Math.PI) * .28 * hash2(k, 303);
+        G.pt(sx + (hash2(k, 304) - .5) * .22, sy, sz + (hash2(k, 305) - .5) * .22,
+          .28, 1, .76, .28, 1 - age / .5);
+      }
+    }
+  }
+// --- 4. Embers, smoke plumes, dancing flame tongues, warm hearth light & kettle steam
+  if (A.k >= 3 || f > 0) {
+    const e = Math.max(.25, f);
+    // Core ember bed & warm ground illumination
+    G.pt(fx, y + .14, fz, .35 + 1.85 * f, 1, .35, .08, e * (.72 + .28 * Math.sin(t * 9)));
+    if (f > .42) {
+      G.pt(fx, y + .3, fz, 3.8, 1, .45, .12, .075 * f);
+      // Dancing flame tongues rising out of the kindling
+      const n = Math.floor((f - .42) / .58 * 9) + 2;
+      for (let k = 0; k < n; k++) {
+        const v = fr(t * 1.65 + k * .21);
+        const rad = .24 * (1 - v * .65) * (.7 + .3 * f);
+        const ang = t * 5.5 + k * 2.1;
+        G.pt(
+          fx + Math.cos(ang) * rad,
+          y + .16 + v * (.32 + .38 * f),
+          fz + Math.sin(ang) * rad,
+          (.92 * (1 - v * .52)),
+          1,
+          .42 + .28 * hash2(k, 306),
+          .08,
+          .52 * (1 - v * .35)
+        );
+      }
+    }
+    // Smoke rising from the hearth (pulled slightly toward the fire when blowing)
+    const smCount = Math.min(16, Math.floor(4 + f * 12));
+    for (let k = 0; k < smCount; k++) {
+      const v = fr(t * (.26 + .1 * f) + k / 15);
+      const driftX = Math.sin(k * 2 + v * 3) * (.15 + v * .55) - A.blow * .12 * v;
+      const driftZ = Math.cos(k * 3 + v * 2) * (.15 + v * .55);
+      Sm.pt(
+        fx + driftX,
+        y + .3 + v * (2.0 + 7.5 * f),
+        fz + driftZ,
+        .48 + v * (1.0 + 2.3 * f),
+        .6, .58, .55,
+        (.12 + .24 * f) * (1 - v)
+      );
+    }
+  }
+  // Kettle steam once the fire is roaring
+  if (A.s === 2 && st > 2.8) {
+    const fade = cl((st - 2.8) / 1.2, 0, 1);
+    for (let k = 0; k < 6; k++) {
+      const v = fr(t * .55 + k / 6);
+      Sm.pt(
+        fx + Math.sin(t * 1.8 + k + v) * .08,
+        y + 1.24 + v * 1.15,
+        fz + Math.cos(t * 1.5 + k) * .08,
+        .36 + v * .62,
+        .96, .96, .96,
+        .38 * fade * (1 - v)
+      );
+    }
+  }
+
+  // --- 5. Six market companions walk over, sit on wooden stools, and warm their hands
+  if (A.s === 2) {
+    const FROM = [[36.6, 124.8], [34.5, 131.2], [33, 127.6], [45.4, 125.2], [37.5, 131.5], [45.6, 131.4]];
+    const ANG = [1.75, 2.45, 3.14, 3.85, 4.55, 5.25];
+    for (let k = 0; k < 6; k++) {
+      const v = ease(cl((st - .8 - k * .8) / 3, 0, 1));
+      const sx = fx + Math.cos(ANG[k]) * 2.0, sz = fz + Math.sin(ANG[k]) * 2.0;
+      const x = lerp(FROM[k][0], sx, v), z = lerp(FROM[k][1], sz, v);
+      const hd = v < 1 ? Math.atan2(sz - FROM[k][1], sx - FROM[k][0]) : undefined;
+      const yy = gy(x, z);
+      if (v >= 1) {
+        const bob = Math.sin(t * .85 + k) * .012;
+        M.box(sx + Math.cos(ANG[k]) * .1, y + .1, sz + Math.sin(ANG[k]) * .1, .5, .2, .5, WOOD, -ANG[k]);
+        person(sx, sz, k % 2 ? COAT[k] : SHIRT[k + 1], .88, y + .02 + bob);
+        for (const d of [-1, 1]) {
+          stick(
+            [sx - Math.sin(ANG[k]) * .18 * d, y + .68 + bob, sz + Math.cos(ANG[k]) * .18 * d],
+            [sx - Math.cos(ANG[k]) * .42 - Math.sin(ANG[k]) * .12 * d, y + .62 + bob, sz - Math.sin(ANG[k]) * .42 + Math.cos(ANG[k]) * .12 * d],
+            .07,
+            SKIN
+          );
+        }
+      } else if (st > .8 + k * .8) {
+        person(x, z, k % 2 ? COAT[k] : SHIRT[k + 1], .88, yy, hd);
+      }
+    }
+  }
 }
 
-// ---------- 十一月 观星: drive south, put the lights out, lean on the car and look up
+// ---------- 十一月 观星: drive south, put the lights out, lean on the car, look up, then aim the scope
 function stargaze() {
   const ex = 142, ez = 142, y = gy(ex, ez), t = A.t, dt = A.dt, RR = 420;
-  if (first('i')) { A.hint = '点一下：熄灯'; A.look = true; A.on = 1; A.on2 = 1; A.d = -.6; A.pit = -.13; }
-  if (A.s === 0 && (TAP || st > 5.5)) { go(1); A.hint = ''; sfx('click'); A.hud = '熄其灯，倚车而仰星辰。'; end(27); }
-  A.on += ((A.s === 0 ? 1 : 0) - A.on) * Math.min(1, dt * 9); if (A.s === 1) A.d = lerp(-.6, 1, ease(st / 5.5)); LF.dark = A.d;
-  A.pit += ((A.s === 0 ? -.13 : st > 19 ? .98 : .66) - A.pit) * Math.min(1, dt * .9);
-  eye(ex, y + 1.28, ez, ex + Math.cos(A.pit) * 10, y + 1.28 + Math.sin(A.pit) * 10, ez);
-  M.box(ex + .75, y + .8, ez, 1.3, .1, 1.6, [.1, .11, .14]); M.box(ex + 1.38, y + .86, ez, .05, .03, 1.6, [.34, .4, .52]); for (const d of [-1, 1]) M.box(ex + .75, y + .86, ez + d * .79, 1.3, .03, .04, [.26, .31, .42]); M.box(ex + .75, y + .5, ez, 1.4, .5, 1.7, [.08, .09, .11]); M.box(ex - .9, y + .85, ez, 2, 1.2, 1.7, [.08, .09, .11]);   // the car you lean on
-  for (const d of [-1, 1]) { G.pt(ex + 1.46, y + .62, ez + d * .6, 2.4, 1, .97, .88, A.on); for (let k = 1; k < 8; k++) G.pt(ex + 1.6 + k * 1.5, y + .2, ez + d * (.6 + k * .14), 2.6 + k * .7, 1, .95, .8, .55 * A.on / (1 + k * .3)); }
-  for (let k = 0; k < 44; k++) { const x = ex + 2 + hash2(k, 311) * 11, z = ez + (hash2(k, 312) - .5) * 7, lit = A.on * Math.max(0, 1 - (x - ex) / 14) * Math.max(0, 1 - Math.abs(z - ez) / 4); M.box(x, y + .13, z, .06, .26, .06, [lerp(.05, .85, lit), lerp(.05, .74, lit), lerp(.04, .48, lit)], k, 0, .2); }   // stubble in the beams
-  { const on2 = A.s === 0 || st < 2.3 ? 1 : 0; if (A.s === 1 && st >= 2.3 && first('c2')) sfx('click', .4); A.on2 += (on2 - A.on2) * Math.min(1, dt * 9); M.box(ex + 4, y + .6, ez + 12, 2.6, 1, 1.5, [.07, .08, .1]); for (const d of [-1, 1]) G.pt(ex + 5.35, y + .6, ez + 12 + d * .5, 2.2, 1, .97, .88, A.on2); }   // others have come too, and put theirs out
-  if (A.s !== 1) return;
-  const tw = k => .75 + .25 * Math.sin(t * 3 + k * 2.3);
-  { const a = ease((st - 2.8) / 1.6); if (a > 0) { [[0, 0], [.5, .25], [.95, .1], [1.35, .5], [1.6, 1.0], [1.15, 1.15], [.75, .75]].forEach((p, k) => { const q = sky(22 + p[0] * 1.5, 50 + p[1] * 1.5, RR); G.pt(q[0], q[1], q[2], k === 3 ? 6.5 : 5, .78, .87, 1, a * tw(k)); }); const q = sky(23.2, 50.8, RR); G.pt(q[0], q[1], q[2], 26, .5, .62, 1, a * .12); } if (st > 3.2 && st < 8.2) A.hud = '昴宿如未化之霜数粒。'; }
-  for (let j = 0; j < 2; j++) { const a = (st - 8.8 - j * 1.9) / .75; if (a > 0 && a < 1.3) for (let k = 0; k < 16; k++) { const w = a - k * .028; if (w < 0 || w > 1) continue; const q = sky(lerp(-22 + j * 14, 26 + j * 22, w), lerp(34 + j * 6, 50 - j * 14, w), RR); G.pt(q[0], q[1], q[2], k ? 6.5 - k * .32 : 11, 1, .97, .9, (1 - k / 16) * Math.sin(Math.min(1, w) * Math.PI) * (1 - Math.max(0, a - 1) / .3)); } } if (st > 8.5 && st < 13) A.hud = '流星自轩辕而来。';
-  { const a = (st - 13.3) / 6; if (a > 0 && a < 1) { const q = sky(lerp(150, 12, a), 28 + 44 * Math.sin(a * Math.PI), RR); G.pt(q[0], q[1], q[2], 7, 1, .96, .86, Math.sin(a * Math.PI) * .95); } if (st > 13.2 && st < 19) A.hud = '碧落之间，果有居者，与月为邻。'; }
-  { const a = ease((st - 19.3) / 2); if (a > 0) { for (let k = -1; k < 2; k++) { const q = sky(8 + k * 1.1, 76 + k * .5, RR); G.pt(q[0], q[1], q[2], 18 - Math.abs(k) * 5, .62, .64, .72, a * .3); } A.hud = st < 22.8 ? '当顶有灰白一片，大如指甲。' : '其光之发也，人间尚无燧人。'; } }
+  const cam = LF.cam || LF.camera;
+  // (integration) the first-person camera sets its fov every frame from LF.fpFov, so the eyepiece narrows it through LF.fpFov;
+  // only the mask needs taking down, and an LF.onFrame hook below also takes it down if the act ends early
+  const cleanupScope = () => { if (A._eyeEl) { A._eyeEl.remove(); A._eyeEl = null; } };
+  if (!LF.act) { cleanupScope(); return; }
+
+  // --- 1. State & beats (0: lights on -> tap/idle; 1: naked-eye fu sequence; 2: wave over + eyepiece)
+  if (first('i')) {
+    A.hint = '点一下：熄灯'; A.look = true;
+    A.on = 1; A.on2 = 1; A.d = -.6; A.pit = -.13;
+    A.az = 199; A.alt = 51; A.vaz = 0; A.valt = 0;
+    A.found = {}; A.label = ''; A.inScope = false;
+  }
+  if (A.s === 0 && (TAP || st > 5.5)) {
+    go(1); A.hint = ''; sfx('click');
+    A.hud = '熄其灯，倚车而仰星辰。';
+    end(95);
+  }
+  if (A.s === 1 && st > 25.5) {
+    go(2); A.hud = '邻车客立小镜，招手相唤。';
+    A.hint = '点一下：就镜';
+  }
+  if (A.s === 2 && !A.inScope && (TAP || st > 4.5)) {
+    A.inScope = true; A.hint = '拖曳：寻星'; A.hud = '移镜窥天，各得其象。';
+    A.az = 199; A.alt = 51; A.vaz = 0; A.valt = 0;
+  }
+
+  A.on += ((A.s === 0 ? 1 : 0) - A.on) * Math.min(1, dt * 9);
+  if (A.s === 1) A.d = lerp(-.6, 1, ease(cl(st / 5.5, 0, 1)));
+  LF.dark = A.d;
+
+  // --- 2. Car you lean on, stubble in beams, and second car + waving observer (ex+4, ez+12)
+  M.box(ex + .75, y + .8, ez, 1.3, .1, 1.6, [.1, .11, .14]);
+  M.box(ex + 1.38, y + .86, ez, .05, .03, 1.6, [.34, .4, .52]);
+  for (const d of [-1, 1]) M.box(ex + .75, y + .86, ez + d * .79, 1.3, .03, .04, [.26, .31, .42]);
+  M.box(ex + .75, y + .5, ez, 1.4, .5, 1.7, [.08, .09, .11]);
+  M.box(ex - .9, y + .85, ez, 2, 1.2, 1.7, [.08, .09, .11]);
+
+  for (const d of [-1, 1]) {
+    G.pt(ex + 1.46, y + .62, ez + d * .6, 2.4, 1, .97, .88, A.on);
+    for (let k = 1; k < 8; k++) {
+      G.pt(ex + 1.6 + k * 1.5, y + .2, ez + d * (.6 + k * .14), 2.6 + k * .7, 1, .95, .8, .55 * A.on / (1 + k * .3));
+    }
+  }
+  for (let k = 0; k < 44; k++) {
+    const x = ex + 2 + hash2(k, 311) * 11, z = ez + (hash2(k, 312) - .5) * 7;
+    const lit = A.on * Math.max(0, 1 - (x - ex) / 14) * Math.max(0, 1 - Math.abs(z - ez) / 4);
+    M.box(x, y + .13, z, .06, .26, .06, [lerp(.05, .85, lit), lerp(.05, .74, lit), lerp(.04, .48, lit)], k, 0, .2);
+  }
+
+  // Second car & observer at (ex+4, ez+12) with small tripod scope
+  const ox = ex + 4, oz = ez + 12, oy = gy(ox, oz);
+  const on2 = A.s === 0 || (A.s === 1 && st < 2.3) ? 1 : 0;
+  if (A.s === 1 && st >= 2.3 && first('c2')) sfx('click', .4);
+  A.on2 += (on2 - A.on2) * Math.min(1, dt * 9);
+  M.box(ox, oy + .6, oz, 2.6, 1, 1.5, [.07, .08, .1]);
+  for (const d of [-1, 1]) G.pt(ox + 1.35, oy + .6, oz + d * .5, 2.2, 1, .97, .88, A.on2);
+
+  if (A.s >= 1) {
+    const sx = ox - 1.4, sz = oz - 1.2, sy = gy(sx, sz);
+    // Compact tripod + tube
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2.094 + .4;
+      stick([sx + Math.cos(a) * .26, sy, sz + Math.sin(a) * .26], [sx, sy + .68, sz], .022, [.22, .22, .25]);
+    }
+    stick([sx - .18, sy + .64, sz - .14], [sx + .28, sy + .82, sz + .2], .038, [.78, .82, .88]);
+    // Observer standing beside scope, waving toward you during s === 2 before entering eyepiece
+    const px = sx + .65, pz = sz - .35, py = gy(px, pz);
+    person(px, pz, COAT[1] || [.25, .28, .35], .9, py, Math.atan2(ez - pz, ex - px));
+    if (A.s === 2 && !A.inScope) {
+      const wv = Math.sin(t * 9) * .35;
+      stick([px, py + .68, pz], [px - .24, py + .92 + wv * .12, pz - .18], .05, SKIN);
+    }
+  }
+
+  // --- 3. Camera, FOV & circular eyepiece DOM mask
+  if (A.inScope && cam) {
+    LF.fpFov = 11 - (innerWidth < innerHeight ? 80 : 64);
+    if (!A._eyeEl && typeof document !== 'undefined') {
+      const el = document.createElement('div'); el.id = 'lfScope';
+      el.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 34%,rgba(4,6,10,.88) 38%,#030407 41%);';
+      // (integration) right after the canvas, so the HUD line, the hint and the act pill stay on top of the mask
+      const cvEl = LF.renderer && LF.renderer.domElement; if (cvEl && cvEl.parentNode) cvEl.parentNode.insertBefore(el, cvEl.nextSibling); else document.body.appendChild(el); A._eyeEl = el;
+    }
+  } else {
+    cleanupScope();
+  }
+
+  const wantPit = A.s === 0 ? -.13 : A.s === 1 ? (st > 19 ? .98 : .66) : .62;
+  A.pit += (wantPit - A.pit) * Math.min(1, dt * .9);
+  if (!A.inScope) {
+    eye(ex, y + 1.28, ez, ex + Math.cos(A.pit) * 10, y + 1.28 + Math.sin(A.pit) * 10, ez);
+  }
+
+  // --- 4. Naked-eye fu sequence (A.s === 1)
+  if (A.s === 1) {
+    const tw = k => .75 + .25 * Math.sin(t * 3 + k * 2.3);
+    {
+      const a = ease(cl((st - 2.8) / 1.6, 0, 1));
+      if (a > 0) {
+        [[0, 0], [.5, .25], [.95, .1], [1.35, .5], [1.6, 1.0], [1.15, 1.15], [.75, .75]].forEach((p, k) => {
+          const q = sky(22 + p[0] * 1.5, 50 + p[1] * 1.5, RR);
+          G.pt(q[0], q[1], q[2], k === 3 ? 6.5 : 5, .78, .87, 1, a * tw(k));
+        });
+        const q = sky(23.2, 50.8, RR);
+        G.pt(q[0], q[1], q[2], 26, .5, .62, 1, a * .12);
+      }
+      if (st > 3.2 && st < 8.2) A.hud = '昴宿如未化之霜数粒。';
+    }
+    for (let j = 0; j < 2; j++) {
+      const a = (st - 8.8 - j * 1.9) / .75;
+      if (a > 0 && a < 1.3) {
+        for (let k = 0; k < 16; k++) {
+          const w = a - k * .028;
+          if (w < 0 || w > 1) continue;
+          const q = sky(lerp(-22 + j * 14, 26 + j * 22, w), lerp(34 + j * 6, 50 - j * 14, w), RR);
+          G.pt(q[0], q[1], q[2], k ? 6.5 - k * .32 : 11, 1, .97, .9, (1 - k / 16) * Math.sin(Math.min(1, w) * Math.PI) * (1 - Math.max(0, a - 1) / .3));
+        }
+      }
+    }
+    if (st > 8.5 && st < 13) A.hud = '流星自轩辕而来。';
+    {
+      const a = (st - 13.3) / 6;
+      if (a > 0 && a < 1) {
+        const q = sky(lerp(150, 12, a), 28 + 44 * Math.sin(a * Math.PI), RR);
+        G.pt(q[0], q[1], q[2], 7, 1, .96, .86, Math.sin(a * Math.PI) * .95);
+      }
+      if (st > 13.2 && st < 19) A.hud = '碧落之间，果有居者，与月为邻。';
+    }
+    {
+      const a = ease(cl((st - 19.3) / 2, 0, 1));
+      if (a > 0) {
+        for (let k = -1; k < 2; k++) {
+          const q = sky(8 + k * 1.1, 76 + k * .5, RR);
+          G.pt(q[0], q[1], q[2], 18 - Math.abs(k) * 5, .62, .64, .72, a * .3);
+        }
+        A.hud = st < 22.8 ? '当顶有灰白一片，大如指甲。' : '其光之发也，人间尚无燧人。';
+      }
+    }
+  }
+
+// --- 5. Eyepiece drag-to-aim, gentle mount/seeing drift, five targets & quiet fu-style labels
+  if (A.inScope) {
+    // Drag to pan azimuth & altitude (drag left/right -> sweep az, drag up/down -> tilt alt)
+    if (GS.down && GS.moved) {
+      A.vaz = -GS.dx * 78;
+      A.valt = -GS.dy * 62;
+    } else {
+      A.vaz *= Math.exp(-dt * 5.5);
+      A.valt *= Math.exp(-dt * 5.5);
+    }
+    A.az += A.vaz * dt;
+    A.alt = cl(A.alt + A.valt * dt, 4, 84);
+
+    // Subtle atmospheric/mount drift while looking through the scope
+    const driftAz = Math.sin(t * .7) * .28 + Math.cos(t * 1.15) * .14;
+    const driftAlt = Math.cos(t * .62) * .22 + Math.sin(t * 1.05) * .12;
+    const caz = A.az + driftAz, calt = A.alt + driftAlt;
+
+    // Aim camera along (caz, calt) on the sky dome (az 0 = east, 90 = south)
+    const aimPt = sky(caz, calt, RR);
+    // (integration) the eye is at the telescope by the other car, where the player was waved over to
+    const sx0 = ex + 4 - 1.4 - .22, sz0 = ez + 12 - 1.2 - .17, sy0 = gy(sx0, sz0) + .86;
+    eye(sx0, sy0, sz0, aimPt[0], aimPt[1], aimPt[2]);
+
+    // Angular separation helper in degrees on the sky sphere
+    const angSep = (az1, alt1, az2, alt2) => {
+      const r1 = az1 * Math.PI / 180, p1 = alt1 * Math.PI / 180;
+      const r2 = az2 * Math.PI / 180, p2 = alt2 * Math.PI / 180;
+      const c1 = Math.cos(p1), c2 = Math.cos(p2);
+      const dot = c1 * Math.cos(r1) * c2 * Math.cos(r2)
+                + c1 * Math.sin(r1) * c2 * Math.sin(r2)
+                + Math.sin(p1) * Math.sin(p2);
+      return Math.acos(cl(dot, -1, 1)) * 180 / Math.PI;
+    };
+
+    // Target 1: Andromeda (M31) ~ az 199, alt 51 — soft oval + bright core only, no spiral arms
+    {
+      const tAz = 199.5, tAlt = 51;
+      if (angSep(caz, calt, tAz, tAlt) < 9) {
+        const q = sky(tAz, tAlt, RR);
+        const qL = sky(tAz - 1.3, tAlt - .35, RR);
+        const qR = sky(tAz + 1.3, tAlt + .35, RR);
+        G.pt(qL[0], qL[1], qL[2], 14, .82, .8, .66, .28);
+        G.pt(qR[0], qR[1], qR[2], 14, .82, .8, .66, .28);
+        G.pt(q[0], q[1], q[2], 18, .9, .86, .72, .42);
+        G.pt(q[0], q[1], q[2], 7.5, 1, .94, .82, .85);
+      }
+    }
+
+    // Target 2: 昴宿 (Pleiades) ~ az 108, alt 70.5 — dozens of blue-white stars
+    {
+      const cAz = 108, cAlt = 70.5;
+      if (angSep(caz, calt, cAz, cAlt) < 10) {
+        const haze = sky(cAz, cAlt, RR);
+        G.pt(haze[0], haze[1], haze[2], 24, .52, .68, 1, .16);
+        for (let k = 0; k < 38; k++) {
+          const da = (hash2(k, 341) - .5) * 3.4;
+          const dl = (hash2(k, 342) - .5) * 2.8;
+          const q = sky(cAz + da, cAlt + dl, RR);
+          const bright = k < 7 ? 1 : .55;
+          const tw = .78 + .22 * Math.sin(t * 3.4 + k * 1.9);
+          G.pt(q[0], q[1], q[2], k < 7 ? 6.2 : 3.8, .74, .86, 1, bright * tw);
+        }
+      }
+    }
+
+    // Target 3: Jupiter (-2.0, striped disc + 4 moons), Mars (+0.7, orange) & Regulus in Leo (az ~ -7, alt ~ 13.5)
+    {
+      const jAz = -7.0, jAlt = 13.5;
+      if (angSep(caz, calt, jAz, jAlt) < 9) {
+        const jq = sky(jAz, jAlt, RR);
+        // Jupiter disc + equator & subtle dark belts
+        G.pt(jq[0], jq[1], jq[2], 12, 1, .9, .72, .95);
+        const qN = sky(jAz, jAlt + .14, RR), qS = sky(jAz, jAlt - .14, RR);
+        G.pt(qN[0], qN[1], qN[2], 7, .82, .56, .36, .65);
+        G.pt(qS[0], qS[1], qS[2], 7, .82, .56, .36, .65);
+        // Four Galilean moons in a line (Europa -7.9, Io +2.7, Ganymede +5.1, Callisto +13.2 J-radii)
+        const moons = [
+          [-7.9, .86, .88, .95, 3.3],
+          [2.7, 1, .86, .48, 3.6],
+          [5.1, .84, .82, .74, 3.8],
+          [13.2, .72, .7, .68, 3.2]
+        ];
+        for (const [mr, r, g, b, sz] of moons) {
+          const mq = sky(jAz + mr * .11, jAlt - mr * .02, RR);
+          G.pt(mq[0], mq[1], mq[2], sz, r, g, b, .88);
+        }
+        // Mars (+0.7, 1.4 deg away, small orange disc) & Regulus (轩辕十四) nearby
+        const maq = sky(jAz - 1.35, jAlt - .35, RR);
+        G.pt(maq[0], maq[1], maq[2], 6.2, 1, .46, .24, .88);
+        const rq = sky(jAz + 2.4, jAlt + 1.1, RR);
+        G.pt(rq[0], rq[1], rq[2], 7.5, .76, .86, 1, .85);
+      }
+    }
+
+    // Target 4: Saturn (+0.6, az ~ 156, alt ~ 26) — ~6 deg ring tilt: thin bright line through the ball
+    {
+      const sAz = 156, sAlt = 26;
+      if (angSep(caz, calt, sAz, sAlt) < 9) {
+        const sq = sky(sAz, sAlt, RR);
+        G.pt(sq[0], sq[1], sq[2], 9.5, .98, .88, .64, .92);
+        for (let k = -4; k <= 4; k++) {
+          if (k === 0) continue;
+          const tilt = k * .105; // ~6 deg tilt
+          const rq = sky(sAz + k * .24, sAlt + tilt, RR);
+          G.pt(rq[0], rq[1], rq[2], 4.2, 1, .95, .78, .78);
+        }
+      }
+    }
+
+    // Target 5: 飞镜 (feijing.js) panels: feijing's az pi/2 - 0.12 points east and a little south, i.e. game az +6.9, alt 47 (el .82)
+    {
+      const fAz = 6.9, fAlt = 47;
+      if (angSep(caz, calt, fAz, fAlt) < 10) {
+        const fq = sky(fAz, fAlt, RR);
+        G.pt(fq[0], fq[1], fq[2], 14, .65, .92, 1, .55);
+        for (let k = -1; k <= 1; k++) {
+          const pq = sky(fAz + k * 1.1, fAlt + (k % 2) * .45, RR);
+          G.pt(pq[0], pq[1], pq[2], 8.5, .78, .96, 1, .82);
+        }
+      }
+    }
+
+    // Quiet fu-style label when landing on a target
+    const TARGETS = [
+      { id: 'm31', az: 199.5, alt: 51, line: '河汉之侧，星云如卵。' },
+      { id: 'pleiades', az: 108, alt: 70.5, line: '昴宿如未化之霜数粒。' },
+      { id: 'jupmars', az: -7.0, alt: 13.5, line: '岁星荧惑，并照轩辕。' },
+      { id: 'saturn', az: 156, alt: 26, line: '镇星贯环，其倾微侧。' },
+      { id: 'feijing', az: 6.9, alt: 47, line: '飞镜悬空，宝鉴分明。' }
+    ];
+    let hitLine = '';
+    for (const tg of TARGETS) {
+      if (angSep(caz, calt, tg.az, tg.alt) < 3.6) {
+        A.found[tg.id] = true;
+        hitLine = tg.line;
+        break;
+      }
+    }
+    if (hitLine) A.label = hitLine;
+    if (A.label) A.hud = A.label;
+  }
 }
+// (integration) the eyepiece mask comes down whenever the 观星 act is not in the eyepiece, including when the player ends the act early
+(LF.onFrame = LF.onFrame || []).push(() => { const el = document.getElementById('lfScope'); if (el && !(LF.act && LF.act.m === 8 && LF.act.inScope)) el.remove(); });
 
 // ---------- 十二月 呵气: outside the old depot. The play is still on; then the doors open, and nobody goes home
 function breath() {
-  const d = spots.depot || [123, 5.45, 81.5], by = d[1] - .45, t = A.t, dt = A.dt, LP = [123.1, by + 2.5, 83.2], N2 = 12;
-  if (first('i')) { A.hint = '按住：呵气'; A.look = true; A.hud = '旧驿之戏，夜夜客满。'; A.pf = []; A.cloud = 0; A.br = 0; A.gr = []; A.nx = 0; }
+  const d = spots.depot || [123, 5.45, 81.5], by = d[1] - .45, t = A.t, dt = A.dt;
+  const LP = [123.1, by + 2.5, 83.2], N2 = 12;
+
+  // --- 1. State & beats (0: play still on, hold to breathe; 1: doors open, greet & mingle under lamp)
+  if (first('i')) {
+    A.hint = '按住：呵气'; A.look = true;
+    A.hud = '旧驿之戏，夜夜客满。';
+    A.pf = []; A.cloud = 0; A.br = 0; A.gr = []; A.nx = 0; A.hold = 0; A.open = 0;
+  }
   eye(125.1, by + 1.05, 86.2, 123.2, by + 1.35, 81);
-  // your own breath: a hold lets it out; it rises, and drifts in under the lamp
-  if (GS.down && GS.t > .2) { if (first('pf' + Math.floor(A.br))) sfx('puff'); if (t > A.nx) { A.nx = t + .11; const p = vs((hash2(A.pf.length, 361) - .5) * .08, -.13, .42); A.pf.push([p[0], p[1], p[2], t, F[0], F[2]]); } A.hold = GS.t; }
-  else if (A.hold > .5) { A.br++; A.cloud = Math.min(1, A.cloud + .14); A.hold = 0; } else A.hold = 0;
-  A.pf = A.pf.filter(p => t - p[3] < 3.6); for (const p of A.pf) { const a = t - p[3], w = ease((a - .9) / 2.4); Sm.pt(lerp(p[0] + p[4] * a * .7, LP[0], w), lerp(p[1] + a * .22, LP[1] - .5, w), lerp(p[2] + p[5] * a * .7, LP[2], w), .05 + a * .16 + w * .5, .95, .96, 1, .3 * (1 - a / 3.6)); }
-  if (A.s === 0) { for (const q of [.9, 3.1]) if (st > q && first('lg' + q)) sfx('laugh', .5); if ((A.br >= 1 && st > 3) || st > 6.5) { go(1); A.hint = '点人：招呼；按住：呵气'; A.hud = ''; end(16); } }
-  else { if (st > .3 && first('dr')) { sfx('door'); sfx('cheer', .5); A.open = 1; } if (st > 7.5) A.hud = '既散，犹恋恋不去，灯下呵气成团。'; A.cloud = Math.min(1, A.cloud + dt * .035); }
-  // the lamp they stand under
-  M.box(LP[0], by + 1.25, LP[2], .1, 2.5, .1, [.12, .12, .13]); M.box(LP[0], LP[1] + .1, LP[2], .26, .3, .26, [1, .82, .5]); M.box(LP[0], LP[1] + .29, LP[2], .34, .06, .34, [.12, .12, .13]);
-  G.pt(LP[0], LP[1] + .1, LP[2], 2.6, 1, .8, .45, 1); G.pt(LP[0], LP[1], LP[2], 9, 1, .7, .35, .22); G.pt(LP[0], by + .15, LP[2], 11, 1, .68, .34, .2); G.pt(LP[0] - 1.2, by + .9, LP[2] - .6, 8, 1, .68, .34, .12); G.pt(LP[0] + 1.2, by + .9, LP[2] + .3, 8, 1, .68, .34, .12);
-  for (let k = 0; k < 8; k++) { const a = k * .785 + t * .15, r = .3 + .5 * hash2(k, 362); Sm.pt(LP[0] + Math.cos(a) * r, LP[1] - .55 + Math.sin(t * .6 + k) * .1 + hash2(k, 363) * .3, LP[2] + Math.sin(a) * r, (.5 + .9 * hash2(k, 364)) * (.25 + A.cloud), .95, .96, 1, .5 * A.cloud); }   // the breath of all of them, gathered
-  for (let k = 0; k < 60; k++) { const v = fr(t * .09 + hash2(k, 321)), x = 119.5 + hash2(k, 322) * 9 + Math.sin(t * .5 + k) * .3, z = 79.3 + hash2(k, 323) * 8; Sm.pt(x, by + (1 - v) * 6, z, .11, 1, 1, 1, .75 * sst(0, 6, t)); }   // by evening it means to snow
-  if (A.s === 1 && st > .3) { const op = ease((st - .3) / .6); M.box(124, by + .78, 79.06, .8 * op, 1.56, .05, [1, .82, .5]); G.pt(124, by + .9, 79.3, 5, 1, .75, .4, .45 * op);
-    const pos = []; for (let k = 0; k < N2; k++) { const a = k * .524 + .3, r = .95 + 1.5 * hash2(k, 324); let sx = LP[0] + Math.cos(a) * r, sz = LP[2] + Math.sin(a) * r * .8; if (Math.hypot(sx - 125.1, sz - 86.2) < 1.7) { sx -= 1.2; sz -= .9; } const v = ease((st - .8 - k * .45) / 2.6), x = lerp(124, sx, v), z = lerp(79.5, sz, v); pos.push([x, z, v, sx, sz]); }
-    if (TAP) { let b = -1, bd = .28; pos.forEach((p, k) => { if (p[2] < 1) return; const q = ndc(p[0], by + .9, p[1]); if (q) { const dd = Math.hypot(q[0] - TAP.x, (q[1] - TAP.y) * .6); if (dd < bd) { bd = dd; b = k; } } }); if (b >= 0) { A.gr[b] = t; sfx('laugh'); A.cloud = Math.min(1, A.cloud + .08); } }
-    pos.forEach((p, k) => { if (st < .8 + k * .45) return; const x = p[0], z = p[1], on = x > 121.5 && x < 124.5 && z > 80.6 && z < 82.4, yy = by + (on ? .45 : 0), g = A.gr[k] ? t - A.gr[k] : 99, hi = g < 1.6, mate = pos[k % 2 ? k - 1 : k + 1], hd = hi ? Math.atan2(86.2 - z, 125.1 - x) : Math.atan2(mate[4] - p[4], mate[3] - p[3]);
-      if (p[2] < 1) { person(x, z, COAT[k % 6], .9, yy, Math.atan2(p[4] - 79.5, p[3] - 124)); return; }
-      const hop = hi ? Math.abs(Math.sin(g * 7)) * .1 : 0; person(x, z, COAT[k % 6], .9, yy + hop); if (hi) M.box(x - Math.sin(hd) * .2, yy + hop + .98, z + Math.cos(hd) * .2, .08, .34, .08, COAT[k % 6]);   // greeted: a wave, a laugh, a cloud
-      const a = fr(t * .28 + k * .37 + (hi ? g : 0)), big = hi ? 1.8 : 1, w = ease((a - .35) / .65); Sm.pt(lerp(x + Math.cos(hd) * (.2 + a * .3), LP[0], w * .6), lerp(yy + .95 + a * .5, LP[1] - .5, w * .6), lerp(z + Math.sin(hd) * (.2 + a * .3), LP[2], w * .6), (.3 + a * .7) * big, .95, .96, 1, (1 - a) * .7); }); }
+
+  // Your own breath: hold to exhale; it expands softly, rises, and drifts under the lamp
+  if (GS.down && GS.t > .2) {
+    if (first('pf' + Math.floor(A.br))) sfx('puff');
+    if (t > A.nx) {
+      A.nx = t + .11;
+      const p = vs((hash2(A.pf.length, 361) - .5) * .07, -.13, .44);
+      A.pf.push([p[0], p[1], p[2], t, F[0], F[2]]);
+    }
+    A.hold = GS.t;
+  } else if (A.hold > .5) {
+    A.br++;
+    A.cloud = Math.min(1, A.cloud + .15);
+    A.hold = 0;
+  } else {
+    A.hold = 0;
+  }
+
+  A.pf = A.pf.filter(p => t - p[3] < 3.6);
+  for (const p of A.pf) {
+    const a = t - p[3], w = ease(cl((a - .9) / 2.4, 0, 1));
+    const px = lerp(p[0] + p[4] * a * .72, LP[0], w);
+    const py = lerp(p[1] + a * .24, LP[1] - .5, w);
+    const pz = lerp(p[2] + p[5] * a * .72, LP[2], w);
+    Sm.pt(px, py, pz, .05 + a * .15 + w * .48, .96, .97, 1, .32 * (1 - a / 3.6));
+  }
+
+  if (A.s === 0) {
+    for (const q of [.9, 3.1]) if (st > q && first('lg' + q)) sfx('laugh', .5);
+    if ((A.br >= 1 && st > 3) || st > 6.5) {
+      go(1);
+      A.hint = '点人：招呼；按住：呵气';
+      A.hud = '';
+      end(16);
+    }
+  } else {
+    if (st > .3 && first('dr')) { sfx('door'); sfx('cheer', .5); A.open = 1; }
+    if (st > 7.5) A.hud = '既散，犹恋恋不去，灯下呵气成团。';
+    A.cloud = Math.min(1, A.cloud + dt * .038);
+  }
+
+  // --- 2. Depot post lamp, gathered breath cloud & gentle evening snow
+  M.box(LP[0], by + 1.25, LP[2], .1, 2.5, .1, [.12, .12, .13]);
+  M.box(LP[0], LP[1] + .1, LP[2], .26, .3, .26, [1, .82, .5]);
+  M.box(LP[0], LP[1] + .29, LP[2], .34, .06, .34, [.12, .12, .13]);
+  G.pt(LP[0], LP[1] + .1, LP[2], 2.6, 1, .8, .45, 1);
+  G.pt(LP[0], LP[1], LP[2], 9.2, 1, .7, .35, .24);
+  G.pt(LP[0], by + .15, LP[2], 11.2, 1, .68, .34, .22);
+  G.pt(LP[0] - 1.2, by + .9, LP[2] - .6, 8, 1, .68, .34, .13);
+  G.pt(LP[0] + 1.2, by + .9, LP[2] + .3, 8, 1, .68, .34, .13);
+
+  // Shared breath gathering into a soft cloud under the lamp
+  for (let k = 0; k < 10; k++) {
+    const a = k * .628 + t * .16, r = .28 + .52 * hash2(k, 362);
+    const cx = LP[0] + Math.cos(a) * r + Math.sin(t * .4 + k) * .08;
+    const cy = LP[1] - .52 + Math.sin(t * .65 + k) * .11 + hash2(k, 363) * .32;
+    const cz = LP[2] + Math.sin(a) * r + Math.cos(t * .35 + k) * .08;
+    Sm.pt(cx, cy, cz, (.48 + .85 * hash2(k, 364)) * (.25 + A.cloud), .96, .97, 1, .52 * A.cloud);
+  }
+
+  // Evening snow drifting down across the depot yard
+  const snowA = .75 * sst(0, 6, t);
+  for (let k = 0; k < 64; k++) {
+    const v = fr(t * .09 + hash2(k, 321));
+    const x = 119.5 + hash2(k, 322) * 9 + Math.sin(t * .5 + k) * .32;
+    const z = 79.3 + hash2(k, 323) * 8;
+    Sm.pt(x, by + (1 - v) * 6, z, .11, 1, 1, 1, snowA);
+  }
+
+// --- 3. Opening depot doors, warm spill & twelve guests stepping out / greeting on tap
+  if (A.s === 1 && st > .3) {
+    const op = ease(cl((st - .3) / .6, 0, 1));
+    M.box(124, by + .78, 79.06, .8 * op, 1.56, .05, [1, .82, .5]);
+    G.pt(124, by + .9, 79.3, 5.4, 1, .75, .4, .48 * op);
+
+    const pos = [];
+    for (let k = 0; k < N2; k++) {
+      const a = k * .524 + .3, r = .95 + 1.5 * hash2(k, 324);
+      let sx = LP[0] + Math.cos(a) * r, sz = LP[2] + Math.sin(a) * r * .8;
+      if (Math.hypot(sx - 125.1, sz - 86.2) < 1.7) { sx -= 1.2; sz -= .9; }
+      const v = ease(cl((st - .8 - k * .45) / 2.6, 0, 1));
+      const x = lerp(124, sx, v), z = lerp(79.5, sz, v);
+      pos.push([x, z, v, sx, sz]);
+    }
+    A.gpos = pos; A.gby = by;   // (integration) for the 看一遍 fingertip, which taps a guest who has arrived
+
+    if (TAP) {
+      let b = -1, bd = .28;
+      pos.forEach((p, k) => {
+        if (p[2] < 1) return;
+        const q = ndc(p[0], by + .9, p[1]);
+        if (q) {
+          const dd = Math.hypot(q[0] - TAP.x, (q[1] - TAP.y) * .6);
+          if (dd < bd) { bd = dd; b = k; }
+        }
+      });
+      if (b >= 0) {
+        A.gr[b] = t;
+        sfx('laugh');
+        A.cloud = Math.min(1, A.cloud + .08);
+      }
+    }
+
+    pos.forEach((p, k) => {
+      if (st < .8 + k * .45) return;
+      const x = p[0], z = p[1];
+      const on = x > 121.5 && x < 124.5 && z > 80.6 && z < 82.4;
+      const yy = by + (on ? .45 : 0);
+      const g = A.gr[k] !== undefined ? t - A.gr[k] : 99;
+      const hi = g < 1.6;
+      const mate = pos[k % 2 ? k - 1 : k + 1];
+      const hd = hi
+        ? Math.atan2(86.2 - z, 125.1 - x)
+        : Math.atan2(mate[4] - p[4], mate[3] - p[3]);
+
+      if (p[2] < 1) {
+        person(x, z, COAT[k % 6], .9, yy, Math.atan2(p[4] - 79.5, p[3] - 124));
+        return;
+      }
+
+      const hop = hi ? Math.abs(Math.sin(g * 7)) * .1 : 0;
+      person(x, z, COAT[k % 6], .9, yy + hop, hd);
+      if (hi) {
+        M.box(
+          x - Math.sin(hd) * .2,
+          yy + hop + .98,
+          z + Math.cos(hd) * .2,
+          .08, .34, .08,
+          COAT[k % 6]
+        );
+      }
+
+      // Individual exhaled breath drifting toward the lamp
+      const a = fr(t * .28 + k * .37 + (hi ? g : 0));
+      const big = hi ? 1.8 : 1;
+      const w = ease(cl((a - .35) / .65, 0, 1));
+      Sm.pt(
+        lerp(x + Math.cos(hd) * (.2 + a * .3), LP[0], w * .6),
+        lerp(yy + .95 + a * .5, LP[1] - .5, w * .6),
+        lerp(z + Math.sin(hd) * (.2 + a * .3), LP[2], w * .6),
+        (.3 + a * .7) * big,
+        .95, .96, 1,
+        (1 - a) * .7
+      );
+    });
+  }
 }
 
 // ---------- 一月 拨烬: the fire was banked for the night; at first light rake the ash off, and one breath brings it back
 function rake() {
   const px = 84.5, pz = 49.5, y = gy(px, pz), t = A.t, dt = A.dt;
-  if (first('i')) { A.hint = '来回拖：拨开灰'; A.look = false; A.rk = 0; A.bl = 0; A.clock = 7.5; A.pm = 0; A.sc = 0; }
-  { const up = A.s === 2 ? ease((st - 4.5) / 2.6) : 0; eye(83.4, y + .82 + .2 * up, 48.4, lerp(px, 87.8, up), y + .1 + 1.5 * up, lerp(pz, 52.8, up)); }
+
+  // --- 1. State & beats (0: rake ash off banked coals, 1: hold to blow back to life, 2: rekindled fire + chimneys + runner)
+  if (first('i')) {
+    A.hint = '来回拖：拨开灰'; A.look = false;
+    A.rk = 0; A.bl = 0; A.clock = 7.5; A.pm = 0; A.sc = 0; A.blow = 0;
+  }
+  {
+    const up = A.s === 2 ? ease(cl((st - 4.5) / 2.6, 0, 1)) : 0;
+    eye(
+      83.4, y + .82 + .2 * up, 48.4,
+      lerp(px, 87.8, up), y + .1 + 1.5 * up, lerp(pz, 52.8, up)
+    );
+  }
+
   let sx = Math.sin(t * 1.1) * .15;
-  if (A.s === 0) { if (GS.down) { const dm = Math.max(0, GS.moved - A.pm); A.pm = GS.moved; A.rk += dm * 1.5; A.sc += dm; sx = cl(GS.dx * 4, -1, 1); if (A.sc > .09) { A.sc = 0; sfx('scrape'); } } else { A.pm = 0; if (st > 5.5) { A.rk += dt * .3; sx = Math.sin(t * 5); if (fr(t * 1.6) < dt * 1.6) sfx('scrape'); } } if (A.rk >= 1) { A.rk = 1; go(1); A.hint = '按住：吹'; A.hud = '余烬犹红。'; } }
-  else if (A.s === 1) { const hold = GS.down ? GS.t > .1 : A.idle > 5; if (hold) { A.bl += dt / 2.8; if (fr(t * 1.5) < dt * 1.5 || first('pf')) sfx('puff', .7); } if (A.bl >= 1) { go(2); A.hint = ''; A.look = true; A.hud = '一吹复燃。'; sfx('whoosh'); end(12); } A.blow = hold ? 1 : 0; }
-  else { A.bl = 1; A.clock = lerp(7.5, 8.4, ease(st / 10)); if (st > 5.5) A.hud = '先人薪尽，其火犹传。'; if (hash2(Math.floor(t * 3), 331) > .65 && first('cr' + Math.floor(t * 3))) sfx('crack', .5); }
-  const rk = A.rk, bl = A.bl, br = A.s === 1 && A.blow ? .5 + .5 * Math.sin(t * 5) : 0;
-  for (let k = 0; k < 8; k++) { const a = k * .785; M.box(px + Math.cos(a) * .66, y + .09, pz + Math.sin(a) * .66, .3, .18, .22, STONE, a + 1.57); }
+  if (A.s === 0) {
+    if (GS.down) {
+      const dm = Math.max(0, GS.moved - A.pm);
+      A.pm = GS.moved;
+      A.rk += dm * 1.55;
+      A.sc += dm;
+      sx = cl(GS.dx * 4, -1, 1);
+      if (A.sc > .09) { A.sc = 0; sfx('scrape'); }
+    } else {
+      A.pm = 0;
+      if (st > 5.5) {
+        A.rk += dt * .32;
+        sx = Math.sin(t * 5);
+        if (fr(t * 1.6) < dt * 1.6) sfx('scrape');
+      }
+    }
+    if (A.rk >= 1) {
+      A.rk = 1; go(1);
+      A.hint = '按住：吹';
+      A.hud = '余烬犹红。';
+    }
+  } else if (A.s === 1) {
+    const hold = GS.down ? GS.t > .1 : A.idle > 5;
+    A.blow += ((hold ? 1 : 0) - A.blow) * Math.min(1, dt * 8);
+    if (hold) {
+      A.bl += dt / 2.75;
+      if (fr(t * 1.5) < dt * 1.5 || first('pf')) sfx('puff', .7);
+    }
+    if (A.bl >= 1) {
+      go(2); A.hint = ''; A.look = true;
+      A.hud = '一吹复燃。';
+      sfx('whoosh');
+      end(12);
+    }
+  } else {
+    A.bl = 1;
+    A.blow *= Math.exp(-dt * 4);
+    A.clock = lerp(7.5, 8.45, ease(cl(st / 10, 0, 1)));
+    if (st > 5.5) A.hud = '先人薪尽，其火犹传。';
+    if (hash2(Math.floor(t * 3), 331) > .65 && first('cr' + Math.floor(t * 3))) sfx('crack', .5);
+  }
+
+  const rk = A.rk, bl = A.bl, br = A.s === 1 && A.blow > .2 ? .5 + .5 * Math.sin(t * 5) : 0;
+
+  // --- 2. Stone ring, ash bed, glowing coals, parted ash & compact poker
+  for (let k = 0; k < 8; k++) {
+    const a = k * .785;
+    M.box(px + Math.cos(a) * .66, y + .09, pz + Math.sin(a) * .66, .3, .18, .22, STONE, a + 1.57);
+  }
   M.box(px, y + .02, pz, 1.1, .04, 1.1, [.08, .08, .08]);
-  for (let k = 0; k < 10; k++) { const a = hash2(k, 341) * TAU, r = .08 + hash2(k, 342) * .3, e = rk * (.45 + .55 * hash2(k, 343)), hot = Math.min(1, e * (.5 + .5 * bl + .3 * br)); M.box(px + Math.cos(a) * r, y + .06, pz + Math.sin(a) * r, .13, .07, .11, [lerp(.14, 1, hot), lerp(.05, .2 + .35 * bl, hot), lerp(.04, .05 + .1 * bl, hot)], a); G.pt(px + Math.cos(a) * r, y + .11, pz + Math.sin(a) * r, .9 + bl, 1, .3 + .25 * bl, .08, hot * (.35 + .45 * bl + .2 * br) * (.8 + .2 * Math.sin(t * 6 + k))); }   // the coals under the ash
-  for (let k = 0; k < 16; k++) { const a = hash2(k, 344) * TAU, r = .06 + hash2(k, 345) * .34, o = rk * (.2 + .32 * hash2(k, 346)); M.box(px + Math.cos(a) * (r + o), y + .1 - .03 * rk, pz + Math.sin(a) * (r + o), .2 * (1 - .35 * rk), .07 * (1 - .5 * rk), .17 * (1 - .35 * rk), k % 3 ? [.6, .6, .61] : [.74, .74, .75], a); }   // the ash that kept them
-  { const h = vs(.28, -.26, .46), tip = [px + R[0] * sx * .42 - F[0] * .05, y + .1, pz + R[2] * sx * .42 - F[2] * .05]; if (A.s < 2) { stick(h, tip, .03, [.12, .12, .13]); M.box(h[0], h[1], h[2], .09, .1, .09, [.3, .2, .16]); } if (A.s === 0 && GS.down && Math.abs(sx) > .1) Sm.pt(tip[0], y + .2, tip[2], .5, .62, .62, .63, .3); }   // the poker
-  if (A.s >= 1) { const n = Math.floor(bl * 8) + (br > 0 ? 5 : 0); for (let k = 0; k < n; k++) { const v = fr(t * (1.1 + hash2(k, 347)) + k * .37); G.pt(px + Math.sin(k + t) * .25 + v * .3 * Math.sin(k), y + .15 + v * (.7 + .9 * bl), pz + Math.cos(k * 2) * .25, .2, 1, .6, .16, (1 - v) * .8); } }
-  if (A.s === 2) { const f = ease(st / 2); M.box(px, y + .2, pz, .8, .15, .17, WOOD, .5); M.box(px, y + .3, pz, .75, .14, .16, [.4, .28, .17], -.6); for (let k = 0; k < 9; k++) { const v = fr(t * 1.6 + k * .21); G.pt(px + Math.sin(t * 9 + k) * .24 * (1 - v * .6), y + .3 + v * (.3 + .42 * f), pz + Math.cos(t * 7 + k * 2) * .24 * (1 - v * .6), 1.0 * (1 - v * .5) * f, 1, .42 + .25 * hash2(k, 348), .08, .5); } G.pt(px, y + .3, pz, 4, 1, .45, .12, .08 * f);
-    for (let k = 0; k < 6; k++) { const v = fr(t * .3 + k / 6); Sm.pt(px + Math.sin(k) * .2, y + .8 + v * 6, pz, .6 + v * 2, .62, .6, .58, .28 * (1 - v)); }
-    LF.chim.forEach((c, i) => { if (Math.hypot(c[0] - px, c[2] - pz) > 13) return; const on = ease((st - 1.5 - (i % 5) * .9) / 2); for (let k = 0; k < 4; k++) { const v = fr(t * .16 + k / 4 + i * .13); Sm.pt(c[0] + v * 1.2, c[1] + .4 + v * 5, c[2], 1 + v * 2.2, .86, .86, .88, .32 * on * (1 - v)); } });   // the neighbours' chimneys start one by one
-    if (st > 5 && st < 11) { const x = lerp(80, 94, (st - 5) / 6), a = fr(t * 1.4); person(x, 52.4, COAT[2], .95, gy(x, 52.4), 0); Sm.pt(x + .35 + a * .2, gy(x, 52.4) + .95 + a * .3, 52.4, .22 + a * .4, .95, .96, 1, .5 * (1 - a)); } }   // an early runner goes by
+
+  for (let k = 0; k < 10; k++) {
+    const a = hash2(k, 341) * TAU;
+    const r = .08 + hash2(k, 342) * .3;
+    const e = rk * (.45 + .55 * hash2(k, 343));
+    const hot = Math.min(1, e * (.5 + .5 * bl + .3 * br));
+    const cx = px + Math.cos(a) * r, cz = pz + Math.sin(a) * r;
+    M.box(cx, y + .06, cz, .13, .07, .11, [lerp(.14, 1, hot), lerp(.05, .2 + .35 * bl, hot), lerp(.04, .05 + .1 * bl, hot)], a);
+    G.pt(cx, y + .11, cz, .92 + bl, 1, .3 + .25 * bl, .08, hot * (.35 + .45 * bl + .2 * br) * (.8 + .2 * Math.sin(t * 6 + k)));
+  }
+
+  for (let k = 0; k < 16; k++) {
+    const a = hash2(k, 344) * TAU;
+    const r = .06 + hash2(k, 345) * .34;
+    const o = rk * (.2 + .32 * hash2(k, 346));
+    const ashTone = k % 3 ? [.6, .6, .61] : [.74, .74, .75];
+    M.box(
+      px + Math.cos(a) * (r + o), y + .1 - .03 * rk, pz + Math.sin(a) * (r + o),
+      .2 * (1 - .35 * rk), .07 * (1 - .5 * rk), .17 * (1 - .35 * rk),
+      ashTone, a
+    );
+  }
+
+  {
+    const h = vs(.26, -.25, .48);
+    const tip = [px + R[0] * sx * .42 - F[0] * .05, y + .1, pz + R[2] * sx * .42 - F[2] * .05];
+    if (A.s < 2) {
+      stick(h, tip, .024, [.12, .12, .13]);
+      M.box(h[0], h[1], h[2], .065, .07, .065, [.3, .2, .16]);
+    }
+    if (A.s === 0 && GS.down && Math.abs(sx) > .1) {
+      Sm.pt(tip[0], y + .2, tip[2], .48, .62, .62, .63, .3);
+    }
+  }
+
+// --- 3. Sparks while fanning/blowing, then rekindled logs, flames, smoke, chimneys & morning runner
+  if (A.s >= 1) {
+    const n = Math.floor(bl * 8) + (br > 0 ? 5 : 0);
+    for (let k = 0; k < n; k++) {
+      const v = fr(t * (1.1 + hash2(k, 347)) + k * .37);
+      G.pt(
+        px + Math.sin(k + t) * .25 + v * .3 * Math.sin(k),
+        y + .15 + v * (.7 + .9 * bl),
+        pz + Math.cos(k * 2) * .25,
+        .2, 1, .6, .16, (1 - v) * .8
+      );
+    }
+  }
+
+  if (A.s === 2) {
+    const f = ease(cl(st / 2, 0, 1));
+    M.box(px, y + .2, pz, .8, .15, .17, WOOD, .5);
+    M.box(px, y + .3, pz, .75, .14, .16, [.4, .28, .17], -.6);
+    for (let k = 0; k < 9; k++) {
+      const v = fr(t * 1.6 + k * .21);
+      G.pt(
+        px + Math.sin(t * 9 + k) * .24 * (1 - v * .6),
+        y + .3 + v * (.3 + .42 * f),
+        pz + Math.cos(t * 7 + k * 2) * .24 * (1 - v * .6),
+        1.0 * (1 - v * .5) * f, 1, .42 + .25 * hash2(k, 348), .08, .5
+      );
+    }
+    G.pt(px, y + .3, pz, 4, 1, .45, .12, .08 * f);
+
+    for (let k = 0; k < 6; k++) {
+      const v = fr(t * .3 + k / 6);
+      Sm.pt(px + Math.sin(k) * .2, y + .8 + v * 6, pz, .6 + v * 2, .62, .6, .58, .28 * (1 - v));
+    }
+
+    // Neighbouring chimneys start smoking one by one
+    LF.chim.forEach((c, i) => {
+      if (Math.hypot(c[0] - px, c[2] - pz) > 13) return;
+      const on = ease(cl((st - 1.5 - (i % 5) * .9) / 2, 0, 1));
+      for (let k = 0; k < 4; k++) {
+        const v = fr(t * .16 + k / 4 + i * .13);
+        Sm.pt(c[0] + v * 1.2, c[1] + .4 + v * 5, c[2], 1 + v * 2.2, .86, .86, .88, .32 * on * (1 - v));
+      }
+    });
+
+    // An early winter runner passes along the lane with a cold-air breath puff
+    if (st > 5 && st < 11) {
+      const x = lerp(80, 94, (st - 5) / 6), a = fr(t * 1.4);
+      person(x, 52.4, COAT[2], .95, gy(x, 52.4), 0);
+      Sm.pt(
+        x + .35 + a * .2,
+        gy(x, 52.4) + .95 + a * .3,
+        52.4,
+        .22 + a * .4, .95, .96, 1, .5 * (1 - a)
+      );
+    }
+  }
 }
 
 // ---------- 二月 滑橇: down the packed run on the west bluff and out across the frozen bog
 function sled() {
-  const CH = LF.chute, t = A.t, dt = A.dt, hY = LF.chuteY, RED2 = [.78, .16, .13], SK = [[31, 42.3], [33.5, 46.2]], kd = (x, z) => kind[I(cl(Math.floor(x), 0, LF.N - 1), cl(Math.floor(z), 0, LF.N - 1))];
-  if (first('i')) { A.hint = '向前拖：蹬出去'; A.look = false; A.x = 8.25; A.z = CH.z; A.v = 0; A.vz = 0; A.th = 0; A.roll = 0; A.wind = 0; A.air = -9; A.hit = [0, 0]; A.bump = -9; }
+  const CH = LF.chute, t = A.t, dt = A.dt, hY = LF.chuteY;
+  const RED2 = [.78, .16, .13], SK = [[31, 42.3], [33.5, 46.2]];
+  const kd = (x, z) => kind[I(cl(Math.floor(x), 0, LF.N - 1), cl(Math.floor(z), 0, LF.N - 1))];
+
+  // --- 1. State & steering (push forward to launch; drag left/right to steer & carve)
+  if (first('i')) {
+    A.hint = '向前拖：蹬出去'; A.look = false;
+    A.x = 8.25; A.z = CH.z; A.v = 0; A.vz = 0;
+    A.th = 0; A.roll = 0; A.wind = 0; A.air = -9;
+    A.hit = [0, 0]; A.bump = -9;
+  }
   const sx = GS.down ? cl(GS.dx * 4, -1, 1) : 0;
-  if (A.s === 0) { if ((REL && REL.dy < -.04) || TAP || st > 5.5) { go(1); A.v = 1.7; A.hint = '左右拖：转向'; sfx('swish'); sfx('cheer', .5); } }
-  else if (A.s === 1) {
-    if (A.x < CH.x1) { A.v += (A.x > CH.x0 ? 3.3 : .8) * dt; A.x += A.v * dt; A.vz += (sx * 4.4 - A.vz) * Math.min(1, dt * 4); A.z += A.vz * dt * cl(A.v / 3, 0, 1); A.th = Math.atan2(A.vz * .3, Math.max(1, A.v));   // on the run: gravity does the work, you choose the line
-      const lim = CH.hw - .55; if (Math.abs(A.z - CH.z) > lim) { A.z = CH.z + Math.sign(A.z - CH.z) * lim; if (Math.abs(A.vz) > 1) { A.shk = .05; sfx('thud', .5); } A.vz *= -.3; }
-      if (A.air < -1 && A.x > 17.2 && A.x < 18 && A.z > CH.z + .2) { A.air = t; sfx('swish'); } }
-    else { if (first('ice')) { sfx('thud', .4); A.shk = .03; } A.th += sx * 1.5 * dt; A.v = Math.max(0, A.v - (2.3 + A.v * .16) * dt);   // on the ice: the sled keeps what speed it has and goes where you lean
-      if (kd(A.x + Math.cos(A.th) * 1.8, A.z + Math.sin(A.th) * 1.8) !== K.BOG) { let d = Math.atan2(44 - A.z, 28 - A.x) - A.th; d = Math.atan2(Math.sin(d), Math.cos(d)); A.th += Math.sign(d) * Math.min(Math.abs(d), 3.4 * dt); if (t - A.bump > 1.5) { A.bump = t; sfx('rustle', .6); } }
-      const nx = A.x + Math.cos(A.th) * A.v * dt, nz = A.z + Math.sin(A.th) * A.v * dt; if (kd(nx, nz) === K.BOG) { A.x = nx; A.z = nz; } else A.v *= 1 - Math.min(1, dt * 4);
-      if (A.v < .4) { A.v = 0; go(2); A.hint = ''; end(8); } }
+
+  if (A.s === 0) {
+    if ((REL && REL.dy < -.04) || TAP || st > 5.5) {
+      go(1); A.v = 1.75; A.hint = '左右拖：转向';
+      sfx('swish'); sfx('cheer', .5);
+    }
+  } else if (A.s === 1) {
+    if (A.x < CH.x1) {
+      A.v += (A.x > CH.x0 ? 3.35 : .85) * dt;
+      A.x += A.v * dt;
+      A.vz += (sx * 4.4 - A.vz) * Math.min(1, dt * 4);
+      A.z += A.vz * dt * cl(A.v / 3, 0, 1);
+      A.th = Math.atan2(A.vz * .3, Math.max(1, A.v));
+      const lim = CH.hw - .55;
+      if (Math.abs(A.z - CH.z) > lim) {
+        A.z = CH.z + Math.sign(A.z - CH.z) * lim;
+        if (Math.abs(A.vz) > 1) { A.shk = .05; sfx('thud', .5); }
+        A.vz *= -.3;
+      }
+      if (A.air < -1 && A.x > 17.2 && A.x < 18 && A.z > CH.z + .2) {
+        A.air = t; sfx('swish');
+      }
+    } else {
+      if (first('ice')) { sfx('thud', .4); A.shk = .03; }
+      A.th += sx * 1.5 * dt;
+      A.v = Math.max(0, A.v - (2.25 + A.v * .15) * dt);
+      if (kd(A.x + Math.cos(A.th) * 1.8, A.z + Math.sin(A.th) * 1.8) !== K.BOG) {
+        let d = Math.atan2(44 - A.z, 28 - A.x) - A.th;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        A.th += Math.sign(d) * Math.min(Math.abs(d), 3.4 * dt);
+        if (t - A.bump > 1.5) { A.bump = t; sfx('rustle', .6); }
+      }
+      const nx = A.x + Math.cos(A.th) * A.v * dt, nz = A.z + Math.sin(A.th) * A.v * dt;
+      if (kd(nx, nz) === K.BOG) { A.x = nx; A.z = nz; }
+      else A.v *= 1 - Math.min(1, dt * 4);
+      if (A.v < .4) { A.v = 0; go(2); A.hint = ''; end(8); }
+    }
     if (A.air > 0 && t - A.air > .62) { A.air = -9; A.shk = .07; sfx('thud'); }
-    SK.forEach((p, k) => { if (!A.hit[k] && Math.hypot(A.x - p[0], A.z - p[1]) < 1) { A.hit[k] = t; sfx('laugh'); } }); }
-  else { if (st > 1.5) A.hud = '童子之橇，磨西坡光可鉴人。'; if (st > 2) A.look = true; if (st > .6 && first('ch2')) sfx('cheer', .5); }
-  A.wind = cl(A.v / 9, 0, 1); LF.fpFov = 12 * A.wind; A.roll += ((A.s === 1 ? -sx * .16 * cl(A.v / 4, 0, 1) : 0) - A.roll) * Math.min(1, dt * 5); LF.fpRoll = A.roll;
-  const air = A.air > 0 ? Math.sin((t - A.air) / .62 * Math.PI) * .55 : 0, x = A.x, z = A.z, sy = hY(x) + air, pitch = x < CH.x1 ? Math.atan2(hY(x + 1) - hY(x), 1) : 0;
-  let yaw = A.th; if (A.s === 2) { let d = Math.atan2(CH.z - z, 16 - x) - A.th; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = A.th + d * ease(st / 2); }
-  const c = Math.cos(yaw), n = Math.sin(yaw), back = A.s === 2 ? ease(st / 2) : 0;
-  eye(x - Math.cos(A.th) * .2, sy + .64 + Math.sin(t * 31) * .012 * A.wind, z - Math.sin(A.th) * .2, x + c * 4, lerp(hY(x + Math.cos(A.th) * 3.2) + air * .6 + .3, sy + .64 + Math.tan(Math.atan2(hY(15) + .8 - sy - .64, Math.hypot(15 - x, CH.z - z))) * 4, back), z + n * 4);
-  // the sled's nose, the rope, your mittens
-  if (A.s < 2 || st < 1) { const ct = Math.cos(A.th), nt = Math.sin(A.th), nx = x + ct * .62, nz = z + nt * .62, ny = hY(nx) + air + .1; M.box(nx, ny, nz, .55, .07, .46, RED2, -A.th, 0, pitch); M.box(nx + ct * .3, ny + .09 + pitch * .3, nz + nt * .3, .07, .2, .46, RED2, -A.th, 0, pitch);
-    for (const d of [-1, 1]) { const h = vs(d * .2, -.27, .46); M.box(h[0], h[1], h[2], .1, .1, .12, [.2, .32, .62]); stick(h, [nx + ct * .28 - nt * d * .2, ny + .12, nz + nt * .28 + ct * d * .2], .02, [.8, .75, .6]); } }
-  if (A.s === 1 && A.v > 2) for (let k = 0; k < 4; k++) Sm.pt(x - Math.cos(A.th) * (.3 + k * .35), sy + .2 + k * .08, z - Math.sin(A.th) * (.3 + k * .35) + (Math.abs(sx) > .2 ? -Math.sign(sx) * (.3 + k * .15) : Math.sin(k * 2) * .3), 1 + k * .3, .95, .97, 1, .32 * (1 - k / 4) * A.wind * (Math.abs(sx) > .2 ? 1.6 : 1));
-  for (let k = 0; k < 30; k++) { const X = (Math.floor(x / 1.6) + (k % 6) - 1) * 1.6 + hash2(k, 351) * .9, Z = x < CH.x1 ? CH.z + (hash2(Math.floor(X * 3), 352) - .5) * 5 : (Math.floor(z / 1.6) + Math.floor(k / 6) - 2) * 1.6 + hash2(k + Math.floor(X), 353) * .9; if (X < CH.x1 || kd(X, Z) === K.BOG) M.box(X, hY(X) + .02, Z, .14, .03, .1, [.8, .85, .92], k); }   // marks in the snow and scratches on the ice, so that the speed shows
-  M.box(17.6, hY(17.6) + .16, CH.z + 1.5, .9, .34, 2, SNOW, 0, 0, Math.atan2(hY(18.6) - hY(17.6), 1) + .35);   // a kicker built on one side of the run
-  for (let k = 0; k < 6; k++) { const kx = 10 + k * 2.9, kz = CH.z + (k % 2 ? 1 : -1) * (CH.hw + .6); cheerer(kx, kz, COAT[k % 6], .72, hY(kx) + .3, Math.atan2(z - kz, x - kx), k); }
-  for (let k = 0; k < 2; k++) person(6.6 + k * .5, CH.z + (k ? 1.3 : -1.2), SHIRT[k + 2], .72, gy(7, CH.z));
-  SK.forEach((p, k) => { const hop = A.hit[k] ? Math.max(0, Math.sin(Math.min(1, (t - A.hit[k]) / .6) * Math.PI)) * .4 : 0, a = t * .9 + k * 2; person(p[0] + Math.cos(a) * .5, p[1] + Math.sin(a) * .5 + (A.hit[k] ? (k % 2 ? .8 : -.8) * Math.min(1, (t - A.hit[k]) * 2) : 0), COAT[k + 2], .8, hY(30) - .06 + hop, a + 1.57); });   // skaters out on the ice
-  if (A.s === 2) { for (let k = 0; k < 12; k++) { const X = CH.x0 + .5 + k * 1, sp = Math.max(0, Math.sin(t * 2.2 + k * 1.9)); G.pt(X, hY(X) + .1, CH.z + (hash2(k, 353) - .5) * 4, 1.2, .95, .98, 1, sp * sp * .8); }
-    for (let k = 0; k < 2; k++) { const v = fr((st - .6 - k * 1.4) / 3.4), X = lerp(8.6, 31, v * v * .5 + v * .5), Z = CH.z + (k ? 1.2 : -1.1); if (st > .6 + k * 1.4) { M.box(X, hY(X) + .1, Z, .8, .14, .42, SHIRT[k + 4], 0, 0, Math.atan2(hY(X + 1) - hY(X), 1)); person(X, Z, COAT[k + 1], .7, hY(X) + .15); } } }
+    SK.forEach((p, k) => {
+      if (!A.hit[k] && Math.hypot(A.x - p[0], A.z - p[1]) < 1.15) {
+        A.hit[k] = t; sfx('laugh');
+      }
+    });
+  } else {
+    if (st > 1.5) A.hud = '童子之橇，磨西坡光可鉴人。';
+    if (st > 2) A.look = true;
+    if (st > .6 && first('ch2')) sfx('cheer', .5);
+  }
+
+  // --- 2. FOV, lean roll & first-person eye
+  A.wind = cl(A.v / 9, 0, 1);
+  LF.fpFov = 12 * A.wind;
+  A.roll += ((A.s === 1 ? -sx * .16 * cl(A.v / 4, 0, 1) : 0) - A.roll) * Math.min(1, dt * 5);
+  LF.fpRoll = A.roll;
+
+  const air = A.air > 0 ? Math.sin((t - A.air) / .62 * Math.PI) * .55 : 0;
+  const x = A.x, z = A.z, sy = hY(x) + air;
+  const pitch = x < CH.x1 ? Math.atan2(hY(x + 1) - hY(x), 1) : 0;
+  let yaw = A.th;
+  if (A.s === 2) {
+    let d = Math.atan2(CH.z - z, 16 - x) - A.th;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    yaw = A.th + d * ease(cl(st / 2, 0, 1));
+  }
+  const c = Math.cos(yaw), n = Math.sin(yaw), back = A.s === 2 ? ease(cl(st / 2, 0, 1)) : 0;
+  const lookY = lerp(
+    hY(x + Math.cos(A.th) * 3.2) + air * .6 + .3,
+    sy + .64 + Math.tan(Math.atan2(hY(15) + .8 - sy - .64, Math.hypot(15 - x, CH.z - z))) * 4,
+    back
+  );
+  eye(x - Math.cos(A.th) * .2, sy + .64 + Math.sin(t * 31) * .012 * A.wind, z - Math.sin(A.th) * .2, x + c * 4, lookY, z + n * 4);
+
+  // --- 3. Sled nose, tow lines, compact phone-sized mittens & snow/ice spray
+  if (A.s < 2 || st < 1) {
+    const ct = Math.cos(A.th), nt = Math.sin(A.th);
+    const nx = x + ct * .62, nz = z + nt * .62, ny = hY(nx) + air + .1;
+    M.box(nx, ny, nz, .55, .07, .46, RED2, -A.th, 0, pitch);
+    M.box(nx + ct * .3, ny + .09 + pitch * .3, nz + nt * .3, .07, .2, .46, RED2, -A.th, 0, pitch);
+    for (const d of [-1, 1]) {
+      const h = vs(d * .21, -.31, .52);
+      M.box(h[0], h[1], h[2], .055, .055, .062, [.2, .32, .62]);
+      stick(h, [nx + ct * .28 - nt * d * .2, ny + .12, nz + nt * .28 + ct * d * .2], .018, [.8, .75, .6]);
+    }
+  }
+  if (A.s === 1 && A.v > 2) {
+    const carve = Math.abs(sx) > .2 ? -Math.sign(sx) : 0;
+    for (let k = 0; k < 5; k++) {
+      const spx = x - Math.cos(A.th) * (.3 + k * .34);
+      const spz = z - Math.sin(A.th) * (.3 + k * .34) + (carve ? carve * (.3 + k * .15) : Math.sin(k * 2) * .3);
+      Sm.pt(spx, sy + .2 + k * .08, spz, 1 + k * .28, .95, .97, 1, .34 * (1 - k / 5) * A.wind * (carve ? 1.65 : 1));
+    }
+  }
+
+// --- 4. Snow/ice tracks, sideline kicker, spectators, starters & skaters on the frozen bog
+  for (let k = 0; k < 32; k++) {
+    const X = (Math.floor(x / 1.6) + (k % 6) - 1) * 1.6 + hash2(k, 351) * .9;
+    const Z = x < CH.x1
+      ? CH.z + (hash2(Math.floor(X * 3), 352) - .5) * 5
+      : (Math.floor(z / 1.6) + Math.floor(k / 6) - 2) * 1.6 + hash2(k + Math.floor(X), 353) * .9;
+    if (X < CH.x1 || kd(X, Z) === K.BOG) {
+      M.box(X, hY(X) + .02, Z, .14, .03, .1, [.8, .85, .92], k);
+    }
+  }
+
+  // Sideline snow kicker on one side of the run
+  M.box(17.6, hY(17.6) + .16, CH.z + 1.5, .9, .34, 2, SNOW, 0, 0, Math.atan2(hY(18.6) - hY(17.6), 1) + .35);
+
+  // Spectators cheering along the run & two starters at the top
+  for (let k = 0; k < 6; k++) {
+    const kx = 10 + k * 2.9, kz = CH.z + (k % 2 ? 1 : -1) * (CH.hw + .6);
+    cheerer(kx, kz, COAT[k % 6], .72, hY(kx) + .3, Math.atan2(z - kz, x - kx), k);
+  }
+  for (let k = 0; k < 2; k++) {
+    person(6.6 + k * .5, CH.z + (k ? 1.3 : -1.2), SHIRT[k + 2], .72, gy(7, CH.z));
+  }
+
+  // Skaters out on the ice (hop & veer slightly if your sled passes close)
+  SK.forEach((p, k) => {
+    const hitAge = A.hit[k] ? t - A.hit[k] : 99;
+    const hop = hitAge < .6 ? Math.max(0, Math.sin((hitAge / .6) * Math.PI)) * .42 : 0;
+    const dodge = hitAge < 1.2 ? (k % 2 ? .85 : -.85) * Math.min(1, hitAge * 2) : 0;
+    const a = t * .9 + k * 2;
+    const skx = p[0] + Math.cos(a) * .5;
+    const skz = p[1] + Math.sin(a) * .5 + dodge;
+    person(skx, skz, COAT[k + 2], .8, hY(30) - .06 + hop, a + 1.57);
+  });
+
+  // --- 5. Run-out ice glints, follow-up sledders & closing line
+  if (A.s === 2) {
+    for (let k = 0; k < 14; k++) {
+      const X = CH.x0 + .5 + k * .95;
+      const sp = Math.max(0, Math.sin(t * 2.2 + k * 1.9));
+      const gz = CH.z + (hash2(k, 353) - .5) * 4.2;
+      G.pt(X, hY(X) + .1, gz, 1.2, .95, .98, 1, sp * sp * .82);
+    }
+    for (let k = 0; k < 2; k++) {
+      const startT = .6 + k * 1.4;
+      if (st > startT) {
+        const v = fr((st - startT) / 3.4);
+        const X = lerp(8.6, 31, v * v * .5 + v * .5);
+        const Z = CH.z + (k ? 1.2 : -1.1);
+        const sPitch = Math.atan2(hY(X + 1) - hY(X), 1);
+        M.box(X, hY(X) + .1, Z, .8, .14, .42, SHIRT[k + 4], 0, 0, sPitch);
+        person(X, Z, COAT[k + 1], .7, hY(X) + .15);
+      }
+    }
+  }
+}
+
+// ---------- World February skiers & persistent snow tracks (Part 3)
+function worldSkiers(time, target) {
+  const snow = E.snow !== undefined ? E.snow : E.S;
+  if (E.m !== 11 || snow < 0.2) return;
+  const S = skiData();
+  let W = worldSkiers._w;
+  if (!W) { // One-time cache of track segments and 8 skier definitions
+    const segs = [], tmp = {};
+    const addXC = (tr, step) => { // Twin classic XC grooves along closed loops
+      for (let s = 0; s < tr.len; s += step) {
+        S.sample(tr, s, tmp);
+        const rx = -tmp.tz, rz = tmp.tx;
+        for (let d = -1; d <= 1; d += 2) {
+          const x = tmp.x + rx * d * 0.14, z = tmp.z + rz * d * 0.14;
+          segs.push([x, S.trackY(x, z), z, step * 0.96, 0.1, -tmp.th, tmp.pitch]);
+        }
+      }
+    };
+    addXC(S.bog, 2.2); addXC(S.golf, 2.4); addXC(S.woods, 2.6);
+    for (let lane = 0; lane < 2; lane++) { // Two sinusoidal S-carve ribbons down the west bluff
+      for (let s = 1.2; s < S.dh.len - 1.5; s += 1.6) {
+        S.sample(S.dh, s, tmp);
+        const ph = s * 0.34 + lane * 2.4, off = Math.sin(ph) * 1.65;
+        const dOff = Math.cos(ph) * 1.65 * 0.34, rx = -tmp.tz, rz = tmp.tx;
+        const x = tmp.x + rx * off, z = tmp.z + rz * off;
+        segs.push([x, S.trackY(x, z), z, 1.55, 0.16, -(tmp.th + Math.atan2(dOff, 1)), tmp.pitch]);
+      }
+    }
+    const skiers = [
+      // Downhill bluff skiers: [kind(0=dh,1=xc), track, speed, phase, coatIdx, carveAmp]
+      [0, S.dh, 3.6, 0.0, 0, 1.7], [0, S.dh, 3.2, 0.36, 1, -1.5], [0, S.dh, 3.9, 0.71, 2, 1.35],
+      // Cross-country skiers: Bog (2), Golf Course (2), West Woods (1)
+      [1, S.bog, 1.75, 0.1, 3, 0], [1, S.bog, 1.55, 0.58, 4, 0],
+      [1, S.golf, 1.85, 0.2, 1, 0], [1, S.golf, 1.65, 0.72, 5, 0],
+      [1, S.woods, 1.5, 0.35, 2, 0]
+    ];
+    const coats = [
+      [0.82, 0.2, 0.18], [0.18, 0.42, 0.78], [0.22, 0.56, 0.38],
+      [0.86, 0.54, 0.16], [0.58, 0.24, 0.64], [0.24, 0.58, 0.68]
+    ];
+    W = worldSkiers._w = {
+      segs, skiers, coats, p: {},
+      TRK: [0.76, 0.83, 0.92], SKI: [0.16, 0.28, 0.52], POLE: [0.22, 0.24, 0.28]
+    };
+  }
+
+  const fp = LF.fp, fx = fp ? (fp.x !== undefined ? fp.x : fp[0]) : 1e9, fz = fp ? (fp.z !== undefined ? fp.z : fp[2]) : 1e9;
+  const near = (x, z, r2) => ((x - target.x) ** 2 + (z - target.z) ** 2 < r2) || ((x - fx) ** 2 + (z - fz) ** 2 < r2);
+  const inSkiAct = typeof A !== 'undefined' && A && A.kind === 'ski' && fp;
+
+  // Persistent snow tracks (culled to 60 units from overview target or first-person eye)
+  let boxN = 0;
+  for (let i = 0; i < W.segs.length && boxN < 160; i++) {
+    const g = W.segs[i];
+    if (!near(g[0], g[2], 3600)) continue;
+    boxN++;
+    M.box(g[0], g[1], g[2], g[3], 0.03, g[4], W.TRK, g[5], 0, g[6]);
+  }
+
+  // World skiers out during daylight and early dusk
+  if (E.dayl <= 0.08) return;
+  for (let i = 0; i < W.skiers.length; i++) {
+    const sk = W.skiers[i], isXC = sk[0] === 1, tr = sk[1];
+    if (inSkiAct && !isXC) continue; // Keep bluff lane clear while player is actively skiing it
+    let x, z, y, th, pitch, roll = 0, carve = 0;
+    if (!isXC) {
+      const cyc = tr.len + 7.0; // Brief pause behind crest trees before next run
+      const s = (time * sk[2] + sk[3] * cyc) % cyc;
+      if (s > tr.len) continue;
+      S.sample(tr, s, W.p);
+      const ph = s * 0.34 + i * 2.1, off = Math.sin(ph) * sk[5], dOff = Math.cos(ph) * sk[5] * 0.34;
+      x = W.p.x - W.p.tz * off; z = W.p.z + W.p.tx * off; y = S.y(x, z);
+      th = W.p.th + Math.atan2(dOff, 1); pitch = W.p.pitch; carve = dOff; roll = cl(dOff * 0.35, -0.25, 0.25);
+    } else {
+      const s = (time * sk[2] + sk[3] * tr.len) % tr.len;
+      S.sample(tr, s, W.p);
+      x = W.p.x; z = W.p.z; y = W.p.y; th = W.p.th; pitch = W.p.pitch;
+    }
+    if (!near(x, z, 4200)) continue;
+
+    const ct = Math.cos(th), nt = Math.sin(th), rx = -nt, rz = ct;
+    const stride = isXC ? Math.sin(time * 2.6 + i * 1.9) : 0;
+    person(x, z, W.coats[sk[4]], 0.84, y, th);
+    for (let d = -1; d <= 1; d += 2) { // Twin skis + angled ski poles
+      const fwd = isXC ? d * stride * 0.24 : 0;
+      M.box(x + ct * fwd + rx * d * 0.13, y + 0.04, z + nt * fwd + rz * d * 0.13, 0.92, 0.04, 0.1, W.SKI, -th, roll, pitch);
+      const pFwd = isXC ? -d * stride * 0.22 : -0.18, pTilt = isXC ? -d * stride * 0.45 : -0.55;
+      M.box(x + ct * pFwd + rx * d * 0.34, y + 0.44, z + nt * pFwd + rz * d * 0.34, 0.03, 0.78, 0.03, W.POLE, -th, 0, pTilt);
+    }
+    if (!isXC && Math.abs(carve) > 0.36 && ((time * 10 + i * 3) | 0) % 2 === 0) { // Subtle downhill carve puff
+      const out = -Math.sign(carve);
+      Sm.pt(x + rx * out * 0.32 - ct * 0.3, y + 0.16, z + rz * out * 0.32 - nt * 0.3, 0.65, 0.95, 0.97, 1, 0.22);
+    }
+  }
+}
+LF.outdoorDraw = LF.outdoorDraw || []; LF.outdoorDraw.push(function (E0, time, target) { if (!LF.act || LF.act.ride) worldSkiers(time, target); });   // (integration) skiers and their tracks all February
+
+// (Gemini Neon, ski round 1, chat e0cf89bc5111a26e) February skiing: the shared geometry, then the game
+// ---------- Shared February ski geometry, smooth heights & spline courses (Part 1)
+function skiData() {
+  if (skiData._d) return skiData._d;
+  const N = LF.N || 176, BOG = typeof K !== 'undefined' ? K.BOG : 2;
+  const CH = LF.chute || { z: 44, hw: 2.8, x0: 9, x1: 22 };
+  const kd = (x, z) => kind[I(cl(Math.floor(x), 0, N - 1), cl(Math.floor(z), 0, N - 1))];
+  const bogY = () => (LF.kit && LF.kit.bogY) ? LF.kit.bogY() : (LF.chuteY ? LF.chuteY(30) : gy(30, 44));
+  const rawY = (x, z) => kd(x, z) === BOG ? bogY() : gy(x, z);
+
+  // Bilinear cell-centre height so skis glide smoothly over integer voxel steps
+  const bilerpY = (x, z) => {
+    const fx = cl(x - 0.5, 0, N - 1.001), fz = cl(z - 0.5, 0, N - 1.001);
+    const i0 = Math.floor(fx), j0 = Math.floor(fz), u = fx - i0, v = fz - j0;
+    const h00 = rawY(i0 + 0.5, j0 + 0.5), h10 = rawY(i0 + 1.5, j0 + 0.5);
+    const h01 = rawY(i0 + 0.5, j0 + 1.5), h11 = rawY(i0 + 1.5, j0 + 1.5);
+    return lerp(lerp(h00, h10, u), lerp(h01, h11, u), v);
+  };
+
+  // Extra 4-tap smoothing off the flat bog keeps bluff/fairway slopes silky in first-person
+  const y = (x, z) => {
+    if (kd(x, z) === BOG) return bogY();
+    const c = bilerpY(x, z);
+    return c * 0.52 + (bilerpY(x + 0.8, z) + bilerpY(x - 0.8, z) + bilerpY(x, z + 0.8) + bilerpY(x, z - 0.8)) * 0.12;
+  };
+  const trackY = (x, z) => Math.max(rawY(x, z), y(x, z)) + 0.03; // Keeps snow tracks visible above voxel ledges
+
+  // Bake Catmull-Rom spline into uniform arc-length Float32Arrays
+  const bake = (pts, closed, step) => {
+    const M = pts.length, segs = closed ? M : M - 1, sub = 14, raw = [];
+    const at = (k) => pts[closed ? ((k % M) + M) % M : cl(k, 0, M - 1)];
+    let tot = 0;
+    for (let i = 0; i < segs; i++) {
+      const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+      for (let j = 0; j < sub; j++) {
+        const t = j / sub, t2 = t * t, t3 = t2 * t;
+        const px = 0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+        const pz = 0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+        if (raw.length) tot += Math.hypot(px - raw[raw.length - 1][0], pz - raw[raw.length - 1][1]);
+        raw.push([px, pz, tot]);
+      }
+    }
+    const endP = closed ? pts[0] : pts[M - 1];
+    tot += Math.hypot(endP[0] - raw[raw.length - 1][0], endP[1] - raw[raw.length - 1][1]);
+    raw.push([endP[0], endP[1], tot]);
+    const n = Math.max(4, Math.floor(tot / step)) + (closed ? 0 : 1);
+    const effStep = tot / (closed ? n : n - 1);
+    const sx = new Float32Array(n), sz = new Float32Array(n), sy = new Float32Array(n);
+    const tx = new Float32Array(n), tz = new Float32Array(n), pitch = new Float32Array(n);
+    let r = 0;
+    for (let i = 0; i < n; i++) {
+      const targetS = i * effStep;
+      while (r < raw.length - 2 && raw[r + 1][2] < targetS) r++;
+      const a = raw[r], b = raw[r + 1], f = b[2] > a[2] ? (targetS - a[2]) / (b[2] - a[2]) : 0;
+      sx[i] = lerp(a[0], b[0], f); sz[i] = lerp(a[1], b[1], f); sy[i] = y(sx[i], sz[i]);
+    }
+    for (let i = 0; i < n; i++) {
+      const p = closed ? (i - 1 + n) % n : Math.max(0, i - 1);
+      const q = closed ? (i + 1) % n : Math.min(n - 1, i + 1);
+      const dx = sx[q] - sx[p], dz = sz[q] - sz[p], d = Math.hypot(dx, dz) || 1;
+      tx[i] = dx / d; tz[i] = dz / d; pitch[i] = Math.atan2(sy[q] - sy[p], d);
+    }
+    return { n, len: tot, step: effStep, closed, x: sx, z: sz, y: sy, tx, tz, pitch };
+  };
+
+  // Zero-allocation point lookup along any baked track at arc-length s
+  const sample = (tr, s, out) => {
+    const ss = tr.closed ? ((s % tr.len) + tr.len) % tr.len : cl(s, 0, tr.len);
+    const f = ss / tr.step, i0 = Math.min(tr.n - 1, Math.floor(f)), a = f - i0;
+    const i1 = tr.closed ? (i0 + 1) % tr.n : Math.min(tr.n - 1, i0 + 1);
+    const ttx = lerp(tr.tx[i0], tr.tx[i1], a), ttz = lerp(tr.tz[i0], tr.tz[i1], a), tl = Math.hypot(ttx, ttz) || 1;
+    out.s = ss; out.idx = i0; out.x = lerp(tr.x[i0], tr.x[i1], a); out.z = lerp(tr.z[i0], tr.z[i1], a);
+    out.y = lerp(tr.y[i0], tr.y[i1], a); out.tx = ttx / tl; out.tz = ttz / tl;
+    out.th = Math.atan2(out.tz, out.tx); out.pitch = lerp(tr.pitch[i0], tr.pitch[i1], a);
+    return out;
+  };
+
+  // Local window projection onto a track (signed lat > 0 is right-hand side of heading)
+  const nearest = (tr, px, pz, hint, out) => {
+    let best = 0, bestD2 = 1e9;
+    const lo = hint < 0 ? 0 : hint - 8, hi = hint < 0 ? tr.n - 1 : hint + 18;
+    for (let k = lo; k <= hi; k++) {
+      const i = tr.closed ? ((k % tr.n) + tr.n) % tr.n : cl(k, 0, tr.n - 1);
+      const dx = px - tr.x[i], dz = pz - tr.z[i], d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) { bestD2 = d2; best = i; }
+    }
+    const dx = px - tr.x[best], dz = pz - tr.z[best];
+    const along = dx * tr.tx[best] + dz * tr.tz[best];
+    sample(tr, best * tr.step + along, out);
+    out.lat = (px - out.x) * (-out.tz) + (pz - out.z) * out.tx;
+    return out;
+  };
+
+  // West bluff downhill lane north of sled chute -> frozen Celery Bog -> snowy Golf Course loop
+  const lz = CH.z - CH.hw - 3.6;
+  // (ski fix, 2 Dec) the chute's snow fill stands on the bog ice from x 9.5 to 26.5 at z 40.65-47.35; the cross-country keeps two units north of it,
+  // crosses the open ice at z ~38.5 (x 21-34), slips through the reeds at z ~40.3, well south of the trees at (39-40, 37-38) and joins the golf course
+  const dhPts = [[5.5, lz - 2.0], [9.5, lz - 1.2], [13.8, lz + 0.6], [18.2, lz - 0.3], [22.8, 39.0], [27.5, 38.6]];
+  const tourPts = dhPts.concat([
+    [31.0, 38.4], [34.2, 38.7], [37.6, 40.3], [41.4, 40.0], [44.6, 36.6], [51.0, 32.8], [59.0, 30.2],
+    [64.8, 24.2], [64.4, 17.2], [58.8, 13.8], [52.0, 15.2], [47.4, 21.0],
+    [46.8, 27.6], [51.5, 30.8]
+  ]);
+  const tour = bake(tourPts, false, 1.0);
+  const dh = bake(dhPts, false, 1.2);
+  const bog = bake([[24, 40.5], [31, 39.8], [37.2, 42.0], [37.5, 46.5], [31, 48.2], [23.5, 47.0], [21.5, 43.5]], true, 1.4);
+  const golf = bake([[47, 34], [55, 32], [63.2, 28], [64.8, 20], [60.2, 14], [52.5, 14.5], [47.8, 20], [46.2, 27.2]], true, 1.6);
+  const woods = bake([[16, 94], [28, 92], [36, 100], [35, 112], [25, 116], [15, 110], [13, 100]], true, 1.6);
+
+  // Locate downhill->bog and bog->golf arc-length milestones on tour
+  let sBog = 20, sGolf = 38;
+  for (let i = 0; i < tour.n; i++) {
+    if (tour.x[i] >= CH.x1 + 1.5 && sBog === 20) sBog = i * tour.step;
+    if (tour.x[i] >= 44.0) { sGolf = i * tour.step; break; }
+  }
+
+  // 5 alternating red/blue slalom gates along the downhill bluff section
+  const gates = [], tmp = {};
+  for (let g = 0; g < 5; g++) {
+    const gs = lerp(4.2, sBog - 1.8, g / 4), side = (g & 1) ? 1 : -1;
+    sample(tour, gs, tmp);
+    const rx = -tmp.tz, rz = tmp.tx, cx = tmp.x + rx * side * 1.1, cz = tmp.z + rz * side * 1.1;
+    gates.push({
+      s: gs, side, x: cx, z: cz, y: y(cx, cz),
+      lx: cx - rx * 1.75, lz: cz - rz * 1.75, ly: trackY(cx - rx * 1.75, cz - rz * 1.75),
+      rx: cx + rx * 1.75, rz: cz + rz * 1.75, ry: trackY(cx + rx * 1.75, cz + rz * 1.75)
+    });
+  }
+  return (LF.ski = skiData._d = { kd, bogY, rawY, y, trackY, sample, nearest, tour, dh, bog, golf, woods, sBog, sGolf, gates });
+}
+
+// ---------- 二月 滑雪: downhill slalom on the west bluff into cross-country across the bog and golf course (Part 2)
+function ski() {
+  const S = skiData(), T = S.tour, t = A.t, dt = A.dt, st = A.st;
+  const W = ski._w || (ski._w = {
+    p: {}, p2: {}, trk: {}, npc: {},
+    SKI_C: [0.16, 0.28, 0.52], SKI_T: [0.84, 0.66, 0.28], MITT: [0.76, 0.22, 0.18],
+    POLE: [0.22, 0.24, 0.28], BASK: [0.14, 0.15, 0.18], TRK: [0.76, 0.83, 0.92],
+    G_RED: [0.86, 0.2, 0.18], G_BLU: [0.18, 0.4, 0.86], G_WHT: [0.95, 0.96, 0.98],
+    COATS: [[0.22, 0.42, 0.72], [0.78, 0.26, 0.22], [0.24, 0.56, 0.42]]
+  });
+  if (first('i')) {
+    A.kind = 'ski'; A.hint = '向上滑或轻点：撑杖出发'; A.look = false;
+    A.u = 0.8; A.lat = 0; A.v = 0; A.vLat = 0; A.th = 0; A.roll = 0; A.wind = 0;
+    A.kickSide = 1; A.kickT = -9; A.rhythm = 0; A.edgeSfx = -9; A.puffT = -9; A.npcHi = 0;
+    A.gHit = [0, 0, 0, 0, 0]; A.gatesOk = 0;
+  }
+  const p = S.sample(T, A.u, W.p);
+  const sx = GS.down ? cl(GS.dx * 3.8, -1, 1) : 0;
+
+  if (A.s === 0) { // Beat 0: ready at the west bluff crest
+    A.th = p.th;
+    if ((REL && REL.dy < -0.04) || TAP || st > 5.5) {
+      go(1); A.v = 2.4; A.kickT = t; A.hint = '左右拖：刻滑过门'; sfx('swish', 0.6); sfx('cheer', 0.4);
+    }
+  } else if (A.s === 1) { // Beat 1: downhill carving through 5 gates, then coasting onto frozen Celery Bog
+    if (A.u < S.sBog) {
+      const slope = Math.max(0, -p.pitch);
+      A.v = cl(A.v + (1.2 + slope * 7.8 - Math.abs(sx) * 0.55) * dt, 1.8, 6.8);
+      A.vLat += (sx * 4.8 - A.vLat) * Math.min(1, dt * 5.2);
+      A.lat = cl(A.lat + A.vLat * dt * cl(A.v / 2.5, 0.3, 1), -3.8, 3.8);
+      if (Math.abs(sx) > 0.42 && t - A.edgeSfx > 0.42) { A.edgeSfx = t; sfx('swish', 0.32 * cl(A.v / 5, 0.3, 1)); }
+    } else {
+      if (first('bog')) { sfx('swish', 0.45); A.shk = 0.02; }
+      A.v = Math.max(0, A.v - (0.68 + A.v * 0.14) * dt);
+      A.vLat += (sx * 2.4 - A.lat * 1.4 - A.vLat) * Math.min(1, dt * 4);
+      A.lat = cl(A.lat + A.vLat * dt, -3.2, 3.2);
+      if (A.u > S.sBog + 3 && (A.v < 2.9 || A.u > S.sBog + 11)) {
+        go(2); A.hint = '按节奏轻点：蹬滑，左右微调'; A.kickT = t - 0.85; A.rhythm = 0;
+      }
+    }
+    A.u += A.v * dt;
+    for (let g = 0; g < S.gates.length; g++) {
+      if (!A.gHit[g] && A.u >= S.gates[g].s) {
+        if (Math.abs(A.lat - S.gates[g].side * 1.1) <= 1.95) {
+          A.gHit[g] = t; A.gatesOk++; A.v = Math.min(7.2, A.v + 0.5); sfx('cheer', 0.32);
+        } else {
+          A.gHit[g] = -1; A.v *= 0.88; sfx('rustle', 0.35);
+        }
+      }
+    }
+  } else if (A.s === 2) { // Beat 2: classic cross-country kick-and-glide across Celery Bog & Golf Course
+    const flick = REL && Math.abs(REL.dy) > 0.05 && Math.abs(REL.dy) > Math.abs(REL.dx) * 1.3;
+    if (TAP || flick) {
+      const gap = t - A.kickT;
+      let boost = 1.65;
+      if (gap >= 0.52 && gap <= 1.35) { boost = 2.15; A.rhythm = Math.min(3, A.rhythm + 1); sfx('swish', 0.52); }
+      else if (gap < 0.52) { boost = 0.85; A.rhythm = 0; sfx('rustle', 0.35); }
+      else { A.rhythm = 1; sfx('swish', 0.42); }
+      A.kickSide = -A.kickSide; A.kickT = t; A.puffT = t;
+      A.v = cl(Math.max(A.v, 0.75) + boost, 0.5, 4.3);
+    }
+    const targetLat = Math.abs(sx) > 0.08 ? sx * 2.2 : 0;
+    A.vLat += ((targetLat - A.lat) * (Math.abs(sx) > 0.08 ? 2.6 : 1.9) - A.vLat) * Math.min(1, dt * 4.5);
+    A.lat = cl(A.lat + A.vLat * dt, -2.5, 2.5);
+    const offTrack = Math.abs(A.lat) > 0.55 ? 0.34 : 0;
+    const slopeAcc = cl(-p.pitch * 4.6, -0.7, 1.4);
+    A.v = cl(A.v + (slopeAcc - 0.38 - A.v * 0.24 - offTrack) * dt, 0.28, 4.4);
+    A.u += A.v * dt;
+    if (A.u > S.sGolf && first('golf')) { A.hint = '雪原长滑 · 轻点保持节奏'; sfx('swish', 0.35); }
+    else if (st > 4.5 && A.rhythm >= 2 && A.u < S.sGolf - 2) A.hint = '';
+    else if (t - A.kickT > 3.6 && A.v < 0.85) A.hint = '轻点交替蹬滑';
+    if (A.u >= T.len - 2.2) { go(3); A.hint = ''; end(8); }
+  } else { // Beat 3: glide to a quiet stop on the fairway rise and look back toward the bluff
+    A.v = Math.max(0, A.v - 1.8 * dt); A.u = Math.min(T.len, A.u + A.v * dt); A.vLat *= 1 - Math.min(1, dt * 5);
+    if (st > 1.3) A.hud = '双板破雪，自西坡直入高球原。';
+    if (st > 2.0) A.look = true;
+    if (st > 0.6 && first('fin')) sfx('cheer', 0.45);
+  }
+
+  // World position, smooth eye, speed FOV & carve roll
+  S.sample(T, A.u, p);
+  const p2 = S.sample(T, Math.min(T.len, A.u + 3.8), W.p2);
+  const rx = -p.tz, rz = p.tx, x = p.x + rx * A.lat, z = p.z + rz * A.lat, sy = S.y(x, z);
+  const pitch = Math.atan2(S.y(x + p.tx * 1.1, z + p.tz * 1.1) - sy, 1.1);
+  if (A.s > 0 && A.s < 3) A.th = p.th + Math.atan2(A.vLat * 0.42, Math.max(1.4, A.v));
+  A.wind = cl(A.v / 7.2, 0, 1); LF.fpFov = 10 * A.wind;
+  const targRoll = A.s === 1 ? -sx * 0.2 * cl(A.v / 3.5, 0, 1) : (A.s === 2 ? -sx * 0.08 : 0);
+  A.roll += (targRoll - A.roll) * Math.min(1, dt * 5.5); LF.fpRoll = A.roll;
+
+  const kProg = cl((t - A.kickT) / 0.58, 0, 1), kPulse = Math.sin(kProg * Math.PI);
+  const eyeH = (A.s === 1 && A.u < S.sBog ? 0.86 : 0.95) + (A.s === 2 ? kPulse * 0.032 : 0) + Math.sin(t * 24) * 0.008 * A.wind;
+  let yaw = A.th;
+  if (A.s === 3) {
+    let d = Math.atan2(40 - z, 16 - x) - A.th; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = A.th + d * ease(st / 2.2);
+  }
+  const cy = Math.cos(yaw), ny = Math.sin(yaw), back = A.s === 3 ? ease(st / 2.2) : 0;
+  const lookY = lerp(p2.y + 0.72, sy + 1.05, back);
+  eye(x, sy + eyeH, z, x + cy * 4.2, lookY, z + ny * 4.2);
+
+  // First-person twin skis, upturned tips, mittens & animated poles
+  const ct = Math.cos(A.th), nt = Math.sin(A.th), srx = -nt, srz = ct;
+  const edge = A.s === 1 ? sx * 0.24 * cl(A.v / 3, 0, 1) : 0;
+  for (let d = -1; d <= 1; d += 2) {
+    const slide = A.s === 2 ? d * A.kickSide * kPulse * 0.28 : 0, fwd = 1.04 + slide;
+    const bx = x + ct * fwd + srx * d * 0.14, bz = z + nt * fwd + srz * d * 0.14, by = S.y(bx, bz) + 0.04;
+    M.box(bx, by, bz, 1.38, 0.04, 0.11, W.SKI_C, -A.th, edge, pitch);
+    M.box(bx + ct * 0.72, by + 0.07 + pitch * 0.72, bz + nt * 0.72, 0.24, 0.035, 0.1, W.SKI_T, -A.th, edge, pitch + 0.42);
+    if (A.s < 3 || st < 1.2) {
+      const arm = A.s === 2 ? -d * A.kickSide * kPulse : (A.s === 0 ? 0.35 : -0.3);
+      const h = vs(d * 0.21, -0.34 + arm * 0.06, 0.43 + arm * 0.10);   // (ski fix) mitten about half size, lower
+      const tip = A.s === 1 ? vs(d * 0.46, -0.58, 0.18) : vs(d * 0.36, -0.76 - Math.max(0, arm) * 0.12, 0.52 + arm * 0.24);
+      M.box(h[0], h[1], h[2], 0.048, 0.048, 0.058, W.MITT);
+      stick(h, tip, 0.015, W.POLE);
+      M.box(lerp(h[0], tip[0], 0.88), lerp(h[1], tip[1], 0.88), lerp(h[2], tip[2], 0.88), 0.08, 0.02, 0.08, W.BASK);
+    }
+  }
+
+  // Carve powder spray & XC pole-plant snow puffs
+  if (A.s === 1 && A.v > 2.4 && Math.abs(sx) > 0.28) {
+    const out = -Math.sign(sx);
+    for (let k = 0; k < 3; k++) {
+      Sm.pt(x + srx * out * (0.28 + k * 0.2) - ct * k * 0.3, sy + 0.16 + k * 0.1, z + srz * out * (0.28 + k * 0.2) - nt * k * 0.3,
+        0.75 + k * 0.25, 0.95, 0.97, 1, 0.28 * (1 - k / 3) * A.wind);
+    }
+  } else if (A.s === 2 && t - A.puffT < 0.28) {
+    const side = -A.kickSide;
+    Sm.pt(x + ct * 0.5 + srx * side * 0.42, sy + 0.14, z + nt * 0.5 + srz * side * 0.42, 0.65, 0.94, 0.97, 1, 0.32 * (1 - (t - A.puffT) / 0.28));
+  }
+
+  // Slalom gates on the bluff (paired poles + flags + clear glint)
+  if (A.u < S.sBog + 14) {
+    for (let g = 0; g < S.gates.length; g++) {
+      const G0 = S.gates[g], col = (g & 1) ? W.G_BLU : W.G_RED;
+      M.box(G0.lx, G0.ly + 0.68, G0.lz, 0.08, 1.38, 0.08, col);
+      M.box(G0.rx, G0.ry + 0.68, G0.rz, 0.08, 1.38, 0.08, col);
+      M.box(G0.lx, G0.ly + 1.18, G0.lz, 0.36, 0.22, 0.04, W.G_WHT, -p.th);
+      M.box(G0.rx, G0.ry + 1.18, G0.rz, 0.36, 0.22, 0.04, W.G_WHT, -p.th);
+      if (A.gHit[g] > 0 && t - A.gHit[g] < 0.9) G.pt(G0.x, G0.y + 1.1, G0.z, 1.4, 1, 0.95, 0.65, 0.85 * (1 - (t - A.gHit[g]) / 0.9));
+    }
+  }
+
+  // Local groomed twin classic tracks ahead (and downhill snow speed flecks)
+  if (A.u < S.sBog + 4) {
+    for (let k = 0; k < 18; k++) {
+      const su = cl(Math.floor(A.u / 1.5) * 1.5 + (k - 2) * 1.5, 0, S.sBog + 4);
+      const q = S.sample(T, su, W.trk), off = (hash2(Math.floor(su * 3), k + 41) - 0.5) * 6.5;
+      const mx = q.x - q.tz * off, mz = q.z + q.tx * off;
+      M.box(mx, S.trackY(mx, mz), mz, 0.22, 0.03, 0.1, W.TRK, -q.th, 0, q.pitch);
+    }
+  }
+  const tStart = Math.max(S.sBog - 2, Math.floor((A.u - 3) / 1.6) * 1.6);
+  for (let su = tStart; su < Math.min(T.len, A.u + 28); su += 1.6) {
+    const q = S.sample(T, su, W.trk), qrx = -q.tz, qrz = q.tx;
+    for (let d = -1; d <= 1; d += 2) {
+      const gx = q.x + qrx * d * 0.14, gz = q.z + qrz * d * 0.14;
+      M.box(gx, S.trackY(gx, gz), gz, 1.55, 0.03, 0.09, W.TRK, -q.th, 0, q.pitch);
+    }
+  }
+
+  // Friendly Nordic skier ahead on the golf course loop & Beat-3 snow sparkles
+  const npcS = S.sGolf + 10 + (t * 0.85) % Math.max(10, T.len - S.sGolf - 14);
+  const np = S.sample(T, npcS, W.npc);
+  if (Math.hypot(np.x - x, np.z - z) < 34) {
+    const nx = np.x - np.tz * 1.05, nz = np.z + np.tx * 1.05, ny = S.y(nx, nz), stp = Math.sin(t * 2.8) * 0.22;
+    person(nx, nz, W.COATS[2], 0.82, ny, np.th);
+    for (let d = -1; d <= 1; d += 2) {
+      M.box(nx + np.tx * d * stp - np.tz * d * 0.12, ny + 0.04, nz + np.tz * d * stp + np.tx * d * 0.12, 0.9, 0.04, 0.09, W.SKI_C, -np.th, 0, np.pitch);
+    }
+    if (!A.npcHi && Math.hypot(nx - x, nz - z) < 3.2) { A.npcHi = 1; sfx('cheer', 0.28); }
+  }
+  if (A.s === 3) {
+    for (let k = 0; k < 10; k++) {
+      const sp = Math.max(0, Math.sin(t * 2.2 + k * 1.9));
+      const gx = x + (hash2(k, 71) - 0.5) * 16, gz = z + (hash2(k, 72) - 0.5) * 16;
+      G.pt(gx, S.y(gx, gz) + 0.14, gz, 1.1, 0.95, 0.98, 1, sp * sp * 0.75);
+    }
+  }
 }
 
 // ---------- 滑板车: the shared e-scooters, teal, on campus and in town from March to December (the fleet is taken in for January and February).
@@ -4003,6 +5949,7 @@ function faceNormal(face) {
 }
 
 LF.registerRoom = function (def) {
+  { const own = def.onTap; def.onTap = function (nx, ny, rs) { if (LF.art && LF.art.tapRoom && LF.art.tapRoom(nx, ny, rs)) return true; return own ? own(nx, ny, rs) : false; }; }   // (round 8) a framed picture takes the tap first
   ROOMS[def.id] = def;
   ROOM_LIST.push(def);
   if (def.personKey) ROOM_BY_PERSON[def.personKey] = def;
@@ -5053,6 +7000,7 @@ LF.personDrawers.drafter = function (x, y, z, hd, pose, phase, opts) {
   ];
   var SINGER_OPT = { headYaw: 0, headPitch: 0, singAmt: 0, scarf: false };
 
+  LF.depotSinging = function () { return DP.singT > 0 && DP.singT < 2.8; };   // (round 8) the depot speaker yields to her
   var DP = LF.depotState = {
     phrase: 0,        // 0..3 phrases sung
     singAmt: 0,       // 0..1 active vocal swell
@@ -6487,7 +8435,910 @@ LF.personDrawers.hurdlerSeat = function (x, y, z, hd, pose, phase, opts) {
   });
 })();
 
-LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; if (A.gym) { LF.rider = null; LF.gymAct(); return; } if (A.room) { LF.rider = null; LF.roomAct(); return; } if (A.ride) ride(); else { LF.rider = null; ACTS[A.m](); } if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
+// (Gemini Neon, speakers round 2, chat 00aab960c7a7aa2e) the bar on Main Street: a live band of five plays the two songs of the setlist
+(function () {
+  // =========================================================================
+  // Part 2a: Bar room ('bar') registration & outside facade
+  // =========================================================================
+
+  var BAR = { t: 0, lastKey: '' };
+
+  function isOpenBar() {
+    return E.clock >= 19 || E.clock < 2.5;
+  }
+
+  function isPeakBar() {
+    return E.clock >= 20.5 || E.clock < 1.5;
+  }
+
+  function resetBar() {
+    BAR.t = 0;
+    BAR.lastKey = '';
+  }
+
+  function getBarHudLine() {
+    var st = (LF.speakers && typeof LF.speakers.barState === 'function')
+      ? LF.speakers.barState() : null;
+    if (!st || st.type === 'pause' || !st.playing) {
+      return '弦暂歇，杯声微闻';
+    }
+    if (st.key === 'jianglie') {
+      return '丝弦骤雨，金石相击';
+    }
+    return '酒肆夜乐 · 《大风》起于丝竹，满座和之';
+  }
+
+  LF.registerRoom({
+    id: 'bar',
+    pillLabel: '入肆',
+    closedLabel: '肆已闭',
+    closedText: '酒肆未开（戌时至丑时半开）',
+    door: {
+      x: 127.0, z: 92.0, face: 'N',
+      scooterDist: 3.4,
+      overviewX: 127.0, overviewZ: 91.0, overviewDist: 12.0,
+      glideLen: 1.9, returnDist: 2.0
+    },
+    isOpen: isOpenBar,
+    isPeak: isPeakBar,
+    // Room is 4.8 (x: 0..4.8) x 5.2 (z: 0..5.2); north door at z = 0, stage at south (z ~ 4.4)
+    entryCam: { x: 2.40, y: 0.96, z: 1.25, startX: 2.40, startZ: 0.45, yaw: 0.0, pitch: -0.02 },
+    exitDoor: { x: 2.40, y: 0.72, z: 0.05, dist: 2.6 },
+    bounds: { x0: 1.25, x1: 3.55, z0: 0.75, z1: 3.45 },
+    spots: [
+      { x: 2.40, y: 0.96, z: 1.25, yaw:  0.00 }, // 0: Entry view looking south toward stage
+      { x: 2.40, y: 0.96, z: 2.95, yaw:  0.00 }, // 1: Front of stage (5-piece band)
+      { x: 1.45, y: 0.96, z: 2.20, yaw: -1.42 }, // 2: Beside west bar counter
+      { x: 2.40, y: 0.96, z: 1.10, yaw:  3.14 }  // 3: Facing north exit door & street windows
+    ],
+    hint: '拖：环顾 · 点地：移步 · 点乐台/吧台/北窗：细听',
+    doorSfx: 'studio_door',
+    applyEnv: function (lights, bgCol) {
+      var e = (LF.speakers && typeof LF.speakers.barEnergy === 'function')
+        ? LF.speakers.barEnergy() : { low: 0, mid: 0, high: 0 };
+      var pulse = 0.08 * e.low + 0.05 * e.high;
+      bgCol.setRGB(0.06, 0.04, 0.05);
+      // Warm amber tavern ambient + stage key light pulsing subtly with band energy
+      lights.hemi.intensity = 0.42 + pulse * 0.4;
+      lights.hemi.color.setRGB(0.96, 0.68, 0.42);
+      lights.key.intensity = 0.68 + pulse;
+      lights.key.color.setRGB(1.0, 0.74, 0.44);
+      lights.key.position.set(2.4, 3.6, 3.2);
+      lights.key.target.position.set(2.4, 0.9, 4.5);
+    },
+    onEnter: resetBar,
+    drawOutside: drawBarOutside,
+    ambientHud: function (rs) {
+      if (rs.mode !== 'walk') return '';
+      var st = (LF.speakers && typeof LF.speakers.barState === 'function')
+        ? LF.speakers.barState() : null;
+      var k = st ? (st.playing ? st.key : 'pause') : 'pause';
+      if (BAR.lastKey && BAR.lastKey !== k) {
+        BAR.lastKey = k;
+        LF.roomHud(getBarHudLine(), 4.5);
+      } else if (!BAR.lastKey) {
+        BAR.lastKey = k;
+      }
+      return (rs.insideT < 5.5) ? getBarHudLine() : '';
+    },
+    drawRoom: drawBarRoom,
+    onTap: function (nx, ny, rs) {
+      if (!LF.camera) return false;
+      // 1. Stage / live band (south wall)
+      _rProjV.set(2.40, 0.95, 4.35).project(LF.camera);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.34) {
+        LF.roomHud('市井乐人，不知姓名；鼓声既起，满堂皆应', 4.5);
+        return true;
+      }
+      // 2. Bar counter (west wall)
+      _rProjV.set(0.70, 0.92, 2.25).project(LF.camera);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.28) {
+        LF.roomHud('灯影浮杯，街外寒风隔窗而过', 4.5);
+        return true;
+      }
+      // 3. North street windows (left & right of north door)
+      var winXs = [0.95, 3.85];
+      for (var i = 0; i < winXs.length; i++) {
+        _rProjV.set(winXs[i], 1.15, 0.08).project(LF.camera);
+        if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.24) {
+          LF.roomHud('窗外长街渐静，唯余灯火数点', 4.5);
+          return true;
+        }
+      }
+      return false;
+    }
+  });
+
+  function drawBarOutside(target, rs) {
+    var dx = target.x - 127.0, dz = target.z - 92.0;
+    if (dx * dx + dz * dz > 1600) return;
+    var y0 = gy(127.0, 92.0);
+    var open = isOpenBar();
+    var a = (rs.id === 'bar') ? rs.doorAng : 0;
+
+    // North door leaf (hinged at west jamb x = 126.46, swinging inward/outward)
+    var dw = 1.08, dh = 1.42;
+    var cx = 126.46 + Math.cos(a) * (dw * 0.5);
+    var cz = 91.96 - Math.sin(a) * (dw * 0.5);
+    M.box(cx, y0 + dh * 0.5 + 0.02, cz, dw, dh, 0.08, [0.22, 0.13, 0.09], a);
+    // Brass door handle
+    var hx = 126.46 + Math.cos(a) * (dw - 0.16);
+    var hz = 91.96 - Math.sin(a) * (dw - 0.16) - 0.05;
+    M.box(hx, y0 + 0.72, hz, 0.05, 0.14, 0.04, [0.82, 0.66, 0.30], a);
+
+    // Small hanging sign board on north facade (east of door, projecting over sidewalk)
+    var sx = 128.15, sy = y0 + 1.88, sz = 91.72;
+    M.box(sx, sy + 0.18, 91.86, 0.05, 0.05, 0.36, [0.16, 0.14, 0.13]); // iron bracket
+    M.box(sx, sy - 0.02, sz, 0.06, 0.34, 0.42, [0.24, 0.15, 0.10]);    // wooden sign board
+    M.box(sx, sy - 0.02, sz, 0.07, 0.24, 0.32, open ? [0.78, 0.50, 0.22] : [0.34, 0.24, 0.16]);
+
+    // Warm window glow & doorway spill when open
+    if (open) {
+      var g = 0.45 + 0.45 * (1 - E.dayl);
+      // Flanking north windows
+      M.box(125.75, y0 + 1.08, 91.96, 0.86, 0.76, 0.05, [0.95, 0.62, 0.26]);
+      M.box(128.25, y0 + 1.08, 91.96, 0.86, 0.76, 0.05, [0.95, 0.62, 0.26]);
+      G.pt(125.75, y0 + 1.10, 91.78, 0.72, 1.0, 0.68, 0.30, g);
+      G.pt(128.25, y0 + 1.10, 91.78, 0.72, 1.0, 0.68, 0.30, g);
+      // Warm lantern dot by hanging sign
+      G.pt(sx, sy + 0.10, sz - 0.18, 0.38, 1.0, 0.76, 0.38, g * 0.75);
+    }
+  }
+
+  // =========================================================================
+  // Part 2b: drawBarRoom (shell, counter, tables, stage, 5-piece band, patrons)
+  // =========================================================================
+
+  function drawSeatedFigure(x, y, z, col, facing, bob, armL, armR) {
+    // Stool / chair seat at y + 0.36
+    M.box(x, y + 0.18, z, 0.24, 0.36, 0.24, [0.22, 0.14, 0.09]);
+    var fx = Math.sin(facing), fz = Math.cos(facing);
+    var rx = Math.cos(facing), rz = -Math.sin(facing);
+    // Bent thighs & shins
+    M.box(x + fx * 0.11, y + 0.36, z + fz * 0.11, 0.24, 0.09, 0.26, [0.14, 0.14, 0.17], facing);
+    M.box(x + fx * 0.21, y + 0.18, z + fz * 0.21, 0.22, 0.34, 0.09, [0.13, 0.13, 0.16], facing);
+    // Torso & head
+    var ty = y + 0.62 + bob;
+    M.box(x, ty, z, 0.28, 0.42, 0.18, col, facing);
+    M.box(x, ty + 0.31, z, 0.18, 0.19, 0.18, [0.88, 0.72, 0.58], facing);
+    // Arms (armL / armR pitch offsets for bowing/plucking/drumming)
+    M.box(x - rx * 0.17 + fx * 0.10, ty + 0.04 + armL * 0.08, z - rz * 0.17 + fz * 0.10,
+      0.08, 0.24, 0.08, col, facing, 0.65 + armL);
+    M.box(x + rx * 0.17 + fx * 0.10, ty + 0.04 + armR * 0.08, z + rz * 0.17 + fz * 0.10,
+      0.08, 0.24, 0.08, col, facing, 0.65 + armR);
+  }
+
+  function drawBarRoom(dt, rs) {   // (integration) rooms call drawRoom(dt, rs)
+    var W = 4.8, D = 5.2, H = 2.85;
+    var t = (rs && rs.insideT) ? rs.insideT : 0;
+    var st = (LF.speakers && typeof LF.speakers.barState === 'function')
+      ? LF.speakers.barState() : null;
+    var playing = !!(st && st.type === 'song');   // (integration) the band plays by the setlist clock even with the sound off
+    var en = (LF.speakers && typeof LF.speakers.barEnergy === 'function')
+      ? LF.speakers.barEnergy() : { low: 0, mid: 0, high: 0 };
+    var low = playing ? en.low : 0;
+    var mid = playing ? en.mid : 0;
+    var high = playing ? en.high : 0;
+    if (playing && !(st && st.playing)) {   // silent: a steady made-up pulse instead of the analyser
+      var tt = (LF.api && LF.api.time) || t;
+      low = 0.42 + 0.38 * Math.max(0, Math.sin(tt * 9.4)); mid = 0.4 + 0.25 * Math.sin(tt * 6.1 + 1); high = 0.3 + 0.3 * Math.max(0, Math.sin(tt * 12.6 + 2));
+    }
+
+    // --- 1. Floor, ceiling & walls ---
+    M.box(W * 0.5, -0.04, D * 0.5, W, 0.08, D, [0.20, 0.13, 0.09]);           // dark timber floor
+    M.box(W * 0.5, H + 0.04, D * 0.5, W, 0.08, D, [0.12, 0.09, 0.08]);        // ceiling
+    M.box(W * 0.5, H * 0.5, D + 0.04, W, H, 0.08, [0.22, 0.13, 0.10]);        // south wall (behind stage)
+    M.box(-0.04, H * 0.5, D * 0.5, 0.08, H, D, [0.24, 0.15, 0.11]);           // west wall (bar)
+    M.box(W + 0.04, H * 0.5, D * 0.5, 0.08, H, D, [0.24, 0.15, 0.11]);        // east wall (tables)
+
+    // North wall with center exit door (x=2.40) and flanking street windows (x=0.95, 3.85)
+    M.box(W * 0.5, H * 0.5, -0.04, W, H, 0.08, [0.20, 0.13, 0.10]);
+    M.box(2.40, 0.72, 0.02, 1.06, 1.44, 0.06, [0.17, 0.10, 0.07]);            // north door leaf
+    M.box(2.82, 0.72, 0.06, 0.05, 0.12, 0.04, [0.80, 0.64, 0.28]);            // door handle
+    var winXs = [0.95, 3.85];
+    for (var wi = 0; wi < winXs.length; wi++) {
+      var wx = winXs[wi];
+      M.box(wx, 1.15, 0.02, 0.92, 0.78, 0.05, [0.07, 0.08, 0.14]);            // night street pane
+      M.box(wx, 0.74, 0.05, 0.98, 0.06, 0.10, [0.18, 0.11, 0.08]);            // sill
+      G.pt(wx, 1.18, 0.12, 0.35, 0.95, 0.70, 0.36, 0.30);                     // streetlamp hint
+    }
+
+    // Ceiling beams & warm pendant lamps
+    for (var bz = 1.1; bz <= 4.1; bz += 1.5) {
+      M.box(W * 0.5, H - 0.10, bz, W - 0.1, 0.14, 0.14, [0.15, 0.09, 0.06]);
+    }
+    var lamps = [[0.75, 2.20], [3.95, 1.55], [3.95, 2.95], [2.40, 4.10]];
+    for (var li = 0; li < lamps.length; li++) {
+      var lx = lamps[li][0], lz = lamps[li][1];
+      M.box(lx, H - 0.28, lz, 0.03, 0.45, 0.03, [0.12, 0.10, 0.10]);
+      M.box(lx, H - 0.52, lz, 0.24, 0.10, 0.24, [0.36, 0.20, 0.10]);
+      G.pt(lx, H - 0.58, lz, 0.58, 1.0, 0.72, 0.34, 0.62 + (li === 3 ? low * 0.25 : 0));
+    }
+
+    // --- 2. West bar counter, back shelves & bartender ---
+    M.box(0.82, 0.48, 2.20, 0.48, 0.96, 2.35, [0.28, 0.16, 0.10]);            // counter body
+    M.box(0.84, 0.98, 2.20, 0.58, 0.06, 2.42, [0.40, 0.24, 0.14]);            // counter top
+    M.box(0.14, 1.25, 2.20, 0.22, 0.05, 2.10, [0.26, 0.15, 0.09]);            // lower bottle shelf
+    M.box(0.14, 1.65, 2.20, 0.22, 0.05, 2.10, [0.26, 0.15, 0.09]);            // upper bottle shelf
+    var bCols = [[0.20, 0.48, 0.24], [0.68, 0.36, 0.12], [0.55, 0.16, 0.14], [0.78, 0.62, 0.22]];
+    for (var bi = 0; bi < 8; bi++) {
+      var bzz = 1.32 + bi * 0.25;
+      M.box(0.16, 1.38, bzz, 0.07, 0.22, 0.07, bCols[bi % 4]);
+      M.box(0.16, 1.78, bzz + 0.06, 0.07, 0.20, 0.07, bCols[(bi + 2) % 4]);
+    }
+    // Bartender behind counter (facing east)
+    person(0.42, 2.15, [0.82, 0.78, 0.72], 0.96, 0.0, Math.PI * 0.5);
+    // Two patrons on bar stools
+    drawSeatedFigure(1.24, 0.0, 1.55, [0.28, 0.34, 0.44], -Math.PI * 0.5, low * 0.02, 0, 0);
+    drawSeatedFigure(1.24, 0.0, 2.65, [0.46, 0.26, 0.24], -Math.PI * 0.5, mid * 0.02, 0, 0);
+    // Glasses on counter
+    M.box(0.96, 1.06, 1.55, 0.06, 0.10, 0.06, [0.85, 0.68, 0.30]);
+    M.box(0.96, 1.06, 2.65, 0.06, 0.10, 0.06, [0.85, 0.68, 0.30]);
+
+    // --- 3. East small tables & patrons ---
+    var tblZ = [1.55, 2.95];
+    for (var ti = 0; ti < tblZ.length; ti++) {
+      var tz = tblZ[ti];
+      M.box(4.02, 0.35, tz, 0.10, 0.70, 0.10, [0.18, 0.11, 0.07]);
+      M.box(4.02, 0.72, tz, 0.68, 0.06, 0.68, [0.34, 0.20, 0.12]);
+      // Candle / cup on table
+      M.box(4.02, 0.79, tz, 0.06, 0.09, 0.06, [0.92, 0.80, 0.46]);
+      G.pt(4.02, 0.88, tz, 0.26, 1.0, 0.74, 0.34, 0.45);
+      // Patrons seated facing each other / stage
+      drawSeatedFigure(3.60, 0.0, tz, ti === 0 ? [0.32, 0.40, 0.32] : [0.42, 0.30, 0.38],
+        Math.PI * 0.35, low * 0.025, 0, 0);
+      drawSeatedFigure(4.42, 0.0, tz + 0.05, ti === 0 ? [0.50, 0.36, 0.24] : [0.26, 0.34, 0.46],
+        -Math.PI * 0.65, mid * 0.02, 0, 0);
+    }
+
+    // --- 4. South low stage & PA stacks ---
+    var sy = 0.24;
+    M.box(W * 0.5, sy * 0.5, 4.42, W - 0.16, sy, 1.48, [0.26, 0.16, 0.10]);   // stage deck
+    M.box(W * 0.5, sy + 0.02, 3.70, W - 0.16, 0.04, 0.08, [0.42, 0.26, 0.15]);// front lip
+    // Left & right PA stacks
+    var paXs = [0.48, 4.32];
+    for (var pi = 0; pi < paXs.length; pi++) {
+      var px = paXs[pi];
+      M.box(px, sy + 0.42, 3.92, 0.46, 0.84, 0.38, [0.11, 0.11, 0.12]);       // lower cab
+      M.box(px, sy + 1.06, 3.92, 0.40, 0.42, 0.34, [0.14, 0.14, 0.16]);       // top horn
+      M.box(px, sy + 0.42, 3.72, 0.30, 0.30, 0.03, [0.18 + low * 0.12, 0.18, 0.20]);
+    }
+    // Stage warm footlights
+    G.pt(1.55, sy + 0.22, 3.74, 0.48, 1.0, 0.58, 0.26, 0.42 + low * 0.35);
+    G.pt(3.25, sy + 0.22, 3.74, 0.48, 0.96, 0.68, 0.32, 0.42 + high * 0.35);
+
+    // --- 5. Five-piece band (all facing north: heading = Math.PI) ---
+    // 5a. Drums (center-back, seated; kick on low, cymbals on high)
+    var drX = 2.40, drZ = 4.78;
+    var kickBump = low * 0.05;
+    var hitL = playing ? Math.sin(t * 14) * (0.20 + mid * 0.45) : 0;
+    var hitR = playing ? Math.cos(t * 17) * (0.20 + high * 0.55) : 0;
+    drawSeatedFigure(drX, sy, drZ, [0.22, 0.20, 0.24], Math.PI, kickBump, hitL, hitR);
+    // Kick drum, snare & cymbals in front of drummer
+    M.box(drX, sy + 0.28, drZ - 0.34 - kickBump * 0.4, 0.42, 0.42, 0.30, [0.64, 0.18, 0.14]);
+    M.box(drX - 0.24, sy + 0.44, drZ - 0.26, 0.22, 0.10, 0.22, [0.78, 0.76, 0.72]);
+    M.box(drX + 0.30, sy + 0.72 + high * 0.04, drZ - 0.30, 0.30, 0.02, 0.30, [0.88, 0.74, 0.32], 0, high * 0.22);
+    M.box(drX - 0.34, sy + 0.66 + high * 0.03, drZ - 0.22, 0.24, 0.02, 0.24, [0.86, 0.72, 0.30], 0, -high * 0.18);
+
+    // 5b. Bass (west-back, standing; bobs with low)
+    var bsX = 1.32, bsZ = 4.62;
+    var bsBob = playing ? (Math.sin(t * 7.5) * 0.02 + low * 0.06) : 0;
+    person(bsX, bsZ, [0.20, 0.26, 0.36], 0.96, sy + bsBob, Math.PI + Math.sin(t * 2.4) * low * 0.15);
+    M.box(bsX + 0.08, sy + 0.66 + bsBob, bsZ - 0.16, 0.10, 0.22, 0.78, [0.48, 0.16, 0.12], 0.55, 0.12);
+
+    // 5c. Guitar (east-back, standing; strums with mid)
+    var gtX = 3.48, gtZ = 4.62;
+    var gtBob = playing ? (Math.sin(t * 9.0) * 0.02 + mid * 0.05) : 0;
+    person(gtX, gtZ, [0.46, 0.24, 0.20], 0.95, sy + gtBob, Math.PI - Math.sin(t * 3.1) * mid * 0.18);
+    M.box(gtX - 0.08, sy + 0.66 + gtBob, gtZ - 0.16, 0.10, 0.22, 0.70, [0.74, 0.48, 0.18], -0.52, -0.10 + mid * 0.18);
+
+    // 5d. Erhu (二胡, front-west, seated; bow arm sweeps on mid)
+    var ehX = 1.65, ehZ = 4.12;
+    var bowSweep = playing ? Math.sin(t * 8.5) * (0.14 + mid * 0.52) : 0;
+    drawSeatedFigure(ehX, sy, ehZ, [0.34, 0.24, 0.38], Math.PI, mid * 0.025, 0.05, bowSweep);
+    // Vertical erhu neck, resonator box on knee, and horizontal bow
+    M.box(ehX - 0.08, sy + 0.68, ehZ - 0.18, 0.04, 0.64, 0.04, [0.24, 0.12, 0.08]);
+    M.box(ehX - 0.08, sy + 0.42, ehZ - 0.18, 0.11, 0.12, 0.13, [0.48, 0.30, 0.16]);
+    M.box(ehX + 0.06 + bowSweep * 0.16, sy + 0.48, ehZ - 0.21, 0.46, 0.02, 0.02, [0.82, 0.72, 0.52]);
+
+    // 5e. Guzheng (古筝, front-east, seated; long zither on stand, hands pluck on high)
+    var gzX = 3.15, gzZ = 4.15;
+    var pluckL = playing ? Math.sin(t * 15) * (0.10 + high * 0.42) : 0;
+    var pluckR = playing ? Math.cos(t * 19) * (0.12 + high * 0.48) : 0;
+    drawSeatedFigure(gzX, sy, gzZ, [0.24, 0.40, 0.34], Math.PI, high * 0.02, pluckL, pluckR);
+    // Zither stand & long body running east-west in front of player
+    M.box(gzX - 0.34, sy + 0.28, gzZ - 0.30, 0.06, 0.56, 0.22, [0.20, 0.12, 0.08]);
+    M.box(gzX + 0.34, sy + 0.28, gzZ - 0.30, 0.06, 0.56, 0.22, [0.20, 0.12, 0.08]);
+    M.box(gzX, sy + 0.58, gzZ - 0.30, 0.96, 0.08, 0.24, [0.58, 0.34, 0.16]);
+    M.box(gzX, sy + 0.63, gzZ - 0.30, 0.86, 0.02, 0.18, [0.84, 0.74, 0.50]);  // strings & bridges
+  }
+})();
+
+// (round 8) February offers 滑雪 beside 滑橇: LF.act.kind 'ski' runs ski() instead of the month's game
+// (round 8) second games by kind; a month's picker shows a chip only once its game is listed here
+LF.actKinds = { ski };
+LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; if (A.gym) { LF.rider = null; LF.gymAct(); return; } if (A.room) { LF.rider = null; LF.roomAct(); return; } if (A.ride) ride(); else { LF.rider = null; ((A.kind && LF.actKinds[A.kind]) || ACTS[A.m])(); } if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
+
+// ======== (round 8) second games, one per month that has one; each registers itself in LF.actKinds ========
+// ---------- 四月 赛车: Purdue Grand Prix three-lap sprint on the small oval
+function kartRace() {
+  const kt = LF.kart || { x0: 51, x1: 57, z: 53, y: 24 };
+  const y = kt.y, t = A.t, dt = A.dt;
+  const Lk = Math.max(1, kt.x1 - kt.x0);
+  const TR = 2.65, arcTurn = Math.PI * TR;
+  const per = 2 * Lk + 2 * arcTurn;
+  const LAPS = 3;
+
+  // Parameterize distance s along a closed oval loop at lateral offset off (positive = outward)
+  const loopPt = (sMod, off) => {
+    let s = ((sMod % per) + per) % per;
+    if (s < Lk) {
+      const x = kt.x0 + s, z = kt.z + TR + off;
+      return [x, z, 0];
+    }
+    s -= Lk;
+    if (s < arcTurn) {
+      const an = s / TR, r = TR + off;
+      const x = kt.x1 + Math.sin(an) * r, z = kt.z + Math.cos(an) * r;
+      return [x, z, -an];
+    }
+    s -= arcTurn;
+    if (s < Lk) {
+      const x = kt.x1 - s, z = kt.z - TR - off;
+      return [x, z, Math.PI];
+    }
+    s -= Lk;
+    const an = s / TR, r = TR + off;
+    const x = kt.x0 - Math.sin(an) * r, z = kt.z - Math.cos(an) * r;
+    return [x, z, Math.PI - an];
+  };
+
+  // --- 1. State & three-lap race progression
+  if (first('i')) {
+    A.hint = '左右拖：转向'; A.look = false; A.clock = 14;
+    A.sPos = 1.2; A.off = 0; A.vOff = 0; A.spd = 5.4;
+    A.lap = 1; A.dist = 0; A.steer = 0; A.boost = 0; A.hud = '春阳试轮，三匝争先。';
+    end(28);
+  }
+
+  const sx = GS.down ? cl(GS.dx * 3.8, -1, 1) : 0;
+  const tapBoost = TAP ? 1 : 0;
+  if (tapBoost) A.boost = Math.min(1, A.boost + .55);
+  A.boost = Math.max(0, A.boost - dt * .45);
+
+  if (A.s === 0) {
+    // Steer laterally across the track line; idle gently holds a racing line
+    const targetVOff = GS.down ? sx * 2.4 : Math.sin(t * .9) * .35;
+    A.vOff += (targetVOff - A.vOff) * Math.min(1, dt * 6);
+    A.off = cl(A.off + A.vOff * dt, -.65, .75);
+    A.steer += ((GS.down ? -sx * .48 : Math.sin(t * .9) * .08) - A.steer) * Math.min(1, dt * 8);
+
+    // Slight slipstream/boost near rivals on turns & straights
+    const targetSpd = 5.6 + A.boost * 1.9 + (GS.down && GS.dy < -.04 ? 1.1 : 0);
+    A.spd += (targetSpd - A.spd) * Math.min(1, dt * 3.2);
+
+    const ds = A.spd * dt;
+    A.sPos += ds;
+    A.dist += ds;
+    const curLap = Math.min(LAPS, Math.floor(A.dist / per) + 1);
+    if (curLap > A.lap) {
+      A.lap = curLap;
+      sfx('tick', .5);
+      A.hud = A.lap === LAPS ? '最后一匝，切弯反超。' : `第${A.lap}匝，稳线加速。`;
+    }
+    if (A.dist >= per * LAPS) {
+      go(1); A.hint = ''; A.look = true;
+      A.hud = '轮驰春郊，风逐电掣，争先于曲直之间。';
+      sfx('cheer', .6);
+    }
+  } else {
+    // Cool-down roll after crossing the finish line
+    A.spd = Math.max(0, A.spd - dt * 2.2);
+    A.sPos += A.spd * dt;
+    A.steer *= Math.exp(-dt * 5);
+  }
+
+  // --- 2. Low cockpit camera, speed FOV & compact wheel/hands for 390px phone
+  const me = loopPt(A.sPos, A.off);
+  const ahead = loopPt(A.sPos + 3.2, A.off * .85);
+  const hd = Math.atan2(ahead[1] - me[1], ahead[0] - me[0]);
+  const spdNorm = cl((A.spd - 4) / 4.5, 0, 1);
+  LF.fpFov = 8 * spdNorm;
+  LF.fpRoll = -A.steer * .12 * spdNorm;
+
+  const camBob = Math.sin(t * 26) * .01 * spdNorm;
+  eye(me[0], y + .44 + camBob, me[1], ahead[0], y + .42, ahead[1]);
+
+  // Compact steering wheel & small gloved hands in lower view
+  const wh = vs(0, -.25, .46);
+  const yaw = -Math.atan2(F[2], F[0]);
+  M.box(wh[0], wh[1], wh[2], .14, .025, .14, [.16, .16, .18], yaw, .35, A.steer);
+  for (const d of [-1, 1]) {
+    const hp = vs(d * .075, -.25 + d * A.steer * .03, .47);
+    M.box(hp[0], hp[1], hp[2], .042, .036, .048, [.24, .26, .32], yaw, .2, A.steer);
+  }
+
+  // Subtle corner/acceleration dust puffs
+  if (A.spd > 4.5 && (Math.abs(A.steer) > .14 || A.boost > .2)) {
+    for (let k = 0; k < 2; k++) {
+      const side = k ? 1 : -1;
+      Sm.pt(
+        me[0] - Math.cos(hd) * .45 + side * .25,
+        y + .06,
+        me[1] - Math.sin(hd) * .45 + side * .25,
+        .24 + spdNorm * .22, .85, .83, .78, .25 * spdNorm
+      );
+    }
+  }
+
+// --- 3. Track kerbs, rival karts lapping & cheering spectators around the oval
+  for (let k = 0; k < 16; k++) {
+    const s = (k / 16) * per;
+    const inPt = loopPt(s, -1.65), outPt = loopPt(s, 1.65);
+    const col = k % 2 ? [.82, .18, .15] : [.92, .92, .94];
+    M.box(inPt[0], y + .02, inPt[1], .24, .04, .24, col, -inPt[2]);
+    M.box(outPt[0], y + .02, outPt[1], .24, .04, .24, col, -outPt[2]);
+  }
+
+  // Eight rival karts lapping at staggered speeds & lines so you can draft and pass
+  for (let k = 0; k < 8; k++) {
+    const rOff = -0.45 + (k % 4) * .35;
+    const rSpd = .185 + (k % 5) * .014;
+    const rs = (t * per * rSpd + (k / 8) * per) % per;
+    const rp = loopPt(rs, rOff);
+    const rp2 = loopPt(rs + 1.2, rOff);
+    const rYaw = -Math.atan2(rp2[1] - rp[1], rp2[0] - rp[0]);
+    const bodyCol = SHIRT[k % 8];
+    M.box(rp[0], y + .13, rp[1], .54, .15, .36, bodyCol, rYaw);
+    M.box(rp[0] - Math.cos(rYaw) * .12, y + .24, rp[1] + Math.sin(rYaw) * .12, .24, .12, .34, [.15, .15, .17], rYaw);
+    M.box(rp[0] + Math.cos(rYaw) * .04, y + .31, rp[1] - Math.sin(rYaw) * .04, .16, .16, .16, [.95, .95, .95], rYaw);
+    for (const wx of [-.2, .2]) for (const wz of [-.21, .21]) {   // (integration) wheel offsets turned with the kart
+      M.box(rp[0] + Math.cos(rYaw) * wx + Math.sin(rYaw) * wz, y + .07, rp[1] - Math.sin(rYaw) * wx + Math.cos(rYaw) * wz, .12, .14, .12, [.08, .08, .09], rYaw);
+    }
+  }
+
+  // Spectators cheering along the outside edge of the oval
+  for (let k = 0; k < 18; k++) {
+    const sx = kt.x0 - 1 + k * .55;
+    const sz = kt.z + 4.25 + (k % 2) * .42;
+    const dist = Math.hypot(me[0] - sx, me[1] - sz);
+    if (dist < 4.5 && A.s === 0) {
+      cheerer(sx, sz, SHIRT[(k * 3) % 8], .9, y, Math.atan2(me[1] - sz, me[0] - sx), k);
+    } else {
+      person(sx, sz, SHIRT[(k * 3) % 8], .9, y, -Math.PI / 2);
+    }
+  }
+}
+
+LF.actKinds.kart = kartRace;
+
+// ---------- 六月 猎鸽: barn-ridge pigeons & protected barn swallows beneath a building June storm
+function huntPigeons() {
+  const bx = 166.5, bz = 136, y = gy(163, 130), t = A.t, dt = A.dt;
+  const ex = 161.2, ez = 126.8, ey = gy(ex, ez) + 1.15;
+
+  // --- 1. State & beats (0: active barn volleys, 1: storm breaks & closing fu line)
+  if (first('i')) {
+    A.hint = '拖瞄准，点一下：击发'; A.look = false; A.clock = 15.5;
+    A.yaw = .66; A.pit = .26; A.vyaw = 0; A.vpit = 0;
+    A.recoil = 0; A.shotT = -9; A.hits = 0; A.swallowCue = 0;
+    A.flashT = -9; A.hud = '野鸽起于红脊，掠燕低翔于檐。';
+    end(26);
+  }
+
+  // Drag to aim across barn ridge & silo; tap (or quick release) to fire
+  if (A.s === 0) {
+    if (GS.down && GS.moved) {
+      A.vyaw = -GS.dx * 2.4;
+      A.vpit = -GS.dy * 1.9;
+    } else {
+      A.vyaw *= Math.exp(-dt * 6.5);
+      A.vpit *= Math.exp(-dt * 6.5);
+    }
+    A.yaw = cl(A.yaw + A.vyaw * dt, .1, 1.25);
+    A.pit = cl(A.pit + A.vpit * dt, -.08, .72);
+
+    const fired = TAP || (REL && REL.len < .14 && REL.t < .25);
+    if (fired && t - A.shotT > .32) {
+      A.shotT = t;
+      A.recoil = 1;
+      sfx('crack', .65);
+    }
+    if (A.hits >= 6 || st > 19.5) {
+      go(1); A.hint = ''; A.look = true;
+      A.hud = '或有雹云列阵而横，雷自西原殷殷而至。';
+      sfx('thunder', .55);
+    }
+  } else {
+    A.yaw += (.66 - A.yaw) * Math.min(1, dt * 1.5);
+    A.pit += (.22 - A.pit) * Math.min(1, dt * 1.5);
+  }
+
+  A.recoil = Math.max(0, A.recoil - dt * 4.5);
+  A.swallowCue = Math.max(0, A.swallowCue - dt * 1.4);
+
+  // --- 2. First-person eye & compact small gun/hand for 390px phone
+  const lx = ex + Math.cos(A.pit) * Math.cos(A.yaw) * 12;
+  const ly = ey + Math.sin(A.pit) * 12;
+  const lz = ez + Math.cos(A.pit) * Math.sin(A.yaw) * 12;
+  eye(ex, ey, ez, lx, ly, lz);
+  // (integration) a small bead at the centre of the view, where the shot goes
+  if (A.s === 0) { const bdx = lx - ex, bdy = ly - ey, bdz = lz - ez, bl = Math.hypot(bdx, bdy, bdz) || 1; G.pt(ex + bdx / bl * 3, ey + bdy / bl * 3, ez + bdz / bl * 3, .05, 1, .95, .8, .85); }
+
+  const recBack = A.recoil * .06, recUp = A.recoil * .035;
+  const gp = vs(.16, -.24 + recUp, .52 - recBack);
+  const gYaw = -Math.atan2(F[2], F[0]);
+  // Compact stock, receiver & small hand (kept small for 390px viewport)
+  M.box(gp[0], gp[1], gp[2], .055, .045, .18, [.24, .16, .1], gYaw, -A.pit - A.recoil * .2);
+  M.box(gp[0], gp[1] + .02, gp[2] + .11, .024, .026, .16, [.22, .24, .28], gYaw, -A.pit - A.recoil * .2);
+  M.box(gp[0] - .01, gp[1] - .035, gp[2] - .02, .042, .042, .048, SKIN, gYaw, -A.pit);
+  if (A.recoil > .45) {
+    const mz = vs(.16, -.22 + recUp, .72);
+    G.pt(mz[0], mz[1], mz[2], .28, 1, .84, .45, A.recoil * .75);
+  }
+
+  // --- 3. Barn, silo, farmhouse & western June storm (builds in A.s===0, breaks in A.s===1)
+  const storm = A.s === 0 ? cl(st / 8, .25, 1) : Math.max(0, 1 - st / 6);
+  // Red barn (x 164..169, z 134..138) & silo (x 171..173, z 134..136)
+  M.box(166.5, y + 1.5, 136, 5, 3, 4, [.68, .18, .15]);
+  M.box(166.5, y + 3.55, 136, 5.3, 1.15, 4.3, [.24, .25, .28]);
+  M.box(172, y + 3.5, 135, 1.6, 7, 1.6, [.72, .73, .76]);
+  M.box(172, y + 7.15, 135, 1.7, .35, 1.7, [.52, .54, .58]);
+  // Farmhouse reference mass at (164, 141)
+  M.box(164, y + 1.2, 141, 3.2, 2.4, 2.8, [.84, .82, .76]);
+
+  // Western storm cloud bank & distant flash
+  if (fr(t * .23) < dt * .23 && storm > .35) { A.flashT = t; sfx('thunder', .35 * storm); }
+  const flash = t - A.flashT < .28 ? (1 - (t - A.flashT) / .28) * storm : 0;
+  for (let k = 0; k < 14; k++) {
+    const cx = 132 + hash2(k, 371) * 18 + Math.sin(t * .25 + k) * .6 * storm;
+    const cy = y + 9 + hash2(k, 372) * 5;
+    const cz = 116 + hash2(k, 373) * 28;
+    Sm.pt(cx, cy, cz, 4.5 + hash2(k, 374) * 3, .28 + flash * .4, .3 + flash * .42, .36 + flash * .48, (.22 + .36 * storm) + flash * .25);
+  }
+  if (flash > .02) G.pt(136, y + 11, 130, 18, .75, .82, 1, flash * .35);
+
+  // Wind-bent stalks/grass along the west edge of the paddock
+  const gust = (.12 + .36 * storm) * (.6 + .4 * Math.sin(t * 4.5));
+  for (let k = 0; k < 18; k++) {
+    const gx = 158.5 + hash2(k, 375) * 4.5, gz = 124 + hash2(k, 376) * 11;
+    M.box(gx, gy(gx, gz) + .22, gz, .05, .44, .12, [.24, .48, .18], k, 0, gust);
+  }
+
+// --- 4. Feral pigeons (burst from barn ridge, fold & drop on hit with feathers; no blood)
+  if (first('pgInit')) {
+    A.pigs = [];
+    for (let k = 0; k < 10; k++) {
+      A.pigs.push({
+        ox: 164.5 + hash2(k, 381) * 4,
+        oy: y + 4.35 + hash2(k, 382) * .45,
+        oz: 134.4 + hash2(k, 383) * 3.2,
+        phase: k * .75,
+        hitT: -9,
+        scored: false
+      });
+    }
+  }
+
+  // (integration) the recoil has already decayed by this point in the frame, below .82 whenever a frame is longer than 1/25 s, so a shot
+  // never counted on a slow phone (or in the headless test); a shot is now this very frame's
+  const justShot = A.shotT === t;
+  for (let k = 0; k < 10; k++) {
+    const p = A.pigs[k];
+    const age = Math.max(0, t - p.phase * .55);
+    const hitAge = p.hitT > 0 ? t - p.hitT : -1;
+
+    if (hitAge >= 0) {
+      // Fold & drop cleanly to the yard with a few light feathers (no blood)
+      const fall = Math.min(1, hitAge / 1.15);
+      const fx = p.hitX - hitAge * .45;
+      const fz = p.hitZ + hitAge * .35;
+      const fy = lerp(p.hitY, y + .08, fall * fall);
+      M.box(fx, fy, fz, .11, .07, .15, [.56, .58, .62], .4, .9 * fall, .5);
+      for (let f = 0; f < 4; f++) {
+        const fa = (hitAge + f * .18) * .85;
+        Sm.pt(
+          fx + Math.sin(fa * 2.1 + f) * .35,
+          Math.max(y + .06, fy + .25 - hitAge * .22 + Math.cos(fa) * .15),
+          fz + Math.cos(fa * 1.7 + f) * .35,
+          .09, .9, .92, .96, Math.max(0, .65 * (1 - hitAge / 1.4))
+        );
+      }
+      if (A.pg) A.pg[k] = null;
+      continue;
+    }
+
+    // Burst off the red barn ridge & wheel over the yard/paddock
+    // (integration) the wheel was centred about (160, 130.5), close beside the shooter at (161.2, 126.8), so the flock spent most of its
+    // time behind or beside the gun; it now wheels over the yard between the shooter and the barn
+    const bx0 = p.ox - 2.2 + Math.sin(age * 1.15 + p.phase) * 3.4;
+    const bz0 = p.oz - 2.6 + Math.cos(age * .92 + p.phase) * 2.4;
+    const by0 = p.oy + Math.sin(age * 1.9 + p.phase) * .75;
+    const hd = Math.atan2(
+      Math.cos(age * .92 + p.phase) * 2.4 * .92,
+      Math.cos(age * 1.15 + p.phase) * 3.4 * 1.15
+    );
+
+    bird(bx0, by0, bz0, hd, t * 19 + k, 1.15, 0);
+    M.box(bx0, by0 + .02, bz0, .14, .08, .12, [.55, .58, .63], -hd);
+    (A.pg || (A.pg = []))[k] = [bx0, by0, bz0];   // (integration) where each live pigeon is, for the 看一遍 fingertip
+
+    // Check shot near aim ray / screen projection
+    if (justShot && A.s === 0 && !p.scored) {
+      const q = ndc(bx0, by0, bz0);
+      const aimNdc = ndc(lx, ly, lz);
+      const hitByAim = Math.hypot(bx0 - ex, by0 - ey, bz0 - ez) > 1 &&
+        ((q && aimNdc && Math.hypot(q[0] - aimNdc[0], q[1] - aimNdc[1]) < .16) ||
+         (q && Math.hypot(q[0], q[1]) < .16));
+      if (hitByAim) {
+        p.hitT = t; p.hitX = bx0; p.hitY = by0; p.hitZ = bz0;
+        p.scored = true; A.hits++;
+        sfx('plop', .55);
+      }
+    }
+  }
+
+  // --- 5. Protected barn swallows: blue-black back, rust throat, deep fork tail, fast & low (hold fire)
+  for (let s = 0; s < 4; s++) {
+    const u = fr(t * (.42 + s * .06) + s * .27);
+    const sx = lerp(159.5, 169.5, u);
+    const sz = lerp(126, 135.5, Math.sin(u * Math.PI));
+    const sy = y + 1.35 + Math.sin(u * Math.PI * 3 + s) * .35;
+    const shd = Math.atan2(135.5 - 126, 169.5 - 159.5);
+    const flap = Math.sin(t * 26 + s * 2) * .12;
+
+    // Blue-black back, rust throat & deep fork tail
+    M.box(sx, sy, sz, .18, .05, .09, [.1, .14, .26], -shd);
+    M.box(sx + Math.cos(shd) * .08, sy - .01, sz + Math.sin(shd) * .08, .07, .04, .06, [.82, .28, .14], -shd);
+    for (const d of [-1, 1]) {
+      M.box(sx - Math.cos(shd) * .12, sy + flap * d * .4, sz - Math.sin(shd) * .12 + d * .035, .11, .02, .035, [.1, .14, .26], -shd);
+      M.box(sx + d * .02, sy + flap, sz + d * .09, .14, .02, .07, [.12, .16, .3], -shd, d * flap);
+    }
+
+    // If shot near a swallow, spare it & show a gentle reminder rather than scoring
+    if (justShot && A.s === 0) {
+      const q = ndc(sx, sy, sz);
+      if (q && Math.hypot(q[0], q[1]) < .14) {
+        A.swallowCue = 1;
+        A.hud = '家燕掠檐，受律见护，且止干戈。';
+      }
+    }
+  }
+  if (A.swallowCue > .1) {
+    G.pt(ex + F[0] * 3, ey + F[1] * 3, ez + F[2] * 3, .35, .45, .75, 1, A.swallowCue * .4);
+  }
+}
+
+LF.actKinds.hunt = huntPigeons;
+
+// ---------- 七月 绕桶: cloverleaf barrel racing from the saddle beside the July Ferris wheel
+function barrelRace() {
+  const wy = gy(144.5, 106.5), t = A.t, dt = A.dt;
+  const FX = 146.5, FZ = 108.5; // Ferris wheel center in July fairground turf (x 141..151, z 104..113)
+  const gx = 141.6, gz = 105.2; // Gate & short run-in on open turf beside the wheel
+
+  // Three cloverleaf barrels positioned cleanly in open turf clear of the wheel hub
+  // (integration) the pattern was too tight for a horse at 3.6 units/s turning at most 2.5 rad/s (a 1.4-unit circle), so with nobody
+  // steering it circled the first barrel for ever; then, spread out, the third barrel's loop ran through the Ferris wheel's legs
+  // (x 145.6-147.4 at z ~108) and its low cabins. The pattern now runs west to east along the south of the turf: two barrels side by
+  // side near the gate, the third out east past the wheel, each with a loop about 1.05 out
+  const B = [
+    [143.7, 105.6], // Barrel 1 (right-hand turn)
+    [146.9, 105.6], // Barrel 2 (left-hand turn)
+    [149.3, 107.0]  // Barrel 3 (right-hand turn, then home)
+  ];
+
+  // Cloverleaf waypoints: gate -> barrel 1 -> barrel 2 -> barrel 3 -> home finish
+  const WAY = [
+    [gx, gz],
+    [143.7, 104.55], [144.75, 105.6], [143.7, 106.65],
+    [146.9, 106.65], [147.95, 105.6], [146.9, 104.55], [145.85, 105.6], [146.9, 106.75],   // all the way round the second barrel before leaving for the third
+    [149.3, 105.95], [150.35, 107.0], [149.3, 108.05],
+    [142.4, 105.5]
+  ];
+
+  // --- 1. State & cloverleaf run progression
+  if (first('i')) {
+    A.hint = '左右拖：控缰绕桶'; A.look = false; A.clock = 18.5;
+    A.hx = gx; A.hz = gz; A.hhd = .15; A.spd = 3.2;
+    A.wp = 1; A.elapsed = 0; A.pen = 0;
+    A.knocked = [false, false, false];
+    A.hud = '夏市高轮初动，策马入场绕三桶。';
+    end(26);
+  }
+
+  const sx = GS.down ? cl(GS.dx * 3.6, -1, 1) : 0;
+  if (TAP) A.spd = Math.min(5.2, A.spd + .85);
+
+  if (A.s === 0) {
+    A.elapsed += dt;
+    const target = WAY[Math.min(WAY.length - 1, A.wp)];
+    const dx = target[0] - A.hx, dz = target[1] - A.hz;
+    const dist = Math.hypot(dx, dz);
+    const desiredHd = Math.atan2(dz, dx);
+
+    // Blend player steering with gentle course guidance so idle / 看一遍 completes cleanly
+    const steerInput = GS.down ? sx * 2.4 : 0;
+    let diff = desiredHd - A.hhd;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const autoTurn = cl(diff * 4, -3.6, 3.6);   // (integration) a quicker rein, so the guide can make the turns
+    A.hhd += (GS.down ? steerInput + autoTurn * .45 : autoTurn) * dt;
+
+    const wantSpd = GS.down && GS.dy < -.04 ? 4.8 : 3.6;
+    // (integration) a horse checks its pace to turn: with the target off to the side it slows, so it can cut inside a waypoint instead of orbiting it
+    A.spd += (wantSpd * (.38 + .62 * Math.max(0, Math.cos(diff))) - A.spd) * Math.min(1, dt * 3.5);
+    A.hx = cl(A.hx + Math.cos(A.hhd) * A.spd * dt, 141.3, 150.5);
+    A.hz = cl(A.hz + Math.sin(A.hhd) * A.spd * dt, 104.3, 112.5);
+
+    if (dist < .62 && A.wp < WAY.length - 1) {
+      A.wp++;
+      sfx('tick', .45);
+    }
+
+    // Check barrel knocks (+5s penalty each)
+    for (let k = 0; k < 3; k++) {
+      if (!A.knocked[k] && Math.hypot(A.hx - B[k][0], A.hz - B[k][1]) < .42) {
+        A.knocked[k] = true;
+        A.pen += 5;
+        A.shk = .045;
+        sfx('thud', .7);
+      }
+    }
+
+    // (integration) finish on reaching home itself; `dist` was still the distance to the waypoint just passed, so the run ended at the third barrel
+    if (A.wp >= WAY.length - 1 && Math.hypot(WAY[WAY.length - 1][0] - A.hx, WAY[WAY.length - 1][1] - A.hz) < .7) {
+      go(1); A.hint = ''; A.look = true;
+      const tot = (A.elapsed + A.pen).toFixed(1);
+      const penTxt = A.pen > 0 ? `（含碰桶+${A.pen}秒）` : '';
+      A.hud = `夏市高轮转，蹄旋三桶疾，争秒于尘影之间。 · ${tot}s${penTxt}`;
+      sfx('cheer', .55);
+    }
+  } else {
+    A.spd = Math.max(0, A.spd - dt * 2.5);
+    A.hx += Math.cos(A.hhd) * A.spd * dt;
+    A.hz += Math.sin(A.hhd) * A.spd * dt;
+  }
+
+  // --- 2. Saddle camera (leads into the active barrel/next waypoint), compact chestnut horse & thin reins
+  const spdNorm = cl((A.spd - 1.5) / 3.5, 0, 1);
+  LF.fpFov = 5.5 * spdNorm;
+  LF.fpRoll = -sx * .07 * spdNorm;
+
+  const canter = Math.abs(Math.sin(t * (7 + A.spd * 1.4))) * .03 * spdNorm;
+  const ey = wy + 1.38 + canter;
+
+  // Blend heading look with next waypoint / active barrel so barrels stay framed inside turns
+  const nxt = WAY[Math.min(WAY.length - 1, A.wp)];
+  const activeB = A.wp <= 3 ? B[0] : A.wp <= 8 ? B[1] : A.wp <= 11 ? B[2] : nxt;   // (integration) the second barrel's loop now has five waypoints
+  const focusX = lerp(nxt[0], activeB[0], A.s === 0 && A.wp < 12 ? .45 : 0);
+  const focusZ = lerp(nxt[1], activeB[1], A.s === 0 && A.wp < 12 ? .45 : 0);
+  const fwdX = A.hx + Math.cos(A.hhd) * 5.2, fwdZ = A.hz + Math.sin(A.hhd) * 5.2;
+  const lead = A.s === 0 ? .58 : 0;
+  eye(
+    A.hx, ey, A.hz,
+    lerp(fwdX, focusX, lead),
+    lerp(wy + 1.12, wy + .78, lead),
+    lerp(fwdZ, focusZ, lead)
+  );
+
+  // Half-size chestnut/bay horse neck, mane, ears & thin leather reins (390px friendly)
+  const yaw = -Math.atan2(F[2], F[0]);
+  const BAY = [.56, .28, .13], MANE = [.22, .12, .07], REIN = [.26, .15, .08];
+  const nk = vs(0, -.29 + canter * .4, .54);
+  const mn = vs(0, -.245 + canter * .4, .56);
+  M.box(nk[0], nk[1], nk[2], .042, .07, .08, BAY, yaw, .44);
+  M.box(mn[0], mn[1] + .01, mn[2] - .01, .012, .048, .068, MANE, yaw, .44);
+  for (const d of [-1, 1]) {
+    const ep = vs(d * .024, -.215 + canter * .45, .58);
+    M.box(ep[0], ep[1], ep[2], .011, .03, .013, BAY, yaw, .22, -d * .2 + sx * .14);
+    const handPt = vs(d * .075, -.34, .42);
+    const bitPt = vs(d * .026, -.26 + canter * .4, .56);
+    stick(handPt, bitPt, .006, REIN);
+  }
+
+  // --- 3. Bright painted cloverleaf drums, low white arena rail & timer gate
+  for (let k = 0; k < 3; k++) {
+    const [bx, bz] = B[k];
+    const hit = A.knocked[k];
+    const tilt = hit ? .68 : 0;
+    const by = hit ? wy + .22 : wy + .38;
+    const bodyCol = k === 1 ? [.18, .54, .88] : [.88, .22, .18];
+    const stripeCol = [.96, .96, .98];
+    M.box(bx, by, bz, .52, hit ? .28 : .76, .52, bodyCol, k * .4, tilt, hit ? .35 : 0);
+    M.box(bx, by + (hit ? .04 : .12), bz, .54, .16, .54, stripeCol, k * .4, tilt, hit ? .35 : 0);
+    M.box(bx, by + (hit ? .12 : .36), bz, .54, .05, .54, bodyCol, k * .4, tilt, hit ? .35 : 0);
+  }
+
+  // Low white arena rail framing the spread course (x 141.2..150.6, z 103.6..109.8) & timer gate
+  const R_X0 = 141.4, R_X1 = 150.4, R_Z0 = 103.6, R_Z1 = 109.7;
+  const RAIL_W = [.95, .95, .97];
+  for (let x = R_X0; x <= R_X1 + .01; x += 1.8) {
+    M.box(x, wy + .28, R_Z0, .09, .56, .09, RAIL_W);
+    M.box(x, wy + .28, R_Z1, .09, .56, .09, RAIL_W);
+  }
+  for (let z = R_Z0; z <= R_Z1 + .01; z += 1.52) {
+    M.box(R_X1, wy + .28, z, .09, .56, .09, RAIL_W);
+    if (Math.abs(z - gz) > .95) M.box(R_X0, wy + .28, z, .09, .56, .09, RAIL_W);
+  }
+  M.box((R_X0 + R_X1) * .5, wy + .44, R_Z0, R_X1 - R_X0, .06, .06, RAIL_W);
+  M.box((R_X0 + R_X1) * .5, wy + .44, R_Z1, R_X1 - R_X0, .06, .06, RAIL_W);
+  M.box(R_X1, wy + .44, (R_Z0 + R_Z1) * .5, .06, .06, R_Z1 - R_Z0, RAIL_W);
+  // Gate & electric-eye timer posts at the run-in opening
+  for (const gd of [-1, 1]) {
+    const pz = gz + gd * .95;
+    M.box(R_X0, wy + .55, pz, .14, 1.1, .14, [.86, .22, .18]);
+    M.box(R_X0, wy + 1.14, pz, .2, .12, .2, [.15, .16, .18]);
+    G.pt(R_X0 + .08, wy + 1.14, pz, .25, 1, .3, .2, .85);
+  }
+
+  // --- 4. Fairground stands & spectators watching the cloverleaf run
+  for (let b = 0; b < 3; b++) {
+    const sy = wy + .28 + b * .28, sz = 113.6 + b * .42;
+    M.box(146, sy, sz, 9.5, .14, .44, WOOD);
+  }
+  for (let k = 0; k < 12; k++) {
+    const sx = 141.6 + k * .82, tier = k % 3;
+    const sz = 113.6 + tier * .42, sy = wy + .35 + tier * .28;
+    cheerer(sx, sz, SHIRT[(k * 2) % 8], .78, sy, Math.atan2(A.hz - sz, A.hx - sx), k);
+  }
+}
+
+LF.actKinds.barrel = barrelRace;
+
+// --- June afternoon: hunter & dog in the farmyard, occasional pigeon off the red barn ridge
+function outdoorHunt(E, time, target) {
+  if (LF.act && LF.act.kind === 'hunt') return;
+  const h = E.clock !== undefined ? E.clock : 15;
+  if (h < 12 || h > 18.5) return; // afternoon only
+  const y = gy(163, 131);
+
+  // Hunter standing by the yard edge looking toward the barn ridge (166.5, 136)
+  const hx = 161.8, hz = 128.4, hd = Math.atan2(136 - hz, 166.5 - hx);
+  person(hx, hz, [.32, .38, .24], .92, y, hd);
+  stick([hx + .14, y + .62, hz], [hx + .24, y + .92, hz + .12], .024, [.22, .18, .14]);
+
+  // Farm dog trotting near the hunter
+  const dx = hx - .75 + Math.sin(time * .8) * .35, dz = hz - .5 + Math.cos(time * .8) * .25;
+  M.box(dx, y + .16, dz, .34, .18, .15, [.48, .34, .2], hd);
+  M.box(dx + Math.cos(hd) * .18, y + .25, dz + Math.sin(hd) * .18, .12, .12, .12, [.44, .3, .18], hd);
+
+  // Occasional pigeon lifting off the red barn ridge and wheeling once
+  const cyc = fr(time * .085);
+  if (cyc < .55) {
+    const u = cyc / .55;
+    const px = 166.5 - Math.sin(u * Math.PI) * 3.8;
+    const pz = 136 - u * 4.5;
+    const py = y + 4.3 + Math.sin(u * Math.PI) * 1.6;
+    bird(px, py, pz, Math.atan2(-4.5, -Math.cos(u * Math.PI) * 3.8), time * 18, 1.1, 0);
+  }
+}
+
+// --- July fair evening: rider working the three barrels in the ring beside the Ferris wheel
+function outdoorBarrel(E, time, target) {
+  if (LF.act && LF.act.kind === 'barrel') return;
+  const h = E.clock !== undefined ? E.clock : 18.5;
+  if (h < 16 || h > 22) return; // fair evening
+  const wy = gy(145.4, 106.6);
+  const B = [[143.7, 105.6], [146.9, 105.6], [149.3, 107.0]];   // (integration) the same pattern the game uses
+
+  // Three bright drums in the ring
+  for (let k = 0; k < 3; k++) {
+    const col = k === 1 ? [.18, .54, .88] : [.88, .22, .18];
+    M.box(B[k][0], wy + .36, B[k][1], .48, .72, .48, col, k * .4);
+    M.box(B[k][0], wy + .46, B[k][1], .5, .14, .5, [.96, .96, .98], k * .4);
+  }
+
+  // One rider looping a continuous cloverleaf figure-8 around the barrels
+  const a = time * .85;
+  const rx = 146.5 + Math.sin(a) * 3.1;
+  const rz = 106.1 + Math.sin(a * 2) * .95;
+  const rhd = Math.atan2(Math.cos(a * 2) * 1.9, Math.cos(a) * 3.1);
+  M.box(rx, wy + .44, rz, .68, .32, .26, [.52, .26, .13], -rhd);
+  M.box(rx + Math.cos(rhd) * .36, wy + .64, rz + Math.sin(rhd) * .36, .18, .26, .16, [.52, .26, .13], -rhd);
+  person(rx, rz, [.85, .24, .2], .82, wy + .46, rhd);
+}
+// June: a hunter and dog in the farmyard of an afternoon; July: riders working the barrels at the fair of an evening (not while that game is played)
+(LF.outdoorDraw = LF.outdoorDraw || []).push(function (E0, time, target) { if (LF.act && !LF.act.ride) return; if (E.m === 3) outdoorHunt(E, time, target); else if (E.m === 4) outdoorBarrel(E, time, target); });
 })();
 
 // (round 7, Gemini people part 3) the bodies inside the rooms and the gym: these keys of LF.personDrawers now draw the voxel bodies

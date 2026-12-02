@@ -77,10 +77,53 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
 #stick{position:fixed;border-radius:50%;border:2px solid rgba(244,239,228,.45);background:rgba(10,12,14,.12);pointer-events:none;z-index:2}#knob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(244,239,228,.6);box-shadow:0 1px 6px rgba(0,0,0,.4)}
 #gauge[hidden],#mini[hidden],#stick[hidden],#ride[hidden]{display:none}
 #hud{position:fixed;left:0;right:0;top:calc(max(12px,env(safe-area-inset-top)) + 54px);padding:0 18px;text-align:center;font:400 clamp(19px,4.5vw,27px)/1.4 "Noto Serif SC",serif;letter-spacing:.04em;text-shadow:0 2px 10px rgba(0,0,0,.8),0 0 3px rgba(0,0,0,.6);text-wrap:balance;pointer-events:none;opacity:0;transition:opacity .5s}body.fp #hud{opacity:1}
+body.sit .top,body.sit #bar,body.sit .row{opacity:0;pointer-events:none}body.sit .bottom{background:none;pointer-events:none}
 #help{font-size:13px;opacity:.8;margin-left:4px;white-space:nowrap}
 @media(max-width:600px){#cap{font-size:16px}.seal{width:46px;height:46px;font:30px/46px "Ma Shan Zheng","Noto Serif SC",serif}#bar span{font-size:13px}#help{display:none}.btn{padding:0 12px}}
 @media(prefers-reduced-motion:reduce){#cap,#load{transition:none}}
 #gymVeil{position:fixed;inset:0;background:#141210;opacity:0;pointer-events:none;z-index:40;transition:none}#gymBtn{background:#2c6b57;color:#fff}#cgym{position:absolute;left:12px;top:12px;z-index:2;background:#2c6b57;color:#fff}
+/* (round 8) 看一遍 */
+/* Ghost fingertip overlay: above WebGL canvas, below HUD chips */
+#watch-cv {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 18;
+  display: none;
+}
+
+/* Paper-and-ink 看一遍 chip placed beside #act */
+#watch {
+  position: fixed;
+  z-index: 25;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(42, 36, 28, .26);
+  background: rgba(246, 241, 230, .92);
+  color: #2a241c;
+  font: 13px/1.25 "Songti SC", "Noto Serif SC", Georgia, serif;
+  letter-spacing: .04em;
+  box-shadow: 0 2px 8px rgba(24, 20, 14, .14);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  white-space: nowrap;
+  transition: opacity .18s ease, background-color .18s ease;
+}
+#watch.show { display: inline-flex; }
+#watch:active { background: rgba(235, 227, 211, .98); }
+#watch.on {
+  background: rgba(246, 241, 230, .74);
+  color: rgba(42, 36, 28, .72);
+  border-color: rgba(42, 36, 28, .18);
+  box-shadow: none;
+}
 </style>
 </head>
 <body>
@@ -105,6 +148,7 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
     <button class="btn" id="act" aria-pressed="false">惊鸟</button>
     <button class="btn" id="ride" aria-label="骑共享滑板车，第一人称穿城而过">滑板车</button>
     <button class="btn" id="gymBtn" hidden aria-label="进攀岩馆">进馆</button>
+    <button class="btn" id="wind" aria-label="引路风：风吹向这个月该去的地方">风</button>
     <button class="btn" id="sty" aria-pressed="true">画风</button>
     <span id="help">拖动转视角，滚轮或双指缩放</span>
     <button id="chip" hidden><img alt=""><span></span></button>
@@ -112,18 +156,31 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
   <div id="bar" role="slider" tabindex="0" aria-label="月份" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0"><div id="thumb"></div></div>
 </div>
 <div class="sheet" id="card" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="cname"><button class="x" id="cx" aria-label="关闭">×</button><button class="btn" id="cgym" hidden aria-label="进攀岩馆，看她">进馆</button><img id="cimg" alt=""><div class="tx"><h2 id="cname"></h2><p class="sub" id="csub"></p><p class="full" id="cfull"></p></div></div></div>
-<div class="sheet" id="list" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="lname"><button class="x" id="lx" aria-label="关闭">×</button><h2 id="lname">赋中十一人</h2><p class="sub" style="padding:0 20px">点一位，去看他们出现的那个月、那个时辰。</p><div class="who" id="wholist"></div></div></div>
+<div class="sheet" id="list" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="lname"><button class="x" id="lx" aria-label="关闭">×</button><h2 id="lname">赋中十一人</h2><p class="sub" style="padding:0 20px">点一位，去看他们出现的那个月、那个时辰。</p><div class="who" id="wholist"></div><p class="sub" style="padding:4px 20px 18px;font-size:12px;opacity:.75">野外的乐声：维瓦尔第《四季》，John Harrison 与 Wichita State University Chamber Players 演奏，CC BY-SA 4.0，录音见 Wikimedia Commons；萨蒂《裸体歌舞》第一首，Teknopazzo 演奏，CC0；其余为公有领域的老录音。城里的歌出自作者自己的两张专辑。</p></div></div>
 <script src="three.min.js"></script>
 <script>if(!window.THREE)document.getElementById("load").textContent="图形库没有加载出来，请刷新再试。";</script>
 <script src="data.js?v=d08a8b97"></script>
-<script src="core.js?v=0de06391"></script>
-<script src="scene.js?v=14ad06de"></script>
-<script src="sky.js?v=72421a24"></script>
-<script src="people_vox.js?v=1136a2e8"></script>
-<script src="people_rig.js?v=0e46c7d1"></script>
-<script src="life.js?v=1aad6b45"></script>
-<script src="acts.js?v=e6f0863c"></script>
-<script src="ui.js?v=f220a2dc"></script>
+<script src="core.js?v=dd0726fd"></script>
+<script src="art_data.js?v=fa8d087d"></script>
+<script src="scene.js?v=1d249b98"></script>
+<script src="sky.js?v=58552695"></script>
+<script src="feijing.js?v=44283ede"></script>
+<script src="people_vox.js?v=f864aa13" defer></script>
+<script src="people_rig.js?v=e38b0398"></script>
+<script src="life.js?v=983fb281"></script>
+<script src="acts.js?v=bda51b64"></script>
+<script src="ui.js?v=566209d1"></script>
+<script src="fudian.js?v=863d2eec"></script>
+<script src="windguide.js?v=76d6763d"></script>
+<script src="speakers.js?v=f43d7370"></script>
+<script src="watch.js?v=5ea071e0"></script>
+<script src="watch_scripts.js?v=cad75b89"></script>
+<script>LF.ART_BASE = location.pathname.indexOf("/yueling/") >= 0 ? "../img/" : "img/art/";</script>
+<script src="art_core.js?v=d2437e1f"></script>
+<script src="art_ui.js?v=cc8b2b14"></script>
+<script>   // (round 8) hang the pictures, then keep their textures near the eye
+if (LF.art && LF.art.init) { LF.art.init(LF.scene, LF.renderer); LF.onFrame.push(function (E, dt) { LF.art.update(dt, LF.camera && LF.camera.position, E.dayl === undefined ? 1 : E.dayl); }); }
+</script>
 <div id="gymVeil" aria-hidden="true"></div>
 </body>
 </html>

@@ -43,7 +43,7 @@ function setAuto(v) { auto = v; $('follow').setAttribute('aria-pressed', v); if 
 // ---------- pointer control: drag to turn, wheel or pinch to zoom, two fingers or right button to move
 const cv = renderer.domElement, ptr = new Map(); let downAt = null, pinch = 0;
 cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); if (ptr.size === 1) downAt = [e.clientX, e.clientY, performance.now()]; else { downAt = null; const a = [...ptr.values()]; pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); } });
+cv.addEventListener('pointerdown', e => { if (!LF.watch || e.pointerId !== LF.watch.PID) cv.setPointerCapture(e.pointerId);   /* (round 8) the 看一遍 ghost finger is not a real pointer */ ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); if (ptr.size === 1) downAt = [e.clientX, e.clientY, performance.now()]; else { downAt = null; const a = [...ptr.values()]; pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); } });
 cv.addEventListener('pointermove', e => {
   const q = ptr.get(e.pointerId); if (!q) return; const dx = e.clientX - q[0], dy = e.clientY - q[1]; q[0] = e.clientX; q[1] = e.clientY; if (LF.act) return;
   if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6) return;
@@ -57,8 +57,11 @@ function up(e) { const q = ptr.get(e.pointerId); ptr.delete(e.pointerId); pinch 
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptr.delete(e.pointerId); downAt = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); if (LF.act) return; if (auto) setAuto(false); cam.dist = cl(cam.dist * Math.exp(e.deltaY * .0012), 10, 260); }, { passive: false });
 const v3 = new THREE.Vector3();
+LF.tapHooks = LF.tapHooks || [];   // (art round) fn(x, y, raycaster) → true if it took the tap; asked before the people
+const tapRay = new THREE.Raycaster(), tapV2 = new THREE.Vector2();
 function tap(x, y) {
   const r = cv.getBoundingClientRect(); let best = null, bd = 1e9;
+  if (LF.tapHooks.length) { tapV2.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); tapRay.setFromCamera(tapV2, camera); for (const f of LF.tapHooks) { try { if (f(x, y, tapRay)) return; } catch (e) { console.warn(e); } } }
   for (const P of LF.people) { if (P.a < .3 || !P.sprite) continue; v3.copy(P.pos).project(camera); if (v3.z > 1) continue;
     const sx = (v3.x * .5 + .5) * r.width + r.left, sy = (-v3.y * .5 + .5) * r.height + r.top, rad = Math.max(26, P.r * (r.height / (2 * Math.tan(camera.fov * DEG / 2))) / camera.position.distanceTo(P.pos));
     const d = Math.hypot(sx - x, sy - y); if (d < rad * 1.25 && d < bd) { bd = d; best = P; } }
@@ -98,8 +101,12 @@ function buildList() {
 }
 let lastCap = '', lastM = -1;
 function hud() {
-  { const b = $('gymBtn'), gp = LF.gymEntryPrompt ? LF.gymEntryPrompt(target) : null, show = !!(gp && gp.show) && (!LF.act || LF.act.ride); if (b && b.hidden === show) b.hidden = !show; if (b && show && b.textContent !== gp.label) b.textContent = gp.label;
-    if (b && !show && LF.roomEntryPrompt) { const rp = LF.roomEntryPrompt(target), rs = !!(rp && rp.show) && (!LF.act || LF.act.ride); if (b.hidden === rs) b.hidden = !rs; b.dataset.room = rs ? rp.id : ''; if (rs && b.textContent !== rp.label) b.textContent = rp.label; } else if (b) b.dataset.room = ''; }   // (rooms) one pill for the gym and every other room
+  { const b0 = $('gymBtn'); let urg = null; if (b0 && LF.ctxPrompts && (!LF.act || LF.act.ride)) for (const f of LF.ctxPrompts) { const cp = f(target); if (cp && cp.show && cp.urgent) { urg = cp; break; } }   // (round 8) right at a 赋点 seat, 坐 takes the pill even beside a door
+    if (urg) { LF._ctx = urg; b0.hidden = false; b0.dataset.room = ''; if (b0.textContent !== urg.label) b0.textContent = urg.label; } else {
+  const b = $('gymBtn'), gp = LF.gymEntryPrompt ? LF.gymEntryPrompt(target) : null, show = !!(gp && gp.show) && (!LF.act || LF.act.ride); if (b && b.hidden === show) b.hidden = !show; if (b && show && b.textContent !== gp.label) b.textContent = gp.label;
+    if (b && !show && LF.roomEntryPrompt) { const rp = LF.roomEntryPrompt(target), rs = !!(rp && rp.show) && (!LF.act || LF.act.ride); if (b.hidden === rs) b.hidden = !rs; b.dataset.room = rs ? rp.id : ''; if (rs && b.textContent !== rp.label) b.textContent = rp.label; } else if (b) b.dataset.room = '';
+    { const w = $('wind'), wv = !LF.inRoom && !LF.gym && (!LF.act || LF.act.ride) && !LF.sitActive; if (w && w.hidden === wv) w.hidden = !wv; if (w && LF.windGuide) w.style.opacity = LF.windGuide.active() ? '.55' : ''; }
+    LF._ctx = null; if (b && b.hidden && LF.ctxPrompts && LF.ctxPrompts.length && (!LF.act || LF.act.ride)) for (const f of LF.ctxPrompts) { const cp = f(target); if (cp && cp.show) { LF._ctx = cp; b.hidden = false; if (b.textContent !== cp.label) b.textContent = cp.label; break; } } } }   // (rooms) one pill for the gym and every other room; (round 8) then any other prompt, e.g. 坐 at a 赋点
   const m = E.m, md = D.months[m];
   if (m !== lastM) { lastM = m; $('ride').hidden = m >= 10; if (!LF.act) $('act').textContent = ACT[m][0]; styLabel(); $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
   const h = E.clock % 24, hh = Math.floor(h), mm = Math.floor((h - hh) * 60), br = BRANCH[Math.floor(((h + 1) % 24) / 2)];
@@ -127,23 +134,25 @@ function endAct() { if (!LF.act) return; if (LF.act.gym) { LF.exitGym(false); re
   else setAuto(true); dirty = true; }
 function step(dt) {
   time += dt;
+  if (LF.preStep) for (const f of LF.preStep) { try { f(E, dt, time); } catch (e) { console.warn(e); } }   // (round 8) input that must land before the game reads it (the 看一遍 ghost finger)
   if (LF.act) { const A = LF.act; A.dt = Math.min(dt, .05); A.t += A.dt; A.st += A.dt; if (g.down) g.t += A.dt; if (!A.look) { lookY *= .86; lookP *= .86; }
     if (A.t > A.dur || (!A.ride && !A.gym && !A.room && Math.floor(T) !== A.m)) endAct(); else if (A.clock) T = A.m + LF.pOfClock(A.clock); }
   if (recOn && !recA.paused && recA.readyState >= 1 && !scrub) { const a = recA.currentTime; let m = 0; while (m < 11 && a >= REC[m + 1]) m++;   // the reading leads: the preface over a March morning, the coda over a February evening
     T = a < REC[0] ? .3 + .06 * a / REC[0] : a >= REC[12] ? Math.min(11.72, 11.62 + (a - REC[12]) * .001) : Math.min(m + .9999, m + (a - REC[m]) / (REC[m + 1] - REC[m])); dirty = dirty || frame % 6 === 0; }
-  else if (playing && !scrub) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
+  else if (playing && !scrub && !LF.sitHold) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
     T = (T + dt * LF.lerp(1.14, .55, on) / SPEEDS[speedIx][1]) % 12; }
-  sound(dt);
+  sound(dt); sliceStep(dt);
   LF.env(T); if (LF.paintApply) LF.paintApply(T, LF.inRoom || LF.gym);
   if (LF.inRoom) { LF.roomApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside one of the other rooms: only the room, in the rooms' own scene
   else if (LF.gym) { LF.gymApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside the climbing gym: only the room is drawn, in its own scene
-  else { moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); if (LF.gymDrawOutsideDoor) LF.gymDrawOutsideDoor(target); if (LF.drawOutsideRooms) LF.drawOutsideRooms(target); LF.endLayers(); }
+  else { moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); if (LF.gymDrawOutsideDoor) LF.gymDrawOutsideDoor(target); if (LF.drawOutsideRooms) LF.drawOutsideRooms(target); if (LF.outdoorDraw) for (const f of LF.outdoorDraw) { try { f(E, time, target); } catch (e) { console.warn(e); } } LF.endLayers(); }
   if (LF.gymStepFade) LF.gymStepFade(dt); if (LF.roomStepFade) LF.roomStepFade(dt); if (LF.roomAudio && AC && LF.roomAudio.update) { if (!LF.roomAudioOn && LF.roomAudio.init) { LF.roomAudio.init(AC); LF.roomAudioOn = true; } LF.roomAudio.update(dt, E, LF.activeRoomId, LF.roomState ? LF.roomState.doorAng : 0); } if (LF.gymAudio && AC) { if (!LF.gymAudioOn) { LF.gymAudio.init(AC); LF.gymAudioOn = true; } LF.gymAudio.update(dt, E, LF.gym, LF.gymState ? LF.gymState.doorAng : 0); }
   { const v = $('gymVeil'), f = Math.max(LF.gymFade || 0, LF.roomFade || 0); if (v) v.style.opacity = f > .005 ? f.toFixed(3) : '0'; }
   paints(dirty); dirty = false; if (LF.act && LF.fp) { const f = LF.fp, dx = f[3] - f[0], dy = f[4] - f[1], dz = f[5] - f[2], yaw = Math.atan2(dz, dx) + lookY, pit = cl(Math.atan2(dy, Math.hypot(dx, dz)) + lookP, -1.5, 1.5);   // the eye of the one doing it; a drag turns the head
-    camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[0] + Math.cos(yaw) * Math.cos(pit), f[1] + Math.sin(pit), f[2] + Math.sin(yaw) * Math.cos(pit)); if (LF.fpRoll) camera.rotateZ(LF.fpRoll); { const fw = (innerWidth < innerHeight ? 80 : 64) + (LF.fpFov || 0); if (Math.abs(camera.fov - fw) > .25) { camera.fov = fw; camera.updateProjectionMatrix(); } }
+    camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[0] + Math.cos(yaw) * Math.cos(pit), f[1] + Math.sin(pit), f[2] + Math.sin(yaw) * Math.cos(pit)); if (LF.fpRoll) camera.rotateZ(LF.fpRoll); { const fw = (innerWidth < innerHeight ? 80 : 64) + (LF.fpFov || 0); if (Math.abs(camera.fov - fw) > .25) { camera.fov = fw; camera.updateProjectionMatrix(); } } camera.updateMatrixWorld(); (LF.fpSnap || (LF.fpSnap = new THREE.PerspectiveCamera())).copy(camera);
     const A = LF.act; if (!!A.pad !== padOn) { padOn = !!A.pad; $('pad').hidden = !padOn; } if (A.pad) { $('paddot').style.left = (50 + 46 * A.pad.cx) + '%'; $('paddot').style.top = (50 - 46 * A.pad.cy) + '%'; { const pv = Math.round(100 * A.pad.pw); if (pv !== padPw) { padPw = pv; $('pad').style.setProperty('--pw', pv); } } if (!!A.pad.on !== padLit) { padLit = !!A.pad.on; $('pad').classList.toggle('on', padLit); } }
-    if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || (A.ride ? '滑板车' : ACT[A.m][0])) + ' ×'; } if (A.ride) rideUI(A); }
+    if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || (A.ride ? '滑板车' : (A.kind && KIND_NAME[A.kind]) || ACT[A.m][0])) + ' ×'; } if (A.ride) rideUI(A); }
+  for (const f of LF.onFrame) { try { f(E, dt, time); } catch (e) { console.warn(e); } }   // (round 8) per-frame hooks: the speakers, the 赋点, the 引路风
   g.rel = g.tap = null; draw(); frame++; if (frame % 10 === 0) hud();
 }
 function loop(now) {
@@ -271,17 +280,103 @@ function sound(dt) {
   else chirpAt = time + .5;
 }
 $('snd').onclick = () => { sndOn = !sndOn; if (sndOn && !AC) sndInit(); if (AC) AC[sndOn ? 'resume' : 'suspend'](); press('snd', sndOn); };
-$('rec').onclick = () => { recOn = !recOn; press('rec', recOn); if (!recOn) { recA.pause(); return; }
+$('rec').onclick = () => { if (slice) LF.recSliceStop(); recOn = !recOn; press('rec', recOn); if (!recOn) { recA.pause(); return; }
   if (!recA.src) recA.src = REC_URL; const t0 = recAt(T); if (recA.readyState >= 1) recA.currentTime = t0; else recA.addEventListener('loadedmetadata', () => { recA.currentTime = t0; }, { once: true });
   recA.play().catch(() => { recOn = false; press('rec', false); $('rec').textContent = '朗诵打不开'; }); setPlay(true); };
 recA.addEventListener('ended', () => { recOn = false; press('rec', false); });
+// (round 8) hooks for the speakers, the 赋点 and the 引路风: the sound context, whether sound is on, and a slice of the recitation that plays without driving the clock
+let slice = null;
+LF.AC = () => AC; LF.sndOn = () => sndOn; LF.recPlaying = () => !recA.paused && (recOn || !!slice); LF.recOn = () => recOn || !!slice;
+LF.onFrame = LF.onFrame || [];
+LF.recSliceStop = function () { if (!slice) return; const s = slice; slice = null; recA.pause(); if (s.onEnd) { try { s.onEnd(true); } catch (e) { console.warn(e); } } };
+LF.recSlice = function (t0, t1, cues, onLine, onEnd) {
+  if (slice) LF.recSliceStop();
+  if (recOn) { recOn = false; press('rec', false); }
+  if (!recA.src) recA.src = REC_URL;
+  slice = { t0: t0, t1: t1, cues: (cues || []).slice().sort((a, b) => a.t - b.t), k: 0, onLine: onLine, onEnd: onEnd };
+  const go = () => { if (!slice) return; recA.currentTime = t0; recA.play().catch(() => LF.recSliceStop()); };
+  if (recA.readyState >= 1) go(); else recA.addEventListener('loadedmetadata', go, { once: true });
+  return true;
+};
+function sliceStep(dt) {   // if the reading cannot play (no sound allowed, still loading), the lines keep their own time after a moment
+  if (!slice) return; const s = slice, live = recA.readyState >= 1 && !recA.paused; s.vt = (s.vt || 0) + (live ? 0 : dt);
+  if (!live && s.vt < 1.5) return; const a = live ? recA.currentTime : s.t0 + (s.vt - 1.5);
+  while (s.k < s.cues.length && a >= s.cues[s.k].t - .05) { const c = s.cues[s.k]; s.k++; if (s.onLine) { try { s.onLine(c.text, s.k - 1); } catch (e) { console.warn(e); } } }
+  if (a >= s.t1) { slice = null; recA.pause(); if (s.onEnd) { try { s.onEnd(false); } catch (e) { console.warn(e); } } }
+}
 // ---------- one thing to do in each month besides watching: [label, camera x, z, distance, azimuth, polar, look-up, seconds, hour of the day]
 const ACT = [['惊鸟', 15], ['踢球', 14.5], ['抛帽', 15], ['聚萤', 21.5], ['漂流', 14], ['催菌', 10.5], ['挥杆', 8.1], ['生火', 15.5], ['观星', 22.5], ['呵气', 20.5], ['拨烬', 7.5], ['滑橇', 13]];
 let actWas = false, hudWas = null, hintWas = null, padOn = false, padLit = false, padPw = -1;
-$('act').onclick = () => { if (LF.act) { endAct(); return; } const m = Math.floor(T), a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(a[1]), true); setAuto(false);
+// second games keep their own hour of the day (the hunt is in the afternoon, before June's storm)
+const KIND_CLOCK = LF.kindClock = { hunt: 15.5, kart: 14, barrel: 18.5 };
+const KIND_NAME = { ski: '滑雪', sled: '滑橇', kart: '赛车', hunt: '猎鸽', barrel: '绕桶' };   // the act pill names the second game, not the month's first
+function startAct(m, kind) { const a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(kind && KIND_CLOCK[kind] !== undefined ? KIND_CLOCK[kind] : a[1]), true); setAuto(false);
   g.down = false; g.rel = g.tap = null; gid = -1; lookY = lookP = 0; hudWas = hintWas = null;
-  LF.act = { m: m, t: 0, dt: 0, s: 0, st: 0, dur: 60, look: true, hint: '', hud: '', clock: 0 }; setPlay(false); press('act', true);
-  camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp'); };
+  LF.act = { m: m, t: 0, dt: 0, s: 0, st: 0, dur: 60, look: true, hint: '', hud: '', clock: 0 }; if (kind) LF.act.kind = kind; setPlay(false); press('act', true);
+  camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp'); }
+LF.startAct = startAct;   // (round 8) a game can be started by kind, e.g. startAct(11, 'ski')
+$('act').onclick = () => { if (LF.act) { endAct(); return; } const m = Math.floor(T); if (LF.actPicker && LF.actPicker(m)) return; startAct(m); };
+// (Gemini Neon, ski round 1, Part 4) February: the act button offers 滑橇 or 滑雪
+// ---------- February two-chip act picker: 滑橇 vs. 滑雪 (Part 4)
+function initFebPicker() {
+  if (initFebPicker._done) return;
+  initFebPicker._done = true;
+
+  const actBtn = document.getElementById('act');
+  const pop = document.createElement('div');
+  pop.id = 'feb-act-picker';
+  pop.style.cssText = [
+    'position:fixed', 'z-index:45', 'display:none', 'gap:6px', 'padding:5px',
+    'border-radius:12px', 'background:transparent'
+  ].join(';');
+
+  // (round 8, generalised) each month with a second game offers two chips; a chip shows only once its game exists in LF.actKinds (acts.js)
+  const PICKS = LF.actPicks = { 11: [['滑橇', 'sled'], ['滑雪', 'ski']], 1: [['踢球', null], ['赛车', 'kart']], 3: [['聚萤', null], ['猎鸽', 'hunt']], 4: [['漂流', null], ['绕桶', 'barrel']] };
+  const ready = (m) => { const p = PICKS[m]; return !!p && p.every(([, k]) => !k || k === 'sled' || !!(LF.actKinds && LF.actKinds[k])); };
+  const mkChip = (m, label, kind) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.className = 'btn';   // (integration) the toolbar's own paper pill
+    b.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); });
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      hide();
+      if (typeof LF.startAct === 'function') LF.startAct(m, kind || undefined);
+    });
+    return b;
+  };
+  const fill = (m) => { pop.textContent = ''; for (const [label, kind] of PICKS[m]) pop.appendChild(mkChip(m, label, kind)); };
+  document.body.appendChild(pop);
+
+  const isOpen = () => pop.style.display === 'flex';
+  const hide = () => { pop.style.display = 'none'; };
+  const show = () => {
+    if (!actBtn) return;
+    const r = actBtn.getBoundingClientRect();
+    pop.style.display = 'flex';
+    const pw = pop.offsetWidth || 126;
+    const left = cl(r.left + r.width * 0.5 - pw * 0.5, 8, (window.innerWidth || 390) - pw - 8);
+    const top = Math.max(8, r.top - (pop.offsetHeight || 38) - 8);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  };
+
+  LF.actPicker = (m) => {
+    if (!ready(m) || !actBtn) { hide(); return false; }
+    if (isOpen()) { hide(); return true; }
+    fill(m); show();
+    return true;
+  };
+
+  document.addEventListener('pointerdown', (ev) => {
+    if (!isOpen()) return;
+    if (pop.contains(ev.target) || (actBtn && actBtn.contains(ev.target))) return;
+    hide();
+  }, true);
+  window.addEventListener('resize', () => { if (isOpen()) show(); });
+}
+initFebPicker();
 // gestures while taking part. LF.g holds what the hand is doing: down, how far it has dragged (as a fraction of the screen's short side), how long it has held,
 // and for one frame after it lifts either a tap (where) or a release (the whole drag). acts.js reads these; a drag also turns the head when the scene allows it
 const g = LF.g = { down: false, x: 0, y: 0, dx: 0, dy: 0, t: 0, moved: 0, rel: null, tap: null, px0: 0, py0: 0, path: [] }; let gid = -1, gx0 = 0, gy0 = 0, gpx = 0, gpy = 0, lookY = 0, lookP = 0;
@@ -340,7 +435,9 @@ LF.startRide = (x, z, hd) => { LF.scoot.mine = null; const best = { x: x, z: z, 
   LF.act = { m: Math.floor(T), ride: true, from: best, t: 0, dt: 0, s: 0, st: 0, dur: 1e9, look: false, hint: '', hud: '', clock: E.clock }; setPlay(false); press('act', true);
   camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp', 'ride'); };
 LF.toast = msg => { const h = $('hud'); h.textContent = msg; setTimeout(() => { if (!LF.act && h.textContent === msg) h.textContent = ''; }, 2600); };
-$('gymBtn').onclick = () => { const id = $('gymBtn').dataset.room; if (id) roomIn(id, LF.act && LF.act.ride ? 'scooter' : 'overview'); else gymIn(LF.act && LF.act.ride ? 'scooter' : 'overview'); };
+$('wind').onclick = () => { if (LF.windGuide) LF.windGuide.trigger(E); };   // (round 8) 引路风
+LF.ctxPrompts = LF.ctxPrompts || [];   // (round 8) fn(target) → {show, label, onClick}
+$('gymBtn').onclick = () => { if (LF._ctx && LF._ctx.onClick) { const c = LF._ctx; LF._ctx = null; c.onClick(); return; } const id = $('gymBtn').dataset.room; if (id) roomIn(id, LF.act && LF.act.ride ? 'scooter' : 'overview'); else gymIn(LF.act && LF.act.ride ? 'scooter' : 'overview'); };
 $('cgym').onclick = () => { closeModal(); if (cardRoom) roomIn(cardRoom, 'medallion'); else gymIn('medallion'); };
 // (rooms) the same way into any other room: the scooter is parked, the clock held, the eye goes first person
 function roomIn(id, src) {
@@ -458,6 +555,7 @@ let styleOn = true; LF.paintOn = styleOn; press('sty', true);   // (round 7) the
 function draw() {
   const activeScene = LF.inRoom && LF.roomScene ? LF.roomScene : LF.gym && LF.gymScene ? LF.gymScene : scene;
   const isIndoor = activeScene !== scene;
+  if (LF.feijing && !isIndoor) LF.feijing.update(LF.E, LF.skyHide);   // (sky round 1) the 飞镜 renders its small mirror before the main pass
 
   if (!styleOn) {
     renderer.render(activeScene, camera);
