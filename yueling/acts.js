@@ -3034,6 +3034,7 @@ if (LF.act) LF.act.hud = text;
 
 // Main activity loop invoked by LF.runAct()
 LF.gymAct = function () {
+if (LF.hidePeople) LF.hidePeople(LF.gymScene);
 var A = LF.act, dt = cl(A.dt || 0.016, 0.001, 0.05);
 time += dt;
 
@@ -3113,6 +3114,7 @@ var CURLS = [
 [ 0.055,-0.13, -0.075,0.09, 0.09, 0.08, -0.25, 0.12]
 ];
 
+var _HER_O = { h: 1.1, moving: false, steady: 0, headYaw: 0, headPitch: 0 }, _HER_V = new THREE.Vector3();
 var HER = LF.gymHer = {
 x: 3.35, y: 0.24, z: 2.22,
 yaw: 0.10, headYaw: 0, headPitch: 0,
@@ -3280,53 +3282,16 @@ fl.position.set(HER.x + sY * 0.48 + cY * 0.24, HER.y + 0.94, HER.z + cY * 0.48 -
 fl.intensity = HER.smileAmt * 1.95;
 }
 
-var bx = HER.x, by = HER.y, bz = HER.z, yaw = HER.yaw;
-var legSw = moving ? Math.sin(HER.walkPhase) * 0.16 : 0;
-
-hBox(-0.075, 0.035, legSw * 0.22, 0.08, 0.07, 0.13, C_SHOE, 0, 0, 0, yaw, bx, by, bz);
-hBox( 0.075, 0.035,-legSw * 0.22, 0.08, 0.07, 0.13, C_SHOE, 0, 0, 0, yaw, bx, by, bz);
-hBox(-0.075, 0.24, legSw * 0.12, 0.095, 0.38, 0.10, C_PANTS, 0, legSw, 0, yaw, bx, by, bz);
-hBox( 0.075, 0.24, -legSw * 0.12, 0.095, 0.38, 0.10, C_PANTS, 0,-legSw, 0, yaw, bx, by, bz);
-
-hBox(0, 0.45, 0, 0.22, 0.11, 0.13, C_PANTS, 0, 0, 0, yaw, bx, by, bz);
-hBox(0, 0.62, 0, 0.23, 0.28, 0.14, C_SHIRT, 0, 0, 0, yaw, bx, by, bz);
-hBox(0, 0.49, -0.10, 0.09, 0.11, 0.08, C_CBAG, 0, 0.12, 0, yaw, bx, by, bz);
-
-hBox( 0.155, 0.61, 0.01, 0.07, 0.20, 0.07, C_SHIRT, 0, 0.05, -0.06, yaw, bx, by, bz);
-hBox( 0.155, 0.45, 0.04, 0.06, 0.18, 0.06, C_SKIN, 0, 0.18, 0, yaw, bx, by, bz);
-
-var st = HER.steadyAmt;
-var rPitch = lerp(0.06, -1.18, st);
-hBox(-0.155, 0.61 + st * 0.03, 0.02 + st * 0.06, 0.07, 0.20, 0.07, C_SHIRT, 0, rPitch * 0.55, 0.06, yaw, bx, by, bz);
-hBox(-0.155, 0.45 + st * 0.16, 0.05 + st * 0.26, 0.06, 0.19, 0.06, C_SKIN, 0, rPitch, 0, yaw, bx, by, bz);
-if (st > 0.1) {
-hBox(-0.155, 0.39 + st * 0.24, 0.08 + st * 0.38, 0.065, 0.035, 0.085, C_SKIN, 0, -0.12, 0, yaw, bx, by, bz);
-}
-
-var hyaw = yaw + HER.headYaw;
-var hcx = bx, hcy = by + 0.87, hcz = bz;
-hBox(0, 0.79, 0, 0.075, 0.08, 0.075, C_SKIN, 0, 0, 0, yaw, bx, by, bz);
-hBox(0, 0, 0, 0.165, 0.185, 0.165, C_SKIN, 0, -HER.headPitch * 0.5, 0, hyaw, hcx, hcy, hcz);
-
-hBox(0, 0.034, 0.084, 0.122, 0.015, 0.010, C_BROW, 0, 0, 0, hyaw, hcx, hcy, hcz);
-hBox(-0.036, 0.012, 0.084, 0.024, 0.016, 0.008, C_EYE, 0, 0, 0, hyaw, hcx, hcy, hcz);
-hBox( 0.036, 0.012, 0.084, 0.024, 0.016, 0.008, C_EYE, 0, 0, 0, hyaw, hcx, hcy, hcz);
-hBox(-0.032, 0.016, 0.087, 0.008, 0.008, 0.004, C_GLINT, 0, 0, 0, hyaw, hcx, hcy, hcz);
-hBox( 0.040, 0.016, 0.087, 0.008, 0.008, 0.004, C_GLINT, 0, 0, 0, hyaw, hcx, hcy, hcz);
-
-// Pressed lips parting cleanly into crisp warm-ivory teeth flash ("深色之中，皓齿一闪")
+// (round 7) she is drawn as her voxel body (person 4); the smile keeps its warm lamp aura and a small flash of teeth at the mouth
+_HER_O.moving = moving; _HER_O.steady = HER.steadyAmt; _HER_O.headYaw = HER.headYaw; _HER_O.headPitch = HER.headPitch; _HER_O.h = 1.1;
+var rig = LF.drawPerson('climber', HER.x, HER.y, HER.z, Math.PI * 0.5 - HER.yaw, moving ? 'walk' : 'stand', HER.walkPhase, _HER_O);
 var sm = HER.smileAmt;
-hBox(0, -0.045 + sm * 0.006, 0.085, 0.062, 0.020, 0.012, C_LIPS, 0, 0, 0, hyaw, hcx, hcy, hcz);
-if (sm > 0.12) {
-hBox(0, -0.044, 0.091, 0.064 * Math.min(1, sm * 1.4), 0.023 * sm, 0.009, C_TEETH, 0, 0, 0, hyaw, hcx, hcy, hcz);
-// Soft warm lamp aura behind/around her shoulders so her dark skin keeps crisp contrast
-var cH = Math.cos(hyaw), sH = Math.sin(hyaw);
-G.pt(hcx - sH * 0.14, hcy - 0.04, hcz - cH * 0.14, 1.35, 1.0, 0.86, 0.58, sm * 0.26);
-}
-
-for (var ci = 0; ci < CURLS.length; ci++) {
-var cr = CURLS[ci];
-hBox(cr[0], cr[1], cr[2], cr[3], cr[4], cr[5], C_HAIR, cr[6], cr[7], 0, hyaw, hcx, hcy, hcz);
+if (sm > 0.12 && rig) {
+  rig.root.updateMatrixWorld(true);
+  _HER_V.set(0, 2.6, 4.3).applyMatrix4(rig.parts.head.matrixWorld);
+  var hyaw = HER.yaw + HER.headYaw, cH = Math.cos(hyaw), sH = Math.sin(hyaw);
+  M.box(_HER_V.x, _HER_V.y, _HER_V.z, 0.06 * Math.min(1, sm * 1.4), 0.02 * sm, 0.01, C_TEETH, hyaw);
+  G.pt(_HER_V.x - sH * 0.2, _HER_V.y, _HER_V.z - cH * 0.2, 1.35, 1.0, 0.86, 0.58, sm * 0.26);
 }
 };
 })(window.LF = window.LF || {});
@@ -3851,6 +3816,7 @@ update: update
 LF.personDrawers = LF.personDrawers || {};
 
 LF.drawPerson = function (k, x, y, z, hd, pose, phase, opts) {
+  if (typeof k === 'number' && LF.drawBody) return LF.drawBody(k, x, y, z, hd, pose, phase, opts);   // (round 7) the eleven voxel bodies
   var fn = LF.personDrawers[k] || LF.personDrawers.npc;
   if (fn) fn(x, y, z, hd, pose, phase, opts);
 };
@@ -4396,6 +4362,7 @@ function stepRoomWalk(dt) {
 
 // Unified activity runner called by LF.runAct() when LF.act.room is set
 LF.roomAct = function () {
+  if (LF.hidePeople) LF.hidePeople(LF.roomScene);   // (round 7) bodies drawn this frame show; others in this scene hide
   var A = LF.act, def = RS.def;
   if (!def) return;
   var dt = cl(A.dt || 0.016, 0.001, 0.05);
@@ -4981,6 +4948,78 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
     pBox( 0.01, 0.755,         0.00,  0.18, 0.07, 0.26, _SG_SHAWL, hd,  x, y, z);
   }
 };
+// (rooms round 3) 营造少年, drawn the same way
+// Dedicated swappable drawer for 营造少年 ('drafter', ~28 boxes).
+// Slender build, crisp dark collared shirt ("领无斜褶"), brown V-neck knit vest,
+// neat dark-brown hair, thin wire-rimmed glasses ("架细边之镜"), calm poised hands over the blueprint.
+var _DR_SKIN  = [0.88, 0.76, 0.67], _DR_HAIR  = [0.16, 0.11, 0.08];
+var _DR_SHIRT = [0.20, 0.24, 0.27], _DR_VEST  = [0.36, 0.30, 0.24];
+var _DR_PANTS = [0.15, 0.16, 0.18], _DR_EYE   = [0.08, 0.07, 0.07];
+var _DR_GLASS = [0.76, 0.78, 0.80], _DR_LIPS  = [0.68, 0.46, 0.43];
+
+LF.personDrawers.drafter = function (x, y, z, hd, pose, phase, opts) {
+  var o = opts || {};
+  var sit = pose === 'sit';
+  var py = sit ? y + 0.16 : y;
+  var work = o.actAmt || 0;      // 0..1 drafting / arranging pencils
+  var reachL = o.lampReach || 0; // 0..1 reaching up to click off the anglepoise lamp
+
+  // Slender legs (seated on drafting stool or standing)
+  if (sit) {
+    pBox(0.13, -0.04, -0.08, 0.30, 0.10, 0.095, _DR_PANTS, hd, x, py, z);
+    pBox(0.13, -0.04,  0.08, 0.30, 0.10, 0.095, _DR_PANTS, hd, x, py, z);
+    pBox(0.26, -0.22, -0.08, 0.09, 0.28, 0.09,  _DR_PANTS, hd, x, py, z);
+    pBox(0.26, -0.22,  0.08, 0.09, 0.28, 0.09,  _DR_PANTS, hd, x, py, z);
+  } else {
+    pBox(0, 0.22, -0.075, 0.095, 0.44, 0.095, _DR_PANTS, hd, x, py, z);
+    pBox(0, 0.22,  0.075, 0.095, 0.44, 0.095, _DR_PANTS, hd, x, py, z);
+  }
+
+  // Lean torso: neat dark collared shirt + warm brown V-neck knit vest
+  var ty = sit ? py + 0.21 : py + 0.58;
+  pBox(0.00, ty,        0, 0.145, 0.33, 0.215, _DR_VEST,  hd, x, 0, z);
+  pBox(0.02, ty + 0.13, 0, 0.12,  0.08, 0.11,  _DR_SHIRT, hd, x, 0, z); // crisp collar V
+  pBox(0.00, ty + 0.175,0, 0.09,  0.04, 0.10,  _DR_SHIRT, hd, x, 0, z);
+
+  // Left arm (resting steadily on blueprint / T-square)
+  var lFwd = lerp(0.14, 0.20, work * 0.5);
+  pBox(0.04, ty + 0.04, -0.145, 0.068, 0.19, 0.068, _DR_SHIRT, hd, x, 0, z, 0, 0, 0.48);
+  pBox(lFwd, ty - 0.06, -0.115, 0.056, 0.18, 0.056, _DR_SHIRT, hd, x, 0, z, 0, 0, 1.18);
+  pBox(lFwd + 0.09, ty - 0.08, -0.09, 0.052, 0.035, 0.052, _DR_SKIN, hd, x, 0, z);
+
+  // Right arm (drafting / inserting pencil into cup / reaching up to switch off lamp)
+  var rRz  = reachL > 0.05 ? lerp(1.15, 1.95, reachL) : lerp(1.08, 1.36, work);
+  var rUp  = reachL > 0.05 ? lerp(-0.05, 0.24, reachL) : lerp(-0.06, 0.02, work);
+  var rFwd = reachL > 0.05 ? lerp(0.15, 0.26, reachL) : lerp(0.14, 0.24, work);
+  var rSide = reachL > 0.05 ? lerp(0.11, 0.22, reachL) : lerp(0.11, 0.06, work);
+  pBox(0.05, ty + 0.05 + reachL * 0.06, 0.145, 0.068, 0.19, 0.068, _DR_SHIRT, hd, x, 0, z, 0, 0, 0.52 + reachL * 0.65);
+  pBox(rFwd, ty + rUp, rSide, 0.056, 0.18, 0.056, _DR_SHIRT, hd, x, 0, z, 0, 0, rRz);
+  pBox(rFwd + 0.08, ty + rUp + (reachL > 0.05 ? 0.06 : -0.02), rSide - 0.02, 0.052, 0.036, 0.052, _DR_SKIN, hd, x, 0, z);
+
+  // Neck & head (clean refined features, gently inclined over drafting board)
+  var hhd = hd + (o.headYaw || 0);
+  var hp  = o.headPitch != null ? o.headPitch : -0.24;
+  var hy  = ty + 0.27;
+  pBox(0.00, ty + 0.20, 0, 0.068, 0.075, 0.068, _DR_SKIN, hd, x, 0, z);
+  pBox(0.01, hy,        0, 0.155, 0.175, 0.155, _DR_SKIN, hhd, x, 0, z, 0, 0, -hp * 0.55);
+
+  // Eyes, thin round wire-rimmed glasses ("架细边之镜"), calm mouth
+  pBox(0.088, hy + 0.028, -0.034, 0.008, 0.010, 0.034, _DR_HAIR,  hhd, x, 0, z);
+  pBox(0.088, hy + 0.028,  0.034, 0.008, 0.010, 0.034, _DR_HAIR,  hhd, x, 0, z);
+  pBox(0.088, hy + 0.008, -0.034, 0.008, 0.014, 0.022, _DR_EYE,   hhd, x, 0, z);
+  pBox(0.088, hy + 0.008,  0.034, 0.008, 0.014, 0.022, _DR_EYE,   hhd, x, 0, z);
+  // Thin metallic eyeglass rims & nose bridge
+  pBox(0.094, hy + 0.008, -0.034, 0.004, 0.032, 0.040, _DR_GLASS, hhd, x, 0, z);
+  pBox(0.094, hy + 0.008,  0.034, 0.004, 0.032, 0.040, _DR_GLASS, hhd, x, 0, z);
+  pBox(0.095, hy + 0.012,  0.000, 0.004, 0.006, 0.026, _DR_GLASS, hhd, x, 0, z);
+  pBox(0.088, hy - 0.042,  0.000, 0.010, 0.012, 0.044, _DR_LIPS,  hhd, x, 0, z);
+
+  // Neat parted dark-brown hair
+  pBox( 0.00,  hy + 0.082, 0.00,  0.172, 0.062, 0.172, _DR_HAIR, hhd, x, 0, z);
+  pBox(-0.072, hy + 0.020, 0.00,  0.042, 0.125, 0.165, _DR_HAIR, hhd, x, 0, z);
+  pBox(-0.015, hy + 0.045,-0.082, 0.125, 0.072, 0.030, _DR_HAIR, hhd, x, 0, z);
+  pBox(-0.015, hy + 0.045, 0.082, 0.125, 0.072, 0.030, _DR_HAIR, hhd, x, 0, z);
+};
 // === ADDITION 5: Room "depot" (歌女 — Old Depot Brick Hall, Singing & Cooling Cups, acts.js) ===
 (function () {
   var C_FLR    = [0.27, 0.20, 0.15], C_STAGE  = [0.38, 0.27, 0.18];
@@ -4997,20 +5036,20 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
   var C_CROWN  = [0.68, 0.38, 0.14], C_HOUSE  = [0.34, 0.28, 0.24];
 
   // Four round audience tables (table 0 at front-right is the player's open seat)
+  // (rooms round 3) a clear sightline from the resting eye to the stage
   var TABLES = [
     { x: 4.85, z: 3.35, cups: [[-0.14, -0.10]] },
-    { x: 3.95, z: 1.80, cups: [[-0.14, 0.10], [0.12, -0.10]] },
-    { x: 5.55, z: 1.70, cups: [[-0.12, 0.08], [0.14, -0.06]] },
-    { x: 3.85, z: 3.75, cups: [[0.00, -0.12], [-0.14, 0.10]] }
+    { x: 3.85, z: 1.42, cups: [[-0.14, 0.10], [0.12, -0.10]] },
+    { x: 5.55, z: 1.58, cups: [[-0.12, 0.08], [0.14, -0.06]] },
+    { x: 3.95, z: 4.32, cups: [[0.00, -0.12], [-0.14, 0.10]] }
   ];
 
-  // Five transfixed audience listeners seated at the tables facing the stage (west)
   var LISTENERS = [
-    { x: 3.65, z: 1.32, hd: 2.55, skin: [0.82, 0.68, 0.56], shirt: [0.24, 0.26, 0.32], pants: [0.15, 0.16, 0.18], hair: [0.14, 0.11, 0.09] },
-    { x: 4.45, z: 1.65, hd: 2.88, skin: [0.76, 0.61, 0.48], shirt: [0.36, 0.24, 0.20], pants: [0.16, 0.16, 0.18], hair: [0.09, 0.08, 0.07] },
-    { x: 5.95, z: 1.48, hd: 2.95, skin: [0.85, 0.71, 0.60], shirt: [0.22, 0.30, 0.26], pants: [0.15, 0.16, 0.17], hair: [0.20, 0.15, 0.10] },
-    { x: 3.55, z: 4.22, hd: 3.75, skin: [0.78, 0.64, 0.52], shirt: [0.28, 0.25, 0.24], pants: [0.16, 0.17, 0.19], hair: [0.12, 0.10, 0.09] },
-    { x: 4.35, z: 3.88, hd: 3.45, skin: [0.83, 0.69, 0.58], shirt: [0.32, 0.28, 0.36], pants: [0.15, 0.15, 0.17], hair: [0.16, 0.12, 0.09] }
+    { x: 3.55, z: 0.96, hd: 2.45, skin: [0.82, 0.68, 0.56], shirt: [0.24, 0.26, 0.32], pants: [0.15, 0.16, 0.18], hair: [0.14, 0.11, 0.09] },
+    { x: 4.38, z: 1.24, hd: 2.78, skin: [0.76, 0.61, 0.48], shirt: [0.36, 0.24, 0.20], pants: [0.16, 0.16, 0.18], hair: [0.09, 0.08, 0.07] },
+    { x: 5.95, z: 1.42, hd: 2.95, skin: [0.85, 0.71, 0.60], shirt: [0.22, 0.30, 0.26], pants: [0.15, 0.16, 0.17], hair: [0.20, 0.15, 0.10] },
+    { x: 3.45, z: 4.66, hd: 3.85, skin: [0.78, 0.64, 0.52], shirt: [0.28, 0.25, 0.24], pants: [0.16, 0.17, 0.19], hair: [0.12, 0.10, 0.09] },
+    { x: 4.48, z: 4.62, hd: 3.55, skin: [0.83, 0.69, 0.58], shirt: [0.32, 0.28, 0.36], pants: [0.15, 0.15, 0.17], hair: [0.16, 0.12, 0.09] }
   ];
   var SINGER_OPT = { headYaw: 0, headPitch: 0, singAmt: 0, scarf: false };
 
@@ -5191,10 +5230,11 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
     // Low wooden stage (west end, x 0.1-2.5, z 1.1-4.3, top y 0.28)
     M.box(1.30, 0.14, 2.70, 2.40, 0.28, 3.20, C_STAGE);
     M.box(2.50, 0.14, 2.70, 0.06, 0.28, 3.20, C_TRIM);
-    // Vintage silver microphone on slim stand at (2.06, 0.28, 2.65)
-    M.box(2.06, 0.30, 2.65, 0.24, 0.04, 0.24, C_IRON);
-    M.box(2.06, 0.76, 2.65, 0.025, 0.90, 0.025, C_IRON);
-    M.box(2.06, 1.24, 2.65, 0.065, 0.095, 0.065, C_MIC);
+    // (rooms round 3) a side-mounted boom stand, so the shaft stands beside her and not across her
+    M.box(2.04, 0.30, 2.34, 0.24, 0.04, 0.24, C_IRON);
+    M.box(2.04, 0.68, 2.34, 0.024, 0.74, 0.024, C_IRON);
+    M.box(2.05, 1.10, 2.49, 0.020, 0.020, 0.32, C_IRON, 0, -0.32, 0);
+    M.box(2.06, 1.17, 2.64, 0.062, 0.092, 0.062, C_MIC);
     // Acoustic guitar resting calmly against stage corner
     M.box(0.55, 0.56, 4.02, 0.14, 0.42, 0.28, C_GUIT, 0.25, 0, -0.15);
     M.box(0.49, 0.94, 4.02, 0.04, 0.40, 0.06, C_TABLE, 0.25, 0, -0.15);
@@ -5369,13 +5409,445 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
     stepMode: stepDepotListen
   });
 })();
-// === REPLACEMENT 6: LF.roomAudio (replaces the roomAudio block in acts.js) ===
-// Uses page's AudioContext & LF.sndOut only; adds depot door, resonant formant vocal phrases
-// with rafter echo ("韩娥之音，信可绕梁"), and quiet brick-hall ambience.
+// (Gemini Neon, rooms round 3) 营造少年's night drafting studio
+// === ADDITION 3: Room "studio" (营造少年 — Night Drafting Studio, Six Pencils & Lamp Off at 寅初, acts.js) ===
 (function () {
-  var rCtx = null, rNoise = null, sizzleGain = null, depotGain = null, chatterT = 8.0;
+  var C_FLR    = [0.27, 0.28, 0.30], C_WALL   = [0.43, 0.45, 0.47];
+  var C_CEIL   = [0.28, 0.29, 0.32], C_TRIM   = [0.15, 0.16, 0.18];
+  var C_BAR    = [0.70, 0.72, 0.74], C_DESK   = [0.54, 0.45, 0.36];
+  var C_LEG    = [0.22, 0.23, 0.25], C_STOOL  = [0.40, 0.32, 0.24];
+  var C_PAPER  = [0.90, 0.87, 0.78], C_INK    = [0.26, 0.30, 0.38];
+  var C_INK_HI = [0.14, 0.20, 0.32], C_RULER  = [0.74, 0.76, 0.78];
+  var C_CUP    = [0.54, 0.56, 0.58], C_PENCIL = [0.22, 0.24, 0.27];
+  var C_LEAD   = [0.84, 0.72, 0.48], C_LAMP   = [0.76, 0.75, 0.71];
+  var C_BULB   = [1.00, 0.94, 0.76], C_BULB_0 = [0.28, 0.29, 0.30];
+  var C_MODEL  = [0.84, 0.82, 0.78], C_SHELF  = [0.24, 0.25, 0.27];
+  var C_OUT_T  = [0.12, 0.16, 0.14], C_OUT_B  = [0.18, 0.20, 0.25];
+  var C_OUT_W  = [0.86, 0.76, 0.50];
 
-  // Three warm modal vocal phrases (Hz) for 歌女
+  var DRAFTER_OPT = { headYaw: 0, headPitch: -0.24, actAmt: 0, lampReach: 0 };
+
+  // Empty background drafting desks in the quiet late-night studio
+  var EMPTY_DESKS = [
+    { x: 1.55, z: 4.15, w: 1.35, d: 0.82 },
+    { x: 4.90, z: 1.65, w: 1.35, d: 0.82 },
+    { x: 6.45, z: 3.10, w: 1.25, d: 0.80 }
+  ];
+
+  // Studio interaction state
+  var ST = LF.studioState = {
+    lampOn: true,
+    lampVal: 1.0,       // smooth 1 -> 0 (or 0 -> 1 if relit)
+    lineDone: false,
+    lineProg: 0,        // 0..1 T-square elevation stroke
+    pensIn: 0,          // 0..6 pencils returned into the metal cup ("一一插笔还筒")
+    penAnim: 0,         // 0..1 active pencil flight into cup
+    dState: 'line',     // 'line' | 'pens' | 'click' | 'dark'
+    dT: 0,
+    idleMode: false,    // true when idle viewer watches him pack up automatically
+    idleNextT: 19.0
+  };
+
+  function resetStudio() {
+    ST.lampOn = true; ST.lampVal = 1.0;
+    ST.lineDone = false; ST.lineProg = 0;
+    ST.pensIn = 0; ST.penAnim = 0;
+    ST.dState = 'line'; ST.dT = 0;
+    ST.idleMode = false; ST.idleNextT = 19.0;
+  }
+
+  function clock24() {
+    return E.clock >= 24 ? E.clock - 24 : E.clock;
+  }
+
+  function isOpenStudio() {
+    var c = clock24();
+    return c >= 17.0 || c < 5.0; // 17:00 through 05:00 (寅初)
+  }
+
+  function isPeakStudio() {
+    var c = clock24();
+    return E.m === 8 && (c >= 22.0 || c <= 4.65);
+  }
+
+  function drawStudioDoorLeaf(hx, hz, a, w, h, baseY) {
+    var ca = Math.cos(a), sa = Math.sin(a);
+    var cx, cz;
+    cx = hx + 0.032 * ca; cz = hz + 0.032 * sa;
+    M.box(cx, baseY + h * 0.5, cz, 0.065, h, 0.045, C_TRIM, -a, 0, 0);
+    cx = hx + (w - 0.028) * ca; cz = hz + (w - 0.028) * sa;
+    M.box(cx, baseY + h * 0.5, cz, 0.055, h, 0.045, C_TRIM, -a, 0, 0);
+    cx = hx + (w * 0.5) * ca; cz = hz + (w * 0.5) * sa;
+    M.box(cx, baseY + h - 0.04, cz, w, 0.08, 0.045, C_TRIM, -a, 0, 0);
+    M.box(cx, baseY + 0.12, cz, w, 0.24, 0.045, C_TRIM, -a, 0, 0);
+    M.box(cx, baseY + 0.62, cz, w * 0.74, 0.035, 0.065, C_BAR, -a, 0, 0);
+  }
+
+  function drawStudioOutside(target, rs) {
+    var dx = target.x - 61.4, dz = target.z - 104.4;
+    if (dx * dx + dz * dz > 1600) return;
+    var y0 = gy(61.4, 104.4);
+    var a = (rs.id === 'studio') ? rs.doorAng : 0;
+    drawStudioDoorLeaf(60.82, 104.46, a, 1.16, 1.34, y0 + 0.02);
+    if (isOpenStudio()) {
+      var g = 0.36 + 0.42 * (1 - E.dayl);
+      G.pt(60.50, y0 + 1.12, 104.22, 0.55, 1.0, 0.90, 0.66, g);
+      G.pt(61.40, y0 + 1.24, 104.24, 0.72, 0.96, 0.90, 0.74, g * 0.55);
+    }
+  }
+
+  // Tall dark multi-pane industrial studio window frame
+  function drawStudioWindow(cx, cz, alongX) {
+    var w = 1.56, h = 2.30, cy = 1.95;
+    if (alongX) {
+      M.box(cx, 0.80, cz, w + 0.08, 0.07, 0.14, C_TRIM);
+      M.box(cx, 3.10, cz, w + 0.08, 0.07, 0.14, C_TRIM);
+      M.box(cx - 0.26, cy, cz, 0.04, h, 0.06, C_TRIM);
+      M.box(cx + 0.26, cy, cz, 0.04, h, 0.06, C_TRIM);
+      M.box(cx, 1.45, cz, w, 0.04, 0.06, C_TRIM);
+      M.box(cx, 2.02, cz, w, 0.04, 0.06, C_TRIM);
+      M.box(cx, 2.58, cz, w, 0.04, 0.06, C_TRIM);
+    } else {
+      M.box(cx, 0.80, cz, 0.14, 0.07, w + 0.08, C_TRIM);
+      M.box(cx, 3.10, cz, 0.14, 0.07, w + 0.08, C_TRIM);
+      M.box(cx, cy, cz - 0.26, 0.06, h, 0.04, C_TRIM);
+      M.box(cx, cy, cz + 0.26, 0.06, h, 0.04, C_TRIM);
+      M.box(cx, 1.45, cz, 0.06, 0.04, w, C_TRIM);
+      M.box(cx, 2.02, cz, 0.06, 0.04, w, C_TRIM);
+      M.box(cx, 2.58, cz, 0.06, 0.04, w, C_TRIM);
+    }
+  }
+
+  function drawStudioBackdrop() {
+    // High-floor night campus view: treetop silhouettes & distant halls with a few quiet lit windows
+    var dl = E.dayl, lit = lerp(0.20, 0.82, dl);
+    C_OUT_T[0] = 0.14 * lit; C_OUT_T[1] = 0.20 * lit; C_OUT_T[2] = 0.16 * lit;
+    C_OUT_B[0] = 0.22 * lit; C_OUT_B[1] = 0.24 * lit; C_OUT_B[2] = 0.28 * lit;
+
+    var sw = Math.sin(time * 0.9) * 0.05;
+    // West & North campus treetops seen from the upper studio floor
+    var crowns = [[-4.8, 1.4, 2.2], [-5.2, 3.8, 2.4], [1.2, -5.2, 2.3], [3.8, -5.8, 2.1]];
+    for (var i = 0; i < crowns.length; i++) {
+      var c = crowns[i];
+      M.box(c[0] + sw * (i & 1 ? 1 : -1), 0.7, c[1], c[2], 2.2, c[2], C_OUT_T);
+    }
+    // Distant dark campus halls across the quad with sparse warm night windows
+    M.box(-10.5, 0.4, 2.2, 2.6, 5.2, 8.5, C_OUT_B);
+    M.box(2.4,   0.4, -10.8, 8.8, 5.2, 2.6, C_OUT_B);
+    if (dl < 0.45) {
+      M.box(-9.15, 1.6, 1.2, 0.08, 0.55, 0.45, C_OUT_W);
+      M.box(1.4,   1.4, -9.45, 0.45, 0.55, 0.08, C_OUT_W);
+      G.pt(-9.05, 1.6, 1.2, 0.75, 1.0, 0.85, 0.54, 0.35);
+      G.pt(1.4,   1.4, -9.35, 0.75, 1.0, 0.85, 0.54, 0.35);
+      // Faint cool pre-dawn moonlight high outside the west window
+      G.pt(-6.5, 3.6, 2.4, 2.2, 0.62, 0.76, 1.0, 0.24);
+    }
+  }
+
+  function drawStudioRoom(dt, rs) {
+    drawStudioBackdrop();
+
+    // Smooth anglepoise lamp transition (1 -> 0 when clicked off at 寅初)
+    var targetLamp = ST.lampOn ? 1.0 : 0.0;
+    ST.lampVal = lerp(ST.lampVal, targetLamp, Math.min(1, dt * 10.0));
+    if (LF.roomLights && LF.roomLights.fill) {
+      LF.roomLights.fill.position.set(2.38, 1.22, 1.86);
+      LF.roomLights.fill.color.setHex(0xffda94);
+      LF.roomLights.fill.intensity = ST.lampVal * 2.15;
+    }
+
+    // Active pencil flight animation
+    if (ST.penAnim > 0) {
+      ST.penAnim = Math.min(1.0, ST.penAnim + dt * 2.8);
+      if (ST.penAnim >= 1.0) ST.penAnim = 0;
+    }
+
+    // Idle viewer sequence: at ~19s he returns the 6 pencils one by one and turns off the lamp
+    if (rs.mode === 'walk' && ST.lampOn && rs.insideT >= ST.idleNextT) {
+      ST.idleMode = true;
+      if (ST.pensIn < 6) {
+        ST.pensIn++;
+        ST.penAnim = 0.01;
+        ST.idleNextT = rs.insideT + 1.05;
+        if (LF.roomAudio) LF.roomAudio.sfx('pencil_cup', 0.62, ST.pensIn - 1);
+        if (ST.pensIn === 1) LF.roomHud('及至寅初，一一插笔还筒。', 4.0);
+      } else {
+        ST.lampOn = false;
+        ST.idleNextT = 99999;
+        if (LF.roomAudio) LF.roomAudio.sfx('lamp_click', 0.72);
+        LF.roomHud('而后灯灭，静敛其光。', 4.6);
+      }
+    }
+
+    // Floor, ceiling, studio ceiling beams
+    M.box(4.2, -0.05, 2.7, 8.6, 0.10, 5.6, C_FLR);
+    M.box(4.2,  3.85, 2.7, 8.6, 0.10, 5.6, C_CEIL);
+    M.box(2.4,  3.62, 2.7, 0.16, 0.20, 5.4, C_TRIM);
+    M.box(5.6,  3.62, 2.7, 0.16, 0.20, 5.4, C_TRIM);
+
+    // West wall (x = 0): two tall dark industrial windows (z 0.8-2.36 and z 3.04-4.60)
+    M.box(-0.06, 0.40, 2.70, 0.12, 0.80, 5.40, C_WALL);
+    M.box(-0.06, 3.45, 2.70, 0.12, 0.70, 5.40, C_WALL);
+    M.box(-0.06, 1.95, 0.40, 0.12, 2.30, 0.80, C_WALL);
+    M.box(-0.06, 1.95, 2.70, 0.12, 2.30, 0.68, C_WALL);
+    M.box(-0.06, 1.95, 5.00, 0.12, 2.30, 0.80, C_WALL);
+    drawStudioWindow(-0.02, 1.58, false);
+    drawStudioWindow(-0.02, 3.82, false);
+
+    // North wall (z = 0): two tall industrial windows behind his desk (x 0.7-2.26, x 2.74-4.30) + solid right wall
+    M.box(2.50, 0.40, -0.06, 5.00, 0.80, 0.12, C_WALL);
+    M.box(2.50, 3.45, -0.06, 5.00, 0.70, 0.12, C_WALL);
+    M.box(0.35, 1.95, -0.06, 0.70, 2.30, 0.12, C_WALL);
+    M.box(2.50, 1.95, -0.06, 0.48, 2.30, 0.12, C_WALL);
+    M.box(6.35, 1.90, -0.06, 4.10, 3.80, 0.12, C_WALL);
+    drawStudioWindow(1.48, -0.02, true);
+    drawStudioWindow(3.52, -0.02, true);
+
+    // East wall (solid) & South wall (solid + exit stairwell door at x 6.50-7.66, z = 5.4)
+    M.box(8.46, 1.90, 2.70, 0.12, 3.80, 5.40, C_WALL);
+    M.box(3.25, 1.90, 5.46, 6.50, 3.80, 0.12, C_WALL);
+    M.box(8.04, 1.90, 5.46, 0.76, 3.80, 0.12, C_WALL);
+    M.box(7.08, 2.57, 5.46, 1.16, 2.46, 0.12, C_WALL);
+    M.box(6.48, 0.67, 5.42, 0.06, 1.34, 0.14, C_TRIM);
+    M.box(7.68, 0.67, 5.42, 0.06, 1.34, 0.14, C_TRIM);
+    M.box(7.08, 1.36, 5.42, 1.26, 0.06, 0.14, C_TRIM);
+    drawStudioDoorLeaf(6.51, 5.42, rs.doorAng, 1.14, 1.32, 0.0);
+
+    // Architectural model shelving unit along north-east wall (x 5.30, z 0.26)
+    M.box(5.30, 1.05, 0.24, 1.55, 2.10, 0.36, C_SHELF);
+    for (var si = 0; si < 3; si++) {
+      var sy = 0.56 + si * 0.56;
+      M.box(5.30, sy, 0.26, 1.48, 0.04, 0.38, C_DESK);
+      // Tiny white architectural scale models on the shelves
+      M.box(4.85 + si * 0.12, sy + 0.14, 0.26, 0.34, 0.24, 0.24, C_MODEL);
+      M.box(5.55 - si * 0.10, sy + 0.10, 0.26, 0.42, 0.16, 0.22, C_MODEL);
+      if (si === 2) M.box(5.60, sy + 0.24, 0.26, 0.18, 0.14, 0.18, C_MODEL);
+    }
+
+    // Three empty drafting desks + wooden stools + rolled blueprint tubes in the shadowy studio
+    for (var di = 0; di < EMPTY_DESKS.length; di++) {
+      var ed = EMPTY_DESKS[di];
+      M.box(ed.x, 0.68, ed.z, ed.w, 0.05, ed.d, C_DESK);
+      M.box(ed.x - ed.w * 0.44, 0.34, ed.z - ed.d * 0.40, 0.06, 0.68, 0.06, C_LEG);
+      M.box(ed.x + ed.w * 0.44, 0.34, ed.z - ed.d * 0.40, 0.06, 0.68, 0.06, C_LEG);
+      M.box(ed.x - ed.w * 0.44, 0.34, ed.z + ed.d * 0.40, 0.06, 0.68, 0.06, C_LEG);
+      M.box(ed.x + ed.w * 0.44, 0.34, ed.z + ed.d * 0.40, 0.06, 0.68, 0.06, C_LEG);
+      M.box(ed.x, 0.71, ed.z, ed.w * 0.66, 0.012, ed.d * 0.64, C_PAPER);
+      M.box(ed.x + ed.w * 0.38, 0.73, ed.z - 0.18, 0.06, 0.06, 0.44, C_PAPER);
+      M.box(ed.x, 0.22, ed.z - ed.d * 0.72, 0.28, 0.44, 0.28, C_STOOL);
+    }
+
+    // --- Hero Drafting Table (x 1.80..3.40, z 1.45..2.45, top y = 0.68) ---
+    M.box(2.60, 0.68, 1.95, 1.62, 0.06, 1.02, C_DESK);
+    M.box(1.86, 0.34, 1.52, 0.07, 0.68, 0.07, C_LEG);
+    M.box(3.34, 0.34, 1.52, 0.07, 0.68, 0.07, C_LEG);
+    M.box(1.86, 0.34, 2.38, 0.07, 0.68, 0.07, C_LEG);
+    M.box(3.34, 0.34, 2.38, 0.07, 0.68, 0.07, C_LEG);
+    // His wooden drafting stool on the north side of the table
+    M.box(2.58, 0.20, 1.18, 0.30, 0.40, 0.30, C_STOOL);
+
+    // Rolled blueprint tubes on west edge + flat architectural sheet + fine inked lines
+    M.box(1.98, 0.74, 2.22, 0.07, 0.07, 0.46, C_PAPER);
+    M.box(2.07, 0.74, 2.24, 0.06, 0.06, 0.42, C_PAPER);
+    M.box(2.64, 0.714, 1.96, 0.96, 0.008, 0.64, C_PAPER);
+    // Crisp architectural elevation lines drawn on the blueprint
+    M.box(2.62, 0.720, 1.82, 0.62, 0.004, 0.012, C_INK);
+    M.box(2.62, 0.720, 2.08, 0.62, 0.004, 0.012, C_INK);
+    M.box(2.32, 0.720, 1.95, 0.012, 0.004, 0.27, C_INK);
+    M.box(2.92, 0.720, 1.95, 0.012, 0.004, 0.27, C_INK);
+    M.box(2.62, 0.720, 1.95, 0.012, 0.004, 0.26, C_INK);
+    // Final T-square line drawn by the player
+    if (ST.lineProg > 0.01) {
+      var lw = 0.62 * ST.lineProg;
+      M.box(2.31 + lw * 0.5, 0.722, 1.95, lw, 0.005, 0.016, C_INK_HI);
+    }
+
+    // Metallic T-square ruler & drafting triangle
+    var tsqZ = ST.dState === 'line' ? lerp(2.14, 1.95, ST.lineProg) : 2.24;
+    M.box(2.62, 0.724, tsqZ, 0.86, 0.008, 0.045, C_RULER);
+    M.box(2.18, 0.726, tsqZ, 0.05, 0.014, 0.22, C_TRIM);
+    M.box(3.04, 0.722, 2.16, 0.16, 0.006, 0.16, C_RULER, 0.35, 0, 0);
+
+    // Metal pencil cup at (2.42, 0.77, 1.76)
+    M.box(2.42, 0.77, 1.76, 0.11, 0.12, 0.11, C_CUP);
+    // Six drafting pencils: neatly parallel on the desk ("案上笔齐") -> upright in the cup ("一一插笔还筒")
+    for (var pi = 0; pi < 6; pi++) {
+      var inCup = pi < ST.pensIn;
+      var flying = (pi === ST.pensIn - 1 && ST.penAnim > 0);
+      var flatX = 2.74 + pi * 0.056, flatY = 0.724, flatZ = 1.74;
+      var ang = pi * 1.05;
+      var cupX = 2.42 + Math.cos(ang) * 0.025, cupY = 0.845, cupZ = 1.76 + Math.sin(ang) * 0.025;
+      if (flying) {
+        var u = sst(0, 1, ST.penAnim);
+        var px = lerp(flatX, cupX, u), py = lerp(flatY, cupY + 0.14 * Math.sin(u * Math.PI), u), pz = lerp(flatZ, cupZ, u);
+        M.box(px, py, pz, 0.016, lerp(0.016, 0.15, u), lerp(0.15, 0.016, u), C_PENCIL);
+      } else if (inCup) {
+        M.box(cupX, cupY, cupZ, 0.015, 0.15, 0.015, C_PENCIL, 0, 0.08 * Math.cos(ang), 0.08 * Math.sin(ang));
+        M.box(cupX, cupY + 0.082, cupZ, 0.012, 0.018, 0.012, C_LEAD);
+      } else {
+        M.box(flatX, flatY, flatZ, 0.015, 0.015, 0.16, C_PENCIL);
+        M.box(flatX, flatY, flatZ + 0.086, 0.012, 0.012, 0.020, C_LEAD);
+        // Soft glint on next pencil to return in 'pens' mode
+        if (rs.mode === 'draft' && ST.dState === 'pens' && pi === ST.pensIn) {
+          G.pt(flatX, flatY + 0.05, flatZ, 0.14, 1.0, 0.94, 0.72, 0.38 + 0.16 * Math.sin(time * 4.5));
+        }
+      }
+    }
+
+    // Articulated anglepoise desk lamp (west corner of his table, arching over the blueprint)
+    M.box(1.94, 0.725, 1.84, 0.18, 0.03, 0.18, C_LAMP);
+    M.box(2.02, 0.94,  1.84, 0.03, 0.44, 0.03, C_LAMP, 0, 0, -0.34);
+    M.box(2.19, 1.22,  1.84, 0.34, 0.03, 0.03, C_LAMP, 0, 0,  0.22);
+    M.box(2.36, 1.24,  1.85, 0.19, 0.14, 0.19, C_LAMP, 0, 0,  0.28);
+    M.box(2.38, 1.18,  1.85, 0.12, 0.04, 0.12, ST.lampVal > 0.2 ? C_BULB : C_BULB_0);
+    if (ST.lampVal > 0.04) {
+      G.pt(2.38, 1.15, 1.85, 0.85, 1.0, 0.92, 0.70, 0.78 * ST.lampVal);
+      G.pt(2.60, 0.80, 1.94, 1.35, 1.0, 0.90, 0.64, 0.22 * ST.lampVal);
+    }
+
+    // 营造少年 seated calmly at the drafting table via LF.drawPerson('drafter', ...)
+    var wantReach = (ST.dState === 'click' || (ST.idleMode && !ST.lampOn && ST.lampVal > 0.08)) ? 1.0 : 0.0;
+    DRAFTER_OPT.lampReach = lerp(DRAFTER_OPT.lampReach, wantReach, Math.min(1, dt * 6.0));
+    DRAFTER_OPT.actAmt = ST.penAnim > 0 ? Math.sin(ST.penAnim * Math.PI) :
+                         (ST.dState === 'line' ? 0.55 : 0.22 + 0.12 * Math.sin(time * 0.9));
+    DRAFTER_OPT.headYaw = rs.mode === 'draft' ? -0.18 : cl(Math.atan2(rs.camZ - 1.18, rs.camX - 2.58) - 1.38, -0.38, 0.38);
+    DRAFTER_OPT.headPitch = ST.lampOn ? -0.24 : -0.05;
+    LF.drawPerson('drafter', 2.58, 0.38, 1.18, 1.38, 'sit', time, DRAFTER_OPT);
+  }
+
+  // Interactive Desk Mode: finish one elevation line -> return 6 pencils one by one -> lamp off at 寅初
+  function stepStudioDraft(dt, rs) {
+    var A = LF.act;
+    ST.dT += dt;
+
+    // Framed cleanly across his lit desk matching portrait_p07.jpg
+    rs.camX = lerp(rs.camX, 3.12, dt * 5.2);
+    rs.camY = lerp(rs.camY, 1.08, dt * 5.2);
+    rs.camZ = lerp(rs.camZ, 2.74, dt * 5.2);
+    LF.fp = [rs.camX, rs.camY, rs.camZ, 2.50, 0.80, 1.66];
+
+    if (ST.dState === 'line') {
+      LF.fpFov = lerp(LF.fpFov || 0, -8, dt * 3.0);
+      A.hint = '向右拖或点一下：落尺收线';
+      var advance = false;
+      if (TAP) advance = true;
+      else if (GS && GS.down && GS.dx > 0.04) {
+        ST.lineProg = cl(ST.lineProg + dt * 1.9, 0, 1);
+      }
+      if (advance) ST.lineProg = Math.min(1.0, ST.lineProg + 0.55);
+      if (ST.lineProg >= 0.98) {
+        ST.lineProg = 1.0;
+        ST.lineDone = true;
+        ST.dState = 'pens'; ST.dT = 0;
+        if (LF.roomAudio) LF.roomAudio.sfx('pencil_stroke', 0.68);
+        LF.roomHud('领无斜褶，案上笔齐。', 3.4);
+      }
+
+    } else if (ST.dState === 'pens') {
+      LF.fpFov = lerp(LF.fpFov || 0, -14, dt * 3.0);
+      A.hint = '点一下：插笔还筒（' + ST.pensIn + '/6）';
+      if (TAP && ST.penAnim === 0) {
+        ST.pensIn++;
+        ST.penAnim = 0.01;
+        if (LF.roomAudio) LF.roomAudio.sfx('pencil_cup', 0.68, ST.pensIn - 1);
+        if (ST.pensIn === 1) LF.roomHud('及至寅初，一一插笔还筒。', 4.0);
+        if (ST.pensIn >= 6) {
+          ST.dState = 'click'; ST.dT = 0;
+        }
+      }
+
+    } else if (ST.dState === 'click') {
+      LF.fpFov = lerp(LF.fpFov || 0, -16, dt * 2.5);
+      A.hint = '静待灭灯…';
+      if (ST.dT > 0.72 && ST.lampOn) {
+        ST.lampOn = false;
+        if (LF.roomAudio) LF.roomAudio.sfx('lamp_click', 0.76);
+        LF.roomHud('而后灯灭，静敛其光。', 4.6);
+      }
+      if (ST.dT > 1.35) { ST.dState = 'dark'; ST.dT = 0; }
+
+    } else if (ST.dState === 'dark') {
+      LF.fpFov = lerp(LF.fpFov || 0, -4, dt * 1.8);
+      A.hint = '点一下：起身';
+      if ((ST.dT > 1.2 && TAP) || ST.dT > 4.4) {
+        rs.mode = 'walk';
+        LF.fpFov = 0;
+        rs.tx = 5.35; rs.ty = 0.94; rs.tz = 3.65;
+        rs.yaw = 2.12; rs.pitch = 0.0;
+      }
+    }
+  }
+
+  LF.registerRoom({
+    id: 'studio',
+    personKey: 'drafter',
+    pillLabel: '入室',
+    closedLabel: '室未灯',
+    closedText: '室未灯（十七时至寅初开）',
+    door: { x: 61.4, z: 104.4, face: 'S', scooterDist: 3.4, overviewX: 62.0, overviewZ: 102.0, overviewDist: 12.0, glideLen: 1.9, returnDist: 2.0 },
+    isOpen: isOpenStudio,
+    isPeak: isPeakStudio,
+    entryCam: { x: 5.35, y: 0.94, z: 3.65, startX: 6.95, startZ: 4.95, yaw: 2.12, pitch: 0.00 },
+    exitDoor: { x: 7.08, y: 0.72, z: 5.40, dist: 2.8 },
+    bounds: { x0: 1.15, x1: 7.45, z0: 1.05, z1: 4.75 },
+    spots: [
+      { x: 5.35, y: 0.94, z: 3.65, yaw: 2.12 }, // 0: Resting view (drafter + lit desk + tall dark windows)
+      { x: 3.65, y: 0.94, z: 2.95, yaw: 2.45 }, // 1: Close to his drafting table & anglepoise lamp
+      { x: 4.95, y: 0.94, z: 2.05, yaw: 3.05 }, // 2: Facing architectural scale models on north shelf
+      { x: 6.10, y: 0.94, z: 4.35, yaw: 0.22 }  // 3: Beside stairwell door looking south
+    ],
+    hint: '拖：环顾 · 点地：移步 · 点画案：执笔还筒',
+    doorSfx: 'studio_door',
+    applyEnv: function (lights, bgCol) {
+      var dl = E.dayl, oc = E.oc || 0;
+      // Deep cool pre-dawn / night blue outside tall studio windows
+      bgCol.setRGB(lerp(0.04, 0.34, dl) * (1 - 0.14 * oc),
+                   lerp(0.07, 0.44, dl) * (1 - 0.12 * oc),
+                   lerp(0.14, 0.60, dl) * (1 - 0.10 * oc));
+      var lv = ST.lampVal;
+      // Moonlight & cool studio ambient drop even quieter when the anglepoise clicks off
+      lights.hemi.intensity = lerp(0.28, 0.56, dl) + lv * 0.14;
+      lights.hemi.color.setRGB(lerp(0.46, 0.78, dl), lerp(0.58, 0.84, dl), lerp(0.82, 0.94, dl));
+      lights.key.intensity = lerp(0.32, 0.72, dl) + lv * 0.22;
+      lights.key.color.setRGB(lerp(0.60, 0.92, dl), lerp(0.72, 0.94, dl), lerp(0.95, 0.96, dl));
+      lights.key.position.set(-3.2, 6.8, 1.8);
+      lights.key.target.position.set(2.6, 0.8, 1.9);
+    },
+    onEnter: resetStudio,
+    drawOutside: drawStudioOutside,
+    ambientHud: function (rs) {
+      return (rs.insideT < 5.0 && isPeakStudio() && rs.mode === 'walk') ? '彻夜明灯，至寅初犹然。' : '';
+    },
+    drawRoom: drawStudioRoom,
+    onTap: function (nx, ny, rs) {
+      if (!LF.camera) return false;
+      // Tap drafting table, pencil cup, lamp, or drafter to sit down at the desk
+      var hit = false;
+      _rProjV.set(2.62, 0.74, 1.90).project(LF.camera);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.28) hit = true;
+      _rProjV.set(2.58, 0.96, 1.18).project(LF.camera);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.24) hit = true;
+      if (hit) {
+        // If lamp was already turned off, tapping the desk gently relights it for a fresh session
+        if (!ST.lampOn) {
+          ST.lampOn = true; ST.lineDone = false; ST.lineProg = 0; ST.pensIn = 0; ST.idleMode = false;
+          if (LF.roomAudio) LF.roomAudio.sfx('lamp_click', 0.65);
+        }
+        rs.mode = 'draft';
+        ST.dState = ST.lineDone ? 'pens' : 'line';
+        ST.dT = 0;
+        return true;
+      }
+      return false;
+    },
+    stepMode: stepStudioDraft
+  });
+})();
+// === REPLACEMENT 3: LF.roomAudio (replaces the roomAudio IIFE in acts.js) ===
+// Adds studio_door, pencil_stroke, pencil_cup (6 subtle pitches), lamp_click, and quiet studio night air.
+(function () {
+  var rCtx = null, rNoise = null, sizzleGain = null, depotGain = null, studioGain = null, chatterT = 8.0;
+
   var PHRASES = [
     [329.6, 392.0, 440.0, 392.0],
     [440.0, 415.3, 349.2, 329.6],
@@ -5390,19 +5862,24 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
     var d = rNoise.getChannelData(0);
     for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
-    // Eatery gentle steam-table simmer
     var sNz = rCtx.createBufferSource(); sNz.buffer = rNoise; sNz.loop = true;
     var sBp = rCtx.createBiquadFilter(); sBp.type = 'bandpass'; sBp.frequency.value = 1750; sBp.Q.value = 1.6;
     sizzleGain = rCtx.createGain(); sizzleGain.gain.value = 0.0;
     sNz.connect(sBp); sBp.connect(sizzleGain); sizzleGain.connect(LF.sndOut);
     sNz.start();
 
-    // Depot warm dark-brick hall air tone
     var dNz = rCtx.createBufferSource(); dNz.buffer = rNoise; dNz.loop = true;
     var dBp = rCtx.createBiquadFilter(); dBp.type = 'bandpass'; dBp.frequency.value = 210; dBp.Q.value = 1.1;
     depotGain = rCtx.createGain(); depotGain.gain.value = 0.0;
     dNz.connect(dBp); dBp.connect(depotGain); depotGain.connect(LF.sndOut);
     dNz.start();
+
+    // Quiet late-night studio stillness
+    var tNz = rCtx.createBufferSource(); tNz.buffer = rNoise; tNz.loop = true;
+    var tBp = rCtx.createBiquadFilter(); tBp.type = 'bandpass'; tBp.frequency.value = 155; tBp.Q.value = 1.2;
+    studioGain = rCtx.createGain(); studioGain.gain.value = 0.0;
+    tNz.connect(tBp); tBp.connect(studioGain); studioGain.connect(LF.sndOut);
+    tNz.start();
   }
 
   function playRoomSfx(name, vol, arg) {
@@ -5445,27 +5922,25 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
       ns.connect(fp); fp.connect(gs); gs.connect(LF.sndOut);
       ns.start(now + 0.03); ns.stop(now + 0.22);
 
-    } else if (name === 'depot_door') {
-      // Heavy timber depot door latch & low wooden creak/thud
+    } else if (name === 'depot_door' || name === 'studio_door') {
       var nd = rCtx.createBufferSource(); nd.buffer = rNoise;
-      var bd = rCtx.createBiquadFilter(); bd.type = 'bandpass'; bd.frequency.value = 620; bd.Q.value = 2.4;
+      var bd = rCtx.createBiquadFilter(); bd.type = 'bandpass'; bd.frequency.value = name === 'studio_door' ? 1150 : 620; bd.Q.value = 2.6;
       var gd = rCtx.createGain();
-      gd.gain.setValueAtTime(0.12 * v, now);
-      gd.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      gd.gain.setValueAtTime(0.11 * v, now);
+      gd.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
       nd.connect(bd); bd.connect(gd); gd.connect(LF.sndOut);
-      nd.start(now); nd.stop(now + 0.08);
+      nd.start(now); nd.stop(now + 0.07);
 
       var od = rCtx.createOscillator(); od.type = 'sine';
-      od.frequency.setValueAtTime(92, now + 0.44);
-      od.frequency.exponentialRampToValueAtTime(54, now + 0.62);
+      od.frequency.setValueAtTime(name === 'studio_door' ? 105 : 92, now + 0.44);
+      od.frequency.exponentialRampToValueAtTime(52, now + 0.62);
       var god = rCtx.createGain();
-      god.gain.setValueAtTime(0.18 * v, now + 0.44);
+      god.gain.setValueAtTime(0.16 * v, now + 0.44);
       god.gain.exponentialRampToValueAtTime(0.001, now + 0.64);
       od.connect(god); god.connect(LF.sndOut);
       od.start(now + 0.44); od.stop(now + 0.66);
 
     } else if (name === 'depot_phrase') {
-      // Warm formant-filtered solo vocal phrase with gentle vibrato & two-tap rafter echo
       var notes = PHRASES[(arg || 0) % PHRASES.length];
       var dur = 2.55, step = 0.56;
       var osc1 = rCtx.createOscillator(); osc1.type = 'triangle';
@@ -5486,7 +5961,6 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
       var g2 = rCtx.createGain(); g2.gain.value = 0.24;
       osc1.connect(mix); osc2.connect(g2); g2.connect(mix);
 
-      // Two warm "ah/oh" vocal formants (680 Hz & 1320 Hz)
       var f1 = rCtx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 680;  f1.Q.value = 3.2;
       var f2 = rCtx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1320; f2.Q.value = 4.2;
       var env = rCtx.createGain();
@@ -5499,7 +5973,6 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
       f1.connect(env); f2.connect(env);
       env.connect(LF.sndOut);
 
-      // Two-tap warm rafter echo ("信可绕梁")
       var delays = [0.24, 0.54], gains = [0.26, 0.13];
       for (var di = 0; di < 2; di++) {
         var dl = rCtx.createDelay(0.8); dl.delayTime.value = delays[di];
@@ -5510,6 +5983,48 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
 
       osc1.start(now); osc2.start(now); vib.start(now);
       osc1.stop(now + dur + 0.05); osc2.stop(now + dur + 0.05); vib.stop(now + dur + 0.05);
+
+    } else if (name === 'pencil_stroke') {
+      // Crisp graphite glide along a steel T-square on vellum
+      var np = rCtx.createBufferSource(); np.buffer = rNoise;
+      var bp = rCtx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.4;
+      bp.frequency.setValueAtTime(2450, now);
+      bp.frequency.exponentialRampToValueAtTime(1750, now + 0.22);
+      var gp = rCtx.createGain();
+      gp.gain.setValueAtTime(0.001, now);
+      gp.gain.linearRampToValueAtTime(0.065 * v, now + 0.04);
+      gp.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      np.connect(bp); bp.connect(gp); gp.connect(LF.sndOut);
+      np.start(now); np.stop(now + 0.26);
+
+    } else if (name === 'pencil_cup') {
+      // Delicate metallic clink as each pencil drops upright into the tin cup
+      var base = 1380 + ((arg || 0) * 85);
+      var oc1 = rCtx.createOscillator(); oc1.type = 'triangle'; oc1.frequency.value = base;
+      var oc2 = rCtx.createOscillator(); oc2.type = 'sine';     oc2.frequency.value = base * 1.86;
+      var gc = rCtx.createGain();
+      gc.gain.setValueAtTime(0.072 * v, now);
+      gc.gain.exponentialRampToValueAtTime(0.0006, now + 0.14);
+      oc1.connect(gc); oc2.connect(gc); gc.connect(LF.sndOut);
+      oc1.start(now); oc2.start(now);
+      oc1.stop(now + 0.15); oc2.stop(now + 0.15);
+
+    } else if (name === 'lamp_click') {
+      // Tactile anglepoise toggle switch click
+      var nl = rCtx.createBufferSource(); nl.buffer = rNoise;
+      var hp = rCtx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2600;
+      var gl2 = rCtx.createGain();
+      gl2.gain.setValueAtTime(0.18 * v, now);
+      gl2.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+      nl.connect(hp); hp.connect(gl2); gl2.connect(LF.sndOut);
+      nl.start(now); nl.stop(now + 0.03);
+
+      var ok = rCtx.createOscillator(); ok.type = 'sine'; ok.frequency.value = 210;
+      var gok = rCtx.createGain();
+      gok.gain.setValueAtTime(0.10 * v, now);
+      gok.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      ok.connect(gok); gok.connect(LF.sndOut);
+      ok.start(now); ok.stop(now + 0.045);
 
     } else if (name === 'eatery_murmur') {
       var nm = rCtx.createBufferSource(); nm.buffer = rNoise;
@@ -5531,6 +6046,8 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
       var now = rCtx.currentTime;
       sizzleGain.gain.setTargetAtTime(roomId === 'eatery' ? 0.011 : 0.0, now, 0.15);
       depotGain.gain.setTargetAtTime(roomId === 'depot' ? 0.010 : 0.0, now, 0.15);
+      var stQuiet = (roomId === 'studio') ? (LF.studioState && !LF.studioState.lampOn ? 0.004 : 0.008) : 0.0;
+      studioGain.gain.setTargetAtTime(stQuiet, now, 0.18);
       if (roomId === 'eatery') {
         chatterT -= dt;
         if (chatterT <= 0) {
@@ -5543,5 +6060,535 @@ LF.personDrawers.singer = function (x, y, z, hd, pose, phase, opts) {
 })();
 
 
+
+// (rooms round 4) 讲问之人's meeting hall on the west bank
+// === ADDITION 2: LF.personDrawers.ask & LF.personDrawers.hurdlerSeat (acts.js) ===
+// Swappable placeholder drawers (body 2 = 讲问之人, body 0 = 越栏之女 seated chin-in-hand)
+var _AS_SKIN = [0.82, 0.67, 0.55], _AS_HAIR = [0.10, 0.09, 0.09];
+var _AS_SHRT = [0.85, 0.83, 0.78], _AS_CUFF = [0.78, 0.76, 0.71];
+var _AS_PANT = [0.19, 0.20, 0.22], _AS_GLS  = [0.68, 0.70, 0.72];
+var _AS_EYE  = [0.07, 0.06, 0.06], _AS_LIPS = [0.62, 0.40, 0.36];
+
+LF.personDrawers.ask = function (x, y, z, hd, pose, phase, opts) {
+  var o = opts || {};
+  var gest = o.gest || 0;       // calm right-hand speaking gesture
+  var cuff = o.cuffTouch || 0;  // subtle sleeve-roll before pausing for a question
+
+  // Sturdy medium build ("中人之躯，实而不瘦")
+  pBox(0, 0.22, -0.085, 0.11, 0.44, 0.11, _AS_PANT, hd, x, y, z);
+  pBox(0, 0.22,  0.085, 0.11, 0.44, 0.11, _AS_PANT, hd, x, y, z);
+  pBox(0, 0.60,  0.00,  0.175, 0.35, 0.255, _AS_SHRT, hd, x, y, z);
+
+  // Left arm resting on lectern, sleeve rolled to forearm
+  pBox(0.05, 0.63, -0.165, 0.082, 0.17, 0.082, _AS_SHRT, hd, x, y, z, 0, 0, 0.35);
+  pBox(0.08, 0.55, -0.160, 0.092, 0.045, 0.092, _AS_CUFF, hd, x, y, z, 0, 0, 0.45);
+  pBox(0.16, 0.50, -0.130, 0.060, 0.17, 0.060, _AS_SKIN, hd, x, y, z, 0, 0, 1.08);
+
+  // Right arm: rolled sleeve, calm open-palm speaking gesture or touching left cuff
+  var rFwd  = cuff > 0.05 ? lerp(0.16, 0.14, cuff) : lerp(0.15, 0.26, gest);
+  var rUp   = cuff > 0.05 ? lerp(0.52, 0.55, cuff) : lerp(0.51, 0.62, gest);
+  var rSide = cuff > 0.05 ? lerp(0.14, -0.06, cuff) : lerp(0.16, 0.19, gest);
+  var rRz   = cuff > 0.05 ? 1.25 : lerp(0.95, 1.38, gest);
+  pBox(0.05, 0.63, 0.165, 0.082, 0.17, 0.082, _AS_SHRT, hd, x, y, z, 0, 0, 0.40 + gest * 0.25);
+  pBox(0.09, 0.55, 0.165, 0.092, 0.045, 0.092, _AS_CUFF, hd, x, y, z, 0, 0, 0.52 + gest * 0.22);
+  pBox(rFwd, rUp, rSide,  0.060, 0.17, 0.060, _AS_SKIN, hd, x, y, z, 0, 0, rRz);
+
+  // Neck, head, glasses ("目加双镜"), calm unhurried expression
+  var hhd = hd + (o.headYaw || 0), hp = o.headPitch || 0;
+  pBox(0, 0.80, 0, 0.078, 0.075, 0.078, _AS_SKIN, hd, x, y, z);
+  pBox(0, 0.89, 0, 0.170, 0.185, 0.170, _AS_SKIN, hhd, x, y, z, 0, 0, -hp * 0.45);
+  pBox(0.088, 0.922, -0.036, 0.008, 0.012, 0.038, _AS_HAIR, hhd, x, y, z);
+  pBox(0.088, 0.922,  0.036, 0.008, 0.012, 0.038, _AS_HAIR, hhd, x, y, z);
+  pBox(0.088, 0.900, -0.036, 0.008, 0.014, 0.024, _AS_EYE,  hhd, x, y, z);
+  pBox(0.088, 0.900,  0.036, 0.008, 0.014, 0.024, _AS_EYE,  hhd, x, y, z);
+  pBox(0.095, 0.900, -0.036, 0.004, 0.032, 0.042, _AS_GLS,  hhd, x, y, z);
+  pBox(0.095, 0.900,  0.036, 0.004, 0.032, 0.042, _AS_GLS,  hhd, x, y, z);
+  pBox(0.096, 0.904,  0.000, 0.004, 0.006, 0.026, _AS_GLS,  hhd, x, y, z);
+  pBox(0.088, 0.848,  0.000, 0.010, 0.014, 0.052, _AS_LIPS, hhd, x, y, z);
+  pBox(-0.008, 0.975, 0.00, 0.188, 0.068, 0.188, _AS_HAIR, hhd, x, y, z);
+  pBox(-0.075, 0.910, 0.00, 0.046, 0.130, 0.178, _AS_HAIR, hhd, x, y, z);
+};
+
+// 越栏之女 seated in front row, chin resting in hand, gazing steadily ("托腮移时，凝视不迁")
+var _HS_SKIN = [0.85, 0.72, 0.62], _HS_HAIR = [0.09, 0.07, 0.06];
+var _HS_TOP  = [0.15, 0.16, 0.18], _HS_PANT = [0.12, 0.12, 0.14];
+
+LF.personDrawers.hurdlerSeat = function (x, y, z, hd, pose, phase, opts) {
+  var o = opts || {};
+  var py = y + 0.16, ty = py + 0.21, hy = ty + 0.27;
+  var hhd = hd + (o.headYaw || 0);
+
+  // Seated legs
+  pBox(0.13, -0.04, -0.08, 0.30, 0.10, 0.10, _HS_PANT, hd, x, py, z);
+  pBox(0.13, -0.04,  0.08, 0.30, 0.10, 0.10, _HS_PANT, hd, x, py, z);
+  pBox(0.26, -0.22, -0.08, 0.09, 0.28, 0.09, _HS_PANT, hd, x, py, z);
+  pBox(0.26, -0.22,  0.08, 0.09, 0.28, 0.09, _HS_PANT, hd, x, py, z);
+
+  // Torso leaning very slightly forward in absorbed attention
+  pBox(0.03, ty, 0, 0.15, 0.33, 0.22, _HS_TOP, hd, x, 0, z, 0, 0, -0.08);
+  // Left arm resting quietly on lap
+  pBox(0.08, ty - 0.04, -0.14, 0.065, 0.24, 0.065, _HS_SKIN, hd, x, 0, z, 0, 0, 0.55);
+  // Right elbow braced forward, forearm upright, palm propping chin ("托腮")
+  pBox(0.12, ty + 0.01,  0.12, 0.065, 0.17, 0.065, _HS_SKIN, hd, x, 0, z, 0, 0, 0.85);
+  pBox(0.14, ty + 0.13,  0.07, 0.055, 0.17, 0.055, _HS_SKIN, hd, x, 0, z, 0, -0.25, -0.25);
+  pBox(0.09, hy - 0.072, 0.045, 0.052, 0.042, 0.052, _HS_SKIN, hhd, x, 0, z);
+
+  // Head tilted slightly on her hand + curly dark hair
+  pBox(0.03, hy, 0, 0.16, 0.175, 0.16, _HS_SKIN, hhd, x, 0, z, 0, 0.08, 0.10);
+  pBox(0.01,  hy + 0.085,  0.00, 0.185, 0.07, 0.19, _HS_HAIR, hhd, x, 0, z);
+  pBox(0.00,  hy + 0.010, -0.09, 0.14,  0.16, 0.06, _HS_HAIR, hhd, x, 0, z, 0,  0.18, 0);
+  pBox(0.00,  hy + 0.010,  0.09, 0.14,  0.16, 0.06, _HS_HAIR, hhd, x, 0, z, 0, -0.18, 0);
+  pBox(-0.08, hy - 0.020,  0.00, 0.07,  0.22, 0.18, _HS_HAIR, hhd, x, 0, z);
+};
+
+// === ADDITION 3: Room "ask" (讲问之人 — West-Bank Meeting Hall, "问" Board & Quiet Pause, acts.js) ===
+(function () {
+  var C_FLR   = [0.36, 0.26, 0.18], C_WALL  = [0.76, 0.72, 0.62];
+  var C_CEIL  = [0.72, 0.69, 0.62], C_TRIM  = [0.34, 0.23, 0.14];
+  var C_WOOD  = [0.48, 0.33, 0.19], C_WD_DK = [0.28, 0.19, 0.12];
+  var C_BOARD = [0.16, 0.21, 0.19], C_CHALK = [0.92, 0.90, 0.84];
+  var C_BOOK  = [0.88, 0.85, 0.78], C_LAMP  = [0.22, 0.20, 0.18];
+  var C_BULB  = [1.00, 0.91, 0.68], C_BAR   = [0.76, 0.72, 0.64];
+  var C_GRASS = [0.26, 0.46, 0.20], C_ROAD  = [0.24, 0.25, 0.27];
+  var C_TRUNK = [0.26, 0.19, 0.13], C_CROWN = [0.22, 0.48, 0.20];
+
+  var MEMBERS = [
+    { x: 4.85, z: 2.34, hd: -1.85, skin: [0.82, 0.68, 0.56], shirt: [0.28, 0.34, 0.40], pants: [0.16, 0.17, 0.19], hair: [0.16, 0.13, 0.10] },
+    { x: 1.55, z: 3.44, hd: -1.32, skin: [0.78, 0.63, 0.51], shirt: [0.42, 0.34, 0.28], pants: [0.17, 0.17, 0.19], hair: [0.22, 0.18, 0.14] },
+    { x: 2.55, z: 3.44, hd: -1.46, skin: [0.85, 0.71, 0.60], shirt: [0.24, 0.32, 0.28], pants: [0.15, 0.16, 0.18], hair: [0.10, 0.09, 0.08] },
+    { x: 4.95, z: 3.44, hd: -1.88, skin: [0.76, 0.60, 0.48], shirt: [0.34, 0.26, 0.30], pants: [0.16, 0.16, 0.18], hair: [0.14, 0.11, 0.09] }
+  ];
+
+  // Pre-allocated options objects (opts.scene ready for LF.drawBody swap)
+  var ASK_OPT  = { headYaw: 0, headPitch: 0, gest: 0, cuffTouch: 0, scene: null };
+  var HURD_OPT = { headYaw: 0.16, scene: null };
+
+  var AK = LF.askState = {
+    paused: false,
+    pT: 0,           // timer inside the quiet pause beat
+    lampVal: 1.0,    // gently dims at 亥初 / close of the quiet beat
+    dimmed: false,
+    idlePaused: false
+  };
+
+  function resetAsk() {
+    AK.paused = false; AK.pT = 0;
+    AK.lampVal = 1.0; AK.dimmed = false;
+    AK.idlePaused = false;
+  }
+
+  function isOpenAsk() {
+    return E.clock >= 10.0 && E.clock < 22.0;
+  }
+
+  function isPeakAsk() {
+    return E.m === 3 && E.clock >= 18.25 && E.clock <= 22.0;
+  }
+
+  function drawAskSouthLeaf(hx, hz, a, w, h, baseY) {
+    var ca = Math.cos(a), sa = Math.sin(a);
+    M.box(hx + 0.032 * ca, baseY + h * 0.5, hz + 0.032 * sa, 0.065, h, 0.045, C_TRIM, -a, 0, 0);
+    M.box(hx + (w - 0.028) * ca, baseY + h * 0.5, hz + (w - 0.028) * sa, 0.055, h, 0.045, C_TRIM, -a, 0, 0);
+    M.box(hx + (w * 0.5) * ca, baseY + h - 0.04, hz + (w * 0.5) * sa, w, 0.08, 0.045, C_TRIM, -a, 0, 0);
+    M.box(hx + (w * 0.5) * ca, baseY + 0.10, hz + (w * 0.5) * sa, w, 0.20, 0.045, C_TRIM, -a, 0, 0);
+    M.box(hx + (w * 0.5) * ca, baseY + 0.62, hz + (w * 0.5) * sa, w * 0.74, 0.035, 0.065, C_BAR, -a, 0, 0);
+  }
+
+  function drawAskOutside(target, rs) {
+    var dx = target.x - 86.0, dz = target.z - 47.4;
+    if (dx * dx + dz * dz > 1600) return;
+    var y0 = gy(86.0, 47.4);
+    var a = (rs.id === 'ask') ? rs.doorAng : 0;
+    drawAskSouthLeaf(85.42, 47.46, a, 1.16, 1.34, y0 + 0.02);
+    if (isOpenAsk()) {
+      var g = 0.34 + 0.44 * (1 - E.dayl);
+      G.pt(85.12, y0 + 1.10, 47.22, 0.55, 1.0, 0.88, 0.60, g);
+      G.pt(86.00, y0 + 1.22, 47.24, 0.78, 1.0, 0.90, 0.64, g * 0.55);
+    }
+  }
+
+  // Tall wood-framed multi-pane sash window (matches portrait_p02.jpg)
+  function drawSashWin(cx, cz, alongX) {
+    var w = 1.18, h = 2.15, cy = 1.88;
+    if (alongX) {
+      M.box(cx, 0.78, cz, w + 0.10, 0.07, 0.15, C_TRIM);
+      M.box(cx, 2.98, cz, w + 0.10, 0.07, 0.15, C_TRIM);
+      M.box(cx - w * 0.5, cy, cz, 0.07, h, 0.14, C_TRIM);
+      M.box(cx + w * 0.5, cy, cz, 0.07, h, 0.14, C_TRIM);
+      M.box(cx, cy, cz, 0.04, h, 0.06, C_TRIM);
+      M.box(cx, 1.48, cz, w, 0.04, 0.06, C_TRIM);
+      M.box(cx, 2.22, cz, w, 0.04, 0.06, C_TRIM);
+    } else {
+      M.box(cx, 0.78, cz, 0.15, 0.07, w + 0.10, C_TRIM);
+      M.box(cx, 2.98, cz, 0.15, 0.07, w + 0.10, C_TRIM);
+      M.box(cx, cy, cz - w * 0.5, 0.14, h, 0.07, C_TRIM);
+      M.box(cx, cy, cz + w * 0.5, 0.14, h, 0.07, C_TRIM);
+      M.box(cx, cy, cz, 0.06, h, 0.04, C_TRIM);
+      M.box(cx, 1.48, cz, 0.06, 0.04, w, C_TRIM);
+      M.box(cx, 2.22, cz, 0.06, 0.04, w, C_TRIM);
+    }
+  }
+
+  // Minimalist voxel chalk strokes for "问" on the north chalkboard (no textures/canvas text)
+  function drawWenGlyph(cx, cy, cz) {
+    var t = 0.022, d = 0.012;
+    // Outer gate "门" (dot, left post, top-right hook)
+    M.box(cx - 0.13, cy + 0.18, cz, 0.045, 0.035, d, C_CHALK, 0, 0, -0.5);
+    M.box(cx - 0.19, cy - 0.01, cz, t, 0.34, d, C_CHALK);
+    M.box(cx + 0.03, cy + 0.16, cz, 0.32, t, d, C_CHALK);
+    M.box(cx + 0.18, cy - 0.01, cz, t, 0.36, d, C_CHALK);
+    // Inner "口"
+    M.box(cx - 0.08, cy - 0.02, cz, t, 0.15, d, C_CHALK);
+    M.box(cx + 0.08, cy - 0.02, cz, t, 0.15, d, C_CHALK);
+    M.box(cx,        cy + 0.05, cz, 0.17, t, d, C_CHALK);
+    M.box(cx,        cy - 0.09, cz, 0.17, t, d, C_CHALK);
+  }
+
+  function drawAskBackdrop() {
+    var dl = E.dayl, sn = E.S || 0, lit = lerp(0.26, 1.0, dl);
+    var autumn = E.m >= 6 && E.m <= 8, winter = E.m >= 9;
+    C_GRASS[0] = lerp(0.26, 0.86, sn) * lit;
+    C_GRASS[1] = lerp(0.48, 0.88, sn) * lit;
+    C_GRASS[2] = lerp(0.20, 0.90, sn) * lit;
+    C_ROAD[0]  = 0.24 * lit; C_ROAD[1] = 0.25 * lit; C_ROAD[2] = 0.27 * lit;
+    C_CROWN[0] = (winter ? 0.34 : autumn ? 0.72 : 0.22) * lit;
+    C_CROWN[1] = (winter ? 0.33 : autumn ? 0.44 : 0.50) * lit;
+    C_CROWN[2] = (winter ? 0.32 : autumn ? 0.14 : 0.18) * lit;
+
+    // West-bank lawn, campus street south (z 52), and leafy green trees right outside the tall sash windows
+    M.box(3.8, -0.08, 9.5, 24.0, 0.12, 10.0, C_GRASS);
+    M.box(12.5,-0.08, 2.7, 10.0, 0.12, 14.0, C_GRASS);
+    M.box(-4.8,-0.08, 2.7, 9.0,  0.12, 12.0, C_GRASS);
+    M.box(3.8, -0.04, 10.0, 24.0, 0.06, 2.2, C_ROAD);
+
+    var sw = Math.sin(time * 1.1) * (0.04 + 0.10 * (E.wind || 0));
+    var trees = [[10.0, 1.1], [10.4, 3.0], [9.8, 4.9], [-3.2, 1.5], [2.4, 8.6]];
+    for (var i = 0; i < trees.length; i++) {
+      var tx = trees[i][0], tz = trees[i][1];
+      M.box(tx, 1.5, tz, 0.30, 3.4, 0.30, C_TRUNK);
+      M.box(tx + sw * (i & 1 ? 1 : -1), 2.8, tz, 1.9, 1.8, 1.9, C_CROWN);
+    }
+
+    // June dusk fireflies rising outside the tall east windows ("是月亥初，萤光初起")
+    if (E.m === 3 && (E.clock >= 18.0 || dl < 0.65)) {
+      for (var fi = 0; fi < 10; fi++) {
+        var fx = 8.4 + (fi % 3) * 0.95 + Math.sin(time * 0.9 + fi * 1.7) * 0.35;
+        var fy = 1.05 + ((fi * 0.37) % 1.65) + Math.sin(time * 1.3 + fi) * 0.18;
+        var fz = 0.8 + fi * 0.42 + Math.cos(time * 0.7 + fi) * 0.25;
+        var fa = 0.35 + 0.55 * Math.max(0, Math.sin(time * 2.4 + fi * 2.1));
+        G.pt(fx, fy, fz, 0.16, 0.86, 1.00, 0.42, fa);
+      }
+    }
+  }
+
+  function drawAskRoom(dt, rs) {
+    drawAskBackdrop();
+
+    // Smooth lamp fade when dimmed at 亥初
+    var lTarget = AK.dimmed ? 0.18 : 1.0;
+    AK.lampVal = lerp(AK.lampVal, lTarget, Math.min(1, dt * 2.2));
+    if (LF.roomLights && LF.roomLights.fill) {
+      LF.roomLights.fill.position.set(3.2, 2.3, 1.6);
+      LF.roomLights.fill.color.setHex(0xffda98);
+      LF.roomLights.fill.intensity = AK.lampVal * 1.35;
+    }
+
+    // Idle viewer quiet pause beat (~18s)
+    if (rs.mode === 'walk' && !AK.idlePaused && rs.insideT > 18.0) {
+      AK.idlePaused = true; AK.paused = true; AK.pT = 0;
+      LF.roomHud('七日一登堂，只讲一字曰“问”。', 4.2);
+    }
+    if (AK.paused && rs.mode === 'walk') {
+      AK.pT += dt;
+      if (AK.pT > 4.6) { AK.paused = false; AK.pT = 0; }
+    }
+
+    // Floor, ceiling, timber beams
+    M.box(3.8, -0.05, 2.7, 7.8, 0.10, 5.6, C_FLR);
+    M.box(3.8,  3.85, 2.7, 7.8, 0.10, 5.6, C_CEIL);
+    M.box(3.8,  3.62, 1.8, 7.5, 0.16, 0.18, C_TRIM);
+    M.box(3.8,  3.62, 3.8, 7.5, 0.16, 0.18, C_TRIM);
+
+    // North wall (behind lectern)
+    M.box(3.8, 1.90, -0.06, 7.6, 3.80, 0.12, C_WALL);
+
+    // East wall (x = 7.6): three tall wood-framed sash windows (z 1.25, 2.75, 4.25)
+    M.box(7.66, 0.39, 2.70, 0.12, 0.78, 5.40, C_WALL);
+    M.box(7.66, 3.39, 2.70, 0.12, 0.82, 5.40, C_WALL);
+    M.box(7.66, 1.88, 0.33, 0.12, 2.20, 0.66, C_WALL);
+    M.box(7.66, 1.88, 2.00, 0.12, 2.20, 0.32, C_WALL);
+    M.box(7.66, 1.88, 3.50, 0.12, 2.20, 0.32, C_WALL);
+    M.box(7.66, 1.88, 5.12, 0.12, 2.20, 0.56, C_WALL);
+    drawSashWin(7.62, 1.25, false);
+    drawSashWin(7.62, 2.75, false);
+    drawSashWin(7.62, 4.25, false);
+
+    // West wall (x = 0): one tall sash window at z 1.50 + plaster wall
+    M.box(-0.06, 0.39, 2.70, 0.12, 0.78, 5.40, C_WALL);
+    M.box(-0.06, 3.39, 2.70, 0.12, 0.82, 5.40, C_WALL);
+    M.box(-0.06, 1.88, 0.45, 0.12, 2.20, 0.90, C_WALL);
+    M.box(-0.06, 1.88, 3.75, 0.12, 2.20, 3.30, C_WALL);
+    drawSashWin(-0.02, 1.50, false);
+
+    // South wall (z = 5.4): one tall window (x 2.2) + south-east door (x 5.4-6.6)
+    M.box(2.70, 0.39, 5.46, 5.40, 0.78, 0.12, C_WALL);
+    M.box(0.80, 1.88, 5.46, 1.60, 2.20, 0.12, C_WALL);
+    M.box(4.10, 1.88, 5.46, 2.60, 2.20, 0.12, C_WALL);
+    M.box(7.10, 1.90, 5.46, 1.00, 3.80, 0.12, C_WALL);
+    M.box(6.00, 2.58, 5.46, 1.20, 2.44, 0.12, C_WALL);
+    M.box(3.80, 3.39, 5.46, 7.60, 0.82, 0.12, C_WALL);
+    drawSashWin(2.20, 5.42, true);
+
+    M.box(5.38, 0.67, 5.42, 0.06, 1.34, 0.14, C_TRIM);
+    M.box(6.62, 0.67, 5.42, 0.06, 1.34, 0.14, C_TRIM);
+    M.box(6.00, 1.36, 5.42, 1.30, 0.06, 0.14, C_TRIM);
+    drawAskSouthLeaf(5.41, 5.42, rs.doorAng, 1.18, 1.32, 0.0);
+
+    // Chalkboard behind the lectern with single voxel character "问"
+    M.box(3.20, 1.68, 0.04, 1.48, 0.92, 0.04, C_BOARD);
+    M.box(3.20, 2.15, 0.05, 1.54, 0.04, 0.06, C_TRIM);
+    M.box(3.20, 1.21, 0.05, 1.54, 0.05, 0.08, C_TRIM);
+    drawWenGlyph(3.20, 1.68, 0.07);
+
+    // Wooden lectern (x 3.20, z 1.08) + open notebook
+    M.box(3.20, 0.04, 1.08, 0.56, 0.08, 0.44, C_WD_DK);
+    M.box(3.20, 0.40, 1.08, 0.44, 0.66, 0.34, C_WOOD);
+    M.box(3.20, 0.74, 1.06, 0.62, 0.05, 0.44, C_TRIM, 0, -0.18, 0);
+    M.box(3.20, 0.78, 1.05, 0.32, 0.02, 0.22, C_BOOK, 0, -0.18, 0);
+
+    // Four wooden meeting pews (two rows with central aisle x 3.0-3.8)
+    var pews = [[1.95, 2.35], [4.75, 2.35], [1.95, 3.45], [4.75, 3.45]];
+    for (var pi = 0; pi < pews.length; pi++) {
+      var px = pews[pi][0], pz = pews[pi][1];
+      M.box(px, 0.34, pz,        1.85, 0.06, 0.38, C_WOOD);
+      M.box(px, 0.56, pz + 0.17, 1.85, 0.42, 0.05, C_WOOD);
+      M.box(px - 0.88, 0.30, pz + 0.02, 0.06, 0.60, 0.42, C_WD_DK);
+      M.box(px + 0.88, 0.30, pz + 0.02, 0.06, 0.60, 0.42, C_WD_DK);
+    }
+
+    // Two warm pendant lamps (softly dimmed at 亥初)
+    for (var li = 0; li < 2; li++) {
+      var lx = 2.6 + li * 2.2;
+      M.box(lx, 3.35, 2.40, 0.03, 0.90, 0.03, C_LAMP);
+      M.box(lx, 2.86, 2.40, 0.28, 0.12, 0.28, C_LAMP);
+      M.box(lx, 2.79, 2.40, 0.16, 0.04, 0.16, AK.lampVal > 0.3 ? C_BULB : C_LAMP);
+      if (AK.lampVal > 0.05) G.pt(lx, 2.70, 2.40, 1.05, 1.0, 0.90, 0.68, 0.44 * AK.lampVal);
+    }
+
+    // Quiet listeners on the pews
+    for (var mi = 0; mi < MEMBERS.length; mi++) {
+      var m = MEMBERS[mi];
+      LF.drawPerson('npc', m.x, 0.36, m.z, m.hd, 'sit', time, m);
+    }
+
+    // 越栏之女 (person 0) in front-left pew, chin in hand, gazing steadily at him
+    HURD_OPT.scene = LF.roomScene;
+    HURD_OPT.headYaw = 0.22;
+    LF.drawPerson('hurdlerSeat', 2.45, 0.36, 2.34, -1.24, 'sit', time, HURD_OPT);
+
+    // 讲问之人 (person 2) behind the lectern
+    ASK_OPT.scene = LF.roomScene;
+    if (AK.paused) {
+      // Quiet pause: brief sleeve-roll, calm lowered hand, gentle gaze across the room
+      ASK_OPT.cuffTouch = pulse(AK.pT, 0.10, 1.25, 0.30);
+      ASK_OPT.gest = lerp(ASK_OPT.gest, 0.06, dt * 5.0);
+      ASK_OPT.headYaw = Math.sin(AK.pT * 0.85) * 0.32;
+      ASK_OPT.headPitch = 0.02;
+    } else {
+      ASK_OPT.cuffTouch = lerp(ASK_OPT.cuffTouch, 0, dt * 4.0);
+      ASK_OPT.gest = 0.35 + 0.35 * Math.max(0, Math.sin(time * 1.15));
+      ASK_OPT.headYaw = Math.sin(time * 0.38) * 0.24;
+      ASK_OPT.headPitch = 0.0;
+    }
+    LF.drawPerson('ask', 3.20, 0.0, 0.72, Math.PI * 0.5, 'stand', time, ASK_OPT);
+  }
+
+  // Quiet tap beat: take a front-row seat as he pauses and looks calmly to the room for a question
+  function stepAskListen(dt, rs) {
+    var A = LF.act;
+    AK.pT += dt;
+
+    rs.camX = lerp(rs.camX, 3.88, dt * 4.5);
+    rs.camY = lerp(rs.camY, 0.88, dt * 4.5);
+    rs.camZ = lerp(rs.camZ, 2.32, dt * 4.5);
+    LF.fp = [rs.camX, rs.camY, rs.camZ, 3.20, 0.96, 0.68];
+    LF.fpFov = lerp(LF.fpFov || 0, -14, dt * 2.5);
+
+    if (AK.pT > 2.6 && !AK.dimmed && (E.m === 3 || E.clock >= 20.5)) {
+      AK.dimmed = true;
+      LF.roomHud('萤光初起，河西已有一窗先敛其光。', 4.2);
+    }
+
+    A.hint = '点一下：起身';
+    if ((AK.pT > 1.2 && TAP) || AK.pT > 6.8) {
+      rs.mode = 'walk';
+      AK.paused = false;
+      LF.fpFov = 0;
+      rs.tx = 3.75; rs.ty = 0.96; rs.tz = 4.20;
+      rs.yaw = 3.02; rs.pitch = 0.02;
+    }
+  }
+
+  LF.registerRoom({
+    id: 'ask',
+    personKey: 'ask',
+    pillLabel: '入堂',
+    closedLabel: '堂已闭',
+    closedText: '堂已闭（十时至亥初开）',
+    door: { x: 86.0, z: 47.4, face: 'S', scooterDist: 3.4, overviewX: 86.0, overviewZ: 46.0, overviewDist: 12.0, glideLen: 1.9, returnDist: 2.0 },
+    isOpen: isOpenAsk,
+    isPeak: isPeakAsk,
+    entryCam: { x: 3.75, y: 0.96, z: 4.20, startX: 5.95, startZ: 4.95, yaw: 3.02, pitch: 0.02 },
+    exitDoor: { x: 6.00, y: 0.72, z: 5.40, dist: 2.8 },
+    bounds: { x0: 1.10, x1: 6.80, z0: 1.45, z1: 4.85 },
+    spots: [
+      { x: 3.75, y: 0.96, z: 4.20, yaw:  3.02 }, // 0: Resting aisle view (lectern, 问, 越栏之女, tall windows)
+      { x: 3.55, y: 0.94, z: 1.90, yaw:  3.08 }, // 1: Close to lectern & "问" chalkboard
+      { x: 5.65, y: 0.96, z: 2.85, yaw:  1.72 }, // 2: Beside tall east windows & fireflies
+      { x: 4.65, y: 0.96, z: 4.55, yaw: -0.25 }  // 3: Facing south exit door
+    ],
+    hint: '拖：环顾 · 点地：移步 · 点讲席：静听一问',
+    doorSfx: 'studio_door',
+    applyEnv: function (lights, bgCol) {
+      var dl = E.dayl, oc = E.oc || 0, lv = AK.lampVal;
+      bgCol.setRGB(lerp(0.08, 0.50, dl) * (1 - 0.14 * oc),
+                   lerp(0.12, 0.68, dl) * (1 - 0.12 * oc),
+                   lerp(0.24, 0.88, dl) * (1 - 0.10 * oc));
+      // Warm late-afternoon / June twilight daylight through the tall east windows
+      lights.hemi.intensity = lerp(0.32, 0.74, dl) * lerp(0.55, 1.0, lv);
+      lights.hemi.color.setRGB(lerp(0.68, 0.94, dl), lerp(0.72, 0.94, dl), lerp(0.84, 0.88, dl));
+      lights.key.intensity = lerp(0.42, 0.98, dl) * lerp(0.50, 1.0, lv);
+      lights.key.color.setRGB(1.0, lerp(0.84, 0.94, dl), lerp(0.66, 0.80, dl));
+      lights.key.position.set(10.5, 6.2, 3.2);
+      lights.key.target.position.set(3.2, 1.0, 1.6);
+    },
+    onEnter: resetAsk,
+    drawOutside: drawAskOutside,
+    ambientHud: function (rs) {
+      return (rs.insideT < 5.0 && isPeakAsk() && rs.mode === 'walk') ? '七日一登堂，只讲一字曰“问”。' : '';
+    },
+    drawRoom: drawAskRoom,
+    onTap: function (nx, ny, rs) {
+      if (!LF.camera) return false;
+      var hit = false;
+      _rProjV.set(3.20, 0.92, 0.85).project(LF.camera);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.30) hit = true;
+      _rProjV.set(3.20, 1.68, 0.08).project(LF.camera);
+      if (_rProjV.z < 1 && Math.hypot(_rProjV.x - nx, _rProjV.y - ny) < 0.24) hit = true;
+      if (hit) {
+        rs.mode = 'listen';
+        AK.paused = true; AK.pT = 0; AK.dimmed = false;
+        LF.roomHud('遇大事，先挽其袖；微言义长。', 4.0);
+        return true;
+      }
+      return false;
+    },
+    stepMode: stepAskListen
+  });
+})();
+
 LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = GS.rel; A.idle = GS.down ? 0 : (A.idle || 0) + A.dt; LF.dark = 0; LF.mushGrow = 1; LF.fpRoll = 0; LF.fpFov = 0; if (A.gym) { LF.rider = null; LF.gymAct(); return; } if (A.room) { LF.rider = null; LF.roomAct(); return; } if (A.ride) ride(); else { LF.rider = null; ACTS[A.m](); } if (LF.fp && LF.api) { LF.api.cam.tx = LF.fp[0]; LF.api.cam.tz = LF.fp[2]; } };
+})();
+
+// (round 7, Gemini people part 3) the bodies inside the rooms and the gym: these keys of LF.personDrawers now draw the voxel bodies
+// ---------- Part 3: voxel bodies inside rooms (LF.roomScene & LF.gymScene)
+(function () {
+  const LF = window.LF, P = LF.POSES;
+  if (!P) return;   // (integration) people_rig.js not loaded (the node mock): rooms keep their box people
+  const S = Math.sin, C = Math.cos, L = (a, b, t) => a + (b - a) * t;
+
+  // Room-specific poses (sign convention: +x left, +y up, +z front; +headPitch nods down)
+  P.ladle = (p, ph, o, rig) => {
+    P.serve(p, ph, o, rig);
+    if (o && o.headYaw != null) p.head[1] = o.headYaw;
+  };
+  P.singer = (p, ph, o, rig) => {
+    P.sing(p, ph, o, rig);
+    if (o && o.headYaw != null) p.head[1] = o.headYaw;
+  };
+  P.draftSeat = (p, ph, o, rig) => {
+    p.pelv[0] = -rig.thighLen; p.pelv[1] = -2;
+    p.thighL[0] = p.thighR[0] = -1.48; p.thighL[2] = 0.08; p.thighR[2] = -0.08;
+    p.shinL[0]  = p.shinR[0]  =  1.48;
+    p.torso[0] = 0.36 + 0.025 * S(ph * 0.4); p.torso[1] = 0.06 * S(ph * 0.3);
+    p.head[0]  = 0.32 - 0.14 * Math.max(0, S(ph * 0.25));
+    p.head[1]  = (o && o.headYaw) || 0;
+    p.uarmL[0] = -0.92; p.uarmL[2] = 0.14; p.farmL[0] = -0.82;
+    p.uarmR[0] = -0.95 + 0.09 * S(ph); p.uarmR[2] = -0.14 + 0.18 * C(ph * 0.7);
+    p.farmR[0] = -0.85 - 0.20 * S(ph);
+  };
+  P.ask = (p, ph, o) => {
+    const g = (o && o.gest) || 0, ct = (o && o.cuffTouch) || 0;
+    const hy = o && o.headYaw != null ? o.headYaw : 0.1 * S(ph * 0.45);
+    const hp = o && o.headPitch != null ? o.headPitch : 0.04;
+    p.torso[0] = 0.09 + 0.02 * S(ph * 0.7) + 0.04 * ct;
+    p.torso[1] = hy * 0.25 - 0.08 * g;
+    p.head[0]  = hp + 0.025 * S(ph * 0.9); p.head[1] = hy * 0.75;
+    // Rest on lectern -> right-hand gesture (g) -> right hand touches left cuff (ct)
+    p.uarmL[0] = L(-0.48, -0.60, ct); p.uarmL[2] = L(0.08, -0.22, ct); p.farmL[0] = L(-0.95, -1.32, ct);
+    p.uarmR[0] = L(L(-0.48, -1.02 - 0.14 * S(ph * 2.2), g), -0.68, ct);
+    p.uarmR[2] = L(L(-0.08, -0.24 - 0.08 * C(ph * 1.7), g),  0.42, ct);
+    p.farmR[0] = L(L(-0.95, -1.12 - 0.22 * S(ph * 2.6), g), -1.28, ct);
+    p.farmR[2] = 0.18 * ct;
+  };
+  P.hurdlerSeat = (p, ph, o, rig) => {
+    const yaw = (o && o.headYaw) || 0;
+    p.pelv[0] = -rig.thighLen;
+    p.thighL[0] = p.thighR[0] = -1.48; p.thighL[2] = 0.04; p.thighR[2] = -0.04;
+    p.shinL[0]  = p.shinR[0]  =  1.48;
+    p.torso[0] = 0.14 + 0.015 * S(ph * 0.6); p.torso[1] = yaw * 0.22;
+    p.head[0]  = 0.05; p.head[1] = yaw * 0.78; p.head[2] = 0.08;
+    // Chin in right hand; left arm cradling across lap/elbow
+    p.uarmR[0] = -0.88; p.uarmR[2] =  0.26; p.farmR[0] = -2.38; p.farmR[2] = 0.10;
+    p.uarmL[0] = -0.52; p.uarmL[2] = -0.24; p.farmL[0] = -1.18;
+  };
+
+  // (integration) 攀壁之女 on the gym floor: patrol walk or stand, the spotting arm (steady), and her gaze
+  P.gymHer = (p, ph, o, rig) => {
+    if (o && o.moving) P.walk(p, ph, o, rig); else P.stand(p, ph, o, rig);
+    const st = (o && o.steady) || 0;
+    p.uarmR[0] = L(p.uarmR[0], -1.2, st); p.uarmR[2] = L(p.uarmR[2], -0.05, st); p.farmR[0] = L(p.farmR[0], -0.3, st);
+    p.head[1] = (o && o.headYaw) || 0; p.head[0] = -((o && o.headPitch) || 0) * 0.8;
+  };
+
+  // Key -> { k: body index, pose: default pose, gym: true if default scene is LF.gymScene }
+  const ROOM_BODIES = LF.ROOM_BODIES = {
+    ladle:       { k: 8, pose: 'ladle' },
+    singer:      { k: 6, pose: 'singer' },
+    drafter:     { k: 7, pose: 'draftSeat', seat: true },
+    ask:         { k: 2, pose: 'ask' },
+    hurdlerSeat: { k: 0, pose: 'hurdlerSeat', seat: true },
+    climber:     { k: 4, pose: 'gymHer', gym: true }
+  };
+
+  // Reusable options scratch (resets upperOnly/sz so window bodies 2 & 7 render full-depth in rooms)
+  const _ro = {
+    h: 1.15, rx: 0, rz: 0, sz: 1, upperOnly: false, noCull: true, scene: null,
+    gest: 0, cuffTouch: 0, headYaw: null, headPitch: null, moving: false, steady: 0
+  };
+
+  const drawers = LF.personDrawers || (LF.personDrawers = {});
+  for (const key in ROOM_BODIES) {
+    const cfg = ROOM_BODIES[key];
+    drawers[key] = function (x, y, z, hd, pose, phase, opts) {
+      const o = opts;
+      _ro.h         = (o && o.h) || 1.15;
+      _ro.rx        = (o && o.rx) || 0;
+      _ro.rz        = (o && o.rz) || 0;
+      _ro.sz        = 1;
+      _ro.upperOnly = false;
+      _ro.noCull    = true;
+      _ro.scene     = (o && o.scene) || (cfg.gym ? LF.gymScene : LF.roomScene);
+      _ro.gest      = (o && o.gest) || 0;
+      _ro.cuffTouch = (o && o.cuffTouch) || 0;
+      _ro.headYaw   = (o && o.headYaw != null) ? o.headYaw : null;
+      _ro.headPitch = (o && o.headPitch != null) ? o.headPitch : null;
+      _ro.moving    = !!(o && o.moving); _ro.steady = (o && o.steady) || 0;
+      if (cfg.seat) {   // (integration) room code gives a box person's seat y (hips at y + .16); put the body's hips there
+        const rg = LF.getPersonRig(cfg.k);
+        if (rg) y = y + 0.16 - (rg.hm[1] - rg.thighLen) * (_ro.h / rg.h);
+      }
+      return LF.drawBody(cfg.k, x, y, z, hd, pose === 'walk' ? 'walk' : cfg.pose, phase, _ro);   // (integration) room code passes 'stand' or 'sit' for its box people; the body keeps its own action pose
+    };
+  }
 })();

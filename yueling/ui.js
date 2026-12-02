@@ -85,7 +85,7 @@ function closeModal() { if (!modal) return; modal.hidden = true; modal = null; i
 for (const id of ['card', 'list']) $(id).addEventListener('click', e => { if (e.target === $(id)) closeModal(); });
 $('cx').onclick = closeModal; $('lx').onclick = closeModal;
 function card(img, name, sub, full) { $('cimg').src = img; $('cimg').alt = name; $('cname').textContent = name; $('csub').textContent = sub; $('cfull').textContent = full; openModal($('card')); $('card').firstElementChild.scrollTop = 0; }
-const ROOM_KEY = { 6: 'singer', 8: 'ladle' };   // a person's index -> the key of their room (LF.roomForPerson)
+const ROOM_KEY = { 2: 'ask', 6: 'singer', 7: 'drafter', 8: 'ladle' };   // a person's index -> the key of their room (LF.roomForPerson)
 let cardRoom = null;
 function openPerson(P) { card(P.d.img, P.d.name, D.months[P.d.m].name + '宜' + D.months[P.d.m].yi + ' · 赋中之人', P.d.full); const rp = ROOM_KEY[P.k] && LF.roomForPerson ? LF.roomForPerson(ROOM_KEY[P.k]) : null; cardRoom = rp ? rp.id : null; $('cgym').hidden = P.k !== 4 && !rp; $('cgym').textContent = rp ? rp.label : '进馆'; }
 $('mbtn').onclick = () => { $('cgym').hidden = true; const m = D.months[E.m]; card(m.img, m.name + '宜' + m.yi, '《拉法叶赋》', m.full); };
@@ -134,7 +134,8 @@ function step(dt) {
   else if (playing && !scrub) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
     T = (T + dt * LF.lerp(1.14, .55, on) / SPEEDS[speedIx][1]) % 12; }
   sound(dt);
-  LF.env(T); if (LF.inRoom) { LF.roomApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside one of the other rooms: only the room, in the rooms' own scene
+  LF.env(T); if (LF.paintApply) LF.paintApply(T, LF.inRoom || LF.gym);
+  if (LF.inRoom) { LF.roomApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside one of the other rooms: only the room, in the rooms' own scene
   else if (LF.gym) { LF.gymApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside the climbing gym: only the room is drawn, in its own scene
   else { moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); if (LF.gymDrawOutsideDoor) LF.gymDrawOutsideDoor(target); if (LF.drawOutsideRooms) LF.drawOutsideRooms(target); LF.endLayers(); }
   if (LF.gymStepFade) LF.gymStepFade(dt); if (LF.roomStepFade) LF.roomStepFade(dt); if (LF.roomAudio && AC && LF.roomAudio.update) { if (!LF.roomAudioOn && LF.roomAudio.init) { LF.roomAudio.init(AC); LF.roomAudioOn = true; } LF.roomAudio.update(dt, E, LF.activeRoomId, LF.roomState ? LF.roomState.doorAng : 0); } if (LF.gymAudio && AC) { if (!LF.gymAudioOn) { LF.gymAudio.init(AC); LF.gymAudioOn = true; } LF.gymAudio.update(dt, E, LF.gym, LF.gymState ? LF.gymState.doorAng : 0); }
@@ -147,7 +148,7 @@ function step(dt) {
 }
 function loop(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now; step(dt);
-  if (stage < 2 && !document.hidden) { acc += dt; cnt++; if (cnt === 100) { const avg = acc / cnt; if (avg > .036) { if (stage === 0) { LF.setShadows(false); px = Math.min(px, 1.25); styleOn = false; press('sty', false); styLabel(); } else px = 1; resize(); } stage++; acc = 0; cnt = 0; } }
+  if (stage < 2 && !document.hidden) { acc += dt; cnt++; if (cnt === 100) { const avg = acc / cnt; if (avg > .036) { if (stage === 0) { LF.setShadows(false); px = Math.min(px, 1.25); styleOn = false; LF.paintOn = false; press('sty', false); styLabel(); } else px = 1; resize(); } stage++; acc = 0; cnt = 0; } }
   requestAnimationFrame(loop);
 }
 // ---------- sound, off until asked for. Weather and small animals are synthesised here, so there is nothing to fetch.
@@ -353,15 +354,148 @@ function roomIn(id, src) {
 LF.afterRoom = f => { const d = f && LF.rooms && LF.rooms[f.id]; LF.afterGym(f); if (!(f && f.ride) && d && d.door) { cam.tx = d.door.overviewX != null ? d.door.overviewX : d.door.x; cam.tz = d.door.overviewZ != null ? d.door.overviewZ : d.door.z; } };
 // ---------- painting styles: the picture is drawn once more through a filter that changes with the month
 // each row: saturation, colour steps, paper grain, ink outline | brush dabs, dots, ink wash, warmth
-const STY = [['淡彩', .85, 0, .5, .15, .35, 0, 0, 0], ['印象', 1.15, 0, .2, 0, 1, 0, 0, .05], ['青绿', 1.1, 6, .35, .35, 0, 0, 0, -.15], ['风暴', .9, 0, .15, 0, .5, 0, 0, -.1], ['点彩', 1.2, 0, .1, 0, 0, 1, 0, .05], ['细描', 1, 0, .25, .35, 0, 0, 0, 0],
-  ['平涂', 1.35, 7, 0, 0, 0, 0, 0, 0], ['浮世绘', 1.05, 5, .35, .42, 0, 0, 0, .05], ['后印象', 1.25, 0, .15, .2, 1.4, 0, 0, 0], ['暖光', .95, 0, .2, 0, .3, 0, 0, .6], ['水墨', .1, 4, .6, .3, 0, 0, 1, 0], ['雪版画', .8, 6, .3, .35, 0, 0, 0, -.1]];
-const RT = new THREE.WebGLRenderTarget(4, 4), PS = new THREE.Scene(), PC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), PU = { tD: { value: RT.texture }, uRes: { value: new THREE.Vector2(1, 1) }, A: { value: new THREE.Vector4() }, B: { value: new THREE.Vector4() } };
-PS.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: PU, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D tD; uniform vec2 uRes; uniform vec4 A,B; varying vec2 vU; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float lum(vec3 c){ return dot(c,vec3(.3,.59,.11)); } void main(){ float sat=A.x, lev=A.y, grain=A.z, edge=A.w, dab=B.x, dots=B.y, ink=B.z, warm=B.w; vec3 c=texture2D(tD,vU).rgb; if(dab>0.){ float a=sin(vU.x*5.+vU.y*3.)*2.+cos(vU.y*7.-vU.x*2.)*2.+(dab>1.2?vU.x*8.+sin(vU.y*12.)*1.5:0.); vec2 dr=vec2(cos(a),sin(a))*(.7+1.1*dab)/uRes; vec3 s=c; for(int k=1;k<=3;k++){ float f=float(k)*(1.+.6*h(vU*uRes+float(k))); s+=texture2D(tD,vU+dr*f).rgb+texture2D(tD,vU-dr*f).rgb; } c=mix(c,s/7.,.65); c*=.95+.1*h(floor(vU*uRes/3.)); } if(dots>0.){ vec2 q=vU*uRes/5.; float d=length(fract(q)-.5), k=h(floor(q)); vec3 t=k<.33?vec3(1.18,.95,.9):k<.66?vec3(.92,1.12,.95):vec3(.92,.96,1.2); c=mix(c*.9,c*t*1.08,smoothstep(.5,.25,d)*dots); } if(edge>0.){ vec2 px=1.5/uRes; float e=abs(lum(texture2D(tD,vU+vec2(px.x,0.)).rgb)-lum(texture2D(tD,vU-vec2(px.x,0.)).rgb))+abs(lum(texture2D(tD,vU+vec2(0.,px.y)).rgb)-lum(texture2D(tD,vU-vec2(0.,px.y)).rgb)); c*=1.-clamp(e*2.2-.04,0.,1.)*edge; } float L=lum(c); c=mix(vec3(L),c,sat); if(lev>0.) c=floor(c*lev+.5)/lev; if(ink>0.){ float t=floor(L*4.+.5)/4.; vec3 k=mix(vec3(.08,.08,.1),vec3(.93,.9,.84),t); float red=clamp((c.r-max(c.g,c.b)*1.25)*3.,0.,1.); c=mix(c,mix(k,vec3(.72,.2,.16),red),ink); } c*=vec3(1.+.14*warm,1.+.02*warm,1.-.2*warm); if(grain>0.){ float n=h(floor(vU*uRes/2.))*.5+h(floor(vU*uRes/9.)+5.)*.5; c*=1.-grain*.32*(n-.5); c=mix(c,c*vec3(1.,.98,.94)+.02,grain*.3); } gl_FragColor=vec4(c,1.); }' })));
-let styleOn = false;
-function draw() { if (!styleOn) { renderer.render(LF.inRoom && LF.roomScene ? LF.roomScene : LF.gym && LF.gymScene ? LF.gymScene : scene, camera); return; } const cvs = renderer.domElement, s = STY[Math.floor(T)]; if (RT.width !== cvs.width || RT.height !== cvs.height) { RT.setSize(cvs.width, cvs.height); PU.uRes.value.set(cvs.width, cvs.height); }
-  PU.A.value.set(s[1], s[2], s[3], s[4]); PU.B.value.set(s[5], s[6], s[7], s[8]); renderer.setRenderTarget(RT); renderer.render(LF.inRoom && LF.roomScene ? LF.roomScene : LF.gym && LF.gymScene ? LF.gymScene : scene, camera); renderer.setRenderTarget(null); renderer.render(PS, PC); }
-const styLabel = () => { $('sty').textContent = styleOn ? '画风：' + STY[Math.floor(T)][0] : '画风：原色'; };
-$('sty').onclick = () => { styleOn = !styleOn; press('sty', styleOn); styLabel(); };
+// === ui.js — Part 4: 四季四派 Final Post Pass & #sty Toggle ===
+LF.SCHOOL_NAMES = ['青绿', '印象', '浮世绘', '水墨'];
+
+const RT = new THREE.WebGLRenderTarget(4, 4);
+const PS = new THREE.Scene();
+const PC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+// Shared with Part 5 (month blending updates uOut.xyz and uOutCol)
+const PU = LF.postU = {
+  tD:         { value: RT.texture },
+  tND:        { value: LF.ND_RT.texture },
+  uRes:       { value: new THREE.Vector2(1, 1) },
+  // x: outlineWeight, y: outlineOpacity, z: paperGrain, w: postAmt (1.0 outdoors, 0.45 indoors)
+  uOut:       { value: new THREE.Vector4(0.85, 0.42, 0.28, 1.0) },
+  uOutCol:    { value: new THREE.Color(0x1b2b30) },
+  uStyleMode: LF.paintU.uStyleMode,
+  uPaperCol:  LF.paintU.uPaperCol
+};
+
+PS.add(new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2),
+  new THREE.ShaderMaterial({
+    uniforms: PU,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 vU;
+      void main() {
+        vU = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D tD, tND;
+      uniform vec2 uRes;
+      uniform vec4 uOut;
+      uniform vec3 uOutCol, uPaperCol;
+      uniform float uStyleMode;
+      varying vec2 vU;
+
+      float _h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      ${LF.OUTLINE_GLSL}
+
+      void main() {
+        vec3 c = texture2D(tD, vU).rgb;
+        float amt = uOut.w;
+        vec2 px = 1.0 / uRes;
+
+        // 1. Per-school lightweight screen-space finishing
+        if (uStyleMode < 0.5) {
+          // 0: 青绿/淡彩 — subtle wash bleed (4-tap soft pigment diffusion)
+          vec3 bleed = (
+            texture2D(tD, vU + vec2(px.x, 0.0) * 1.4).rgb +
+            texture2D(tD, vU - vec2(px.x, 0.0) * 1.4).rgb +
+            texture2D(tD, vU + vec2(0.0, px.y) * 1.4).rgb +
+            texture2D(tD, vU - vec2(0.0, px.y) * 1.4).rgb
+          ) * 0.25;
+          c = mix(c, bleed, 0.22 * amt);
+        } else if (uStyleMode < 1.5) {
+          // 1: 印象/点彩 — fine broken-colour micro-jitter
+          vec2 q = floor(vU * uRes * 0.35);
+          float k = _h2(q) - 0.5;
+          vec3 jit = vec3(1.0 + k * 0.12, 1.0 + (_h2(q + 3.7) - 0.5) * 0.08, 1.0 - k * 0.12);
+          c = mix(c, c * jit, 0.65 * amt);
+        } else if (uStyleMode < 2.5) {
+          // 2: 浮世绘/平涂 — gentle top-to-bottom bokashi edge tone
+          float bokashi = smoothstep(0.65, 1.0, vU.y) * 0.10 * amt;
+          c = mix(c, c * vec3(0.88, 0.92, 1.04), bokashi);
+        } else {
+          // 3: 水墨/雪版画 — night: paper-white lamp glows + pale ink-wash rim
+          float lum = dot(c, vec3(0.299, 0.587, 0.114));
+          float lampGlow = smoothstep(0.55, 0.92, lum);
+          c = mix(c, mix(uPaperCol, vec3(1.0, 0.97, 0.88), 0.5), lampGlow * 0.45 * amt);
+          float vig = smoothstep(0.52, 0.98, length(vU - 0.5) * 1.35);
+          c = mix(c, mix(c, uPaperCol, 0.35), vig * 0.45 * amt);
+        }
+
+        // 2. Depth + normal outline (at night in 水墨, lift lines to faint silver-paper so they don't vanish)
+        float edge = sampleOutline(tND, vU, uRes, uOut.x);
+        float nightInk = step(2.5, uStyleMode) * (1.0 - smoothstep(0.08, 0.24, dot(c, vec3(0.3, 0.59, 0.11))));
+        vec3 lineCol = mix(uOutCol, uPaperCol * 0.52, nightInk * 0.75);
+        c = mix(c, lineCol, edge * uOut.y * amt);
+
+        // 3. Xuan-paper / silk fibre grain
+        float g = uOut.z * amt;
+        if (g > 0.001) {
+          float n1 = _h2(floor(vU * uRes * 0.5));
+          float n2 = _h2(floor(vU * uRes * 0.12) + 5.3);
+          float grain = (n1 * 0.55 + n2 * 0.45) - 0.5;
+          c *= 1.0 - g * 0.26 * grain;
+          c = mix(c, c * uPaperCol * 1.02 + 0.012, g * 0.24);
+        }
+
+        gl_FragColor = vec4(c, 1.0);
+      }
+    `
+  })
+));
+
+let styleOn = true; LF.paintOn = styleOn; press('sty', true);   // (round 7) the world opens painted in the month's school; the button switches to plain colour
+
+function draw() {
+  const activeScene = LF.inRoom && LF.roomScene ? LF.roomScene : LF.gym && LF.gymScene ? LF.gymScene : scene;
+  const isIndoor = activeScene !== scene;
+
+  if (!styleOn) {
+    renderer.render(activeScene, camera);
+    return;
+  }
+
+  const cvs = renderer.domElement;
+  if (RT.width !== cvs.width || RT.height !== cvs.height) {
+    RT.setSize(cvs.width, cvs.height);
+    PU.uRes.value.set(cvs.width, cvs.height);
+  }
+
+  // Gentler post-processing inside climbing gym & indoor poem rooms
+  PU.uOut.value.w = isIndoor ? 0.45 : 1.0;
+
+  // 1. Depth + Normal outline pass (auto-skips when uOut.x <= 0.001)
+  LF.renderOutline(renderer, activeScene, camera, cvs.width, cvs.height, PU.uOut.value.x);
+
+  // 2. Main colour pass
+  renderer.setRenderTarget(RT);
+  renderer.render(activeScene, camera);
+
+  // 3. Final composite pass (finishing + outline + paper grain)
+  renderer.setRenderTarget(null);
+  renderer.render(PS, PC);
+}
+
+const styLabel = () => {
+  const m = LF.PAINT_MONTHS[((Math.floor(T) % 12) + 12) % 12];
+  $('sty').textContent = styleOn ? '画风：' + LF.SCHOOL_NAMES[m.mode] : '画风：原色';
+};
+
+$('sty').onclick = () => {
+  styleOn = !styleOn;
+  LF.paintOn = styleOn;   // LF.paintApply turns this into uPaintOn each frame
+  press('sty', styleOn);
+  styLabel();
+};
 LF.api = { endAct: endAct, get time() { return time; }, jump: (t, a) => { jump(t); if (a === false) setAuto(false); }, step: step, cam: cam, setAuto: setAuto, get T() { return T; }, setPlay: setPlay, openPerson: k => openPerson(LF.people[k]), draw: () => draw(), hud: () => hud(), gymIn: src => gymIn(src), roomIn: (id, src) => roomIn(id, src) };
 LF.loadPortraits(buildList);
 LF.env(T); shot(); Object.assign(cam, goal); step(.016); hud();

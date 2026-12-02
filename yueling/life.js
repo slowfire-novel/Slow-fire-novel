@@ -1,5 +1,5 @@
 'use strict';
-/* life.js: what happens in each month of the fu, drawn fresh every frame, and the eleven people as portrait medallions. */
+/* life.js: what happens in each month of the fu, drawn fresh every frame, and the eleven people at their places. */
 (function () {
 const LF = window.LF, THREE = window.THREE;
 const { M, G, Sm, E, C, mix, sst, lerp, pulse, cl, hash2, spots, gy, RIV, CRK, roadY, hwAt, N, K, kind, I, camera } = LF;
@@ -1912,7 +1912,7 @@ function initFogBlankets() {
     new THREE.Mesh(_FB.vGeo, _FB.mLow), new THREE.Mesh(_FB.vGeo, _FB.mHi),
     new THREE.Mesh(_FB.bGeo, _FB.mLow), new THREE.Mesh(_FB.bGeo, _FB.mHi)
   ];
-  for (let m = 0; m < 4; m++) { _FB.meshes[m].frustumCulled = false; _FB.meshes[m].renderOrder = 2; _FB.meshes[m].visible = false; LF.scene.add(_FB.meshes[m]); }
+  for (let m = 0; m < 4; m++) { _FB.meshes[m].frustumCulled = false; _FB.meshes[m].renderOrder = 2; _FB.meshes[m].visible = false; LF.scene.add(_FB.meshes[m]); if (LF.outlineSkip) LF.outlineSkip.push(_FB.meshes[m]); }
   // 3. Light burning-off top wisps (<= 22 Sm.pt: 16 river + 6 bog)
   _wispN = 0;
   for (let k = 0; k < 16; k++) {
@@ -2173,35 +2173,321 @@ LF.life = function (time, target) {
   drawPeople(time);
 };
 
-// ---------- the eleven people: a portrait medallion at the place and hour the fu gives them
+// ---------- the eleven people, at the place and hour the fu gives them
 const people = LF.people = window.LF_DATA.people.map((d, k) => ({ d: d, k: k, pos: new THREE.Vector3(), a: 0, sprite: null }));
-function anchor(k, time) {
-  const p = E.p;
-  switch (k) {
-    case 0: { const q = spots.track(time * .05 + .02); let hop = 0; if (q[1] > 73) for (let h = 0; h < 6; h++) { const d = Math.abs(q[0] - (38.54 + h * 1.9)); if (d < .7) hop = Math.cos(d / .7 * Math.PI / 2) * .8; } return [q[0], gy(43, 70) + .2 + hop, q[1]]; }
-    case 1: { const u = lerp(.5, .33, fr(p / .17 * 1.5)), q = path(RIV, u, 0), ph = time * 2.4, ca = Math.cos(q[2]), sa = -Math.sin(q[2]);
-      M.box(q[0], WY + .16, q[1], 7.2, .22, .5, [.95, .95, .92], q[2]);
-      for (let s = 0; s < 8; s++) { const o = (s - 3.5) * .8, x = q[0] + ca * o, z = q[1] + sa * o, sd = s % 2 ? 1 : -1; M.box(x, WY + .5, z, .28, .5, .28, s === 3 ? [.3, .4, .7] : [.85, .2, .2]); M.box(x - sa * sd * 1.1, WY + .34, z + ca * sd * 1.1, .08, .06, 2.2, [.8, .7, .4], q[2] + Math.sin(ph) * .45 * sd); }
-      return [q[0] + ca * -.4, WY + .9, q[1] + sa * -.4]; }
-    case 2: return spots.jwWin || [86, 18, 46];
-    case 3: { const q = path(CRK, .34 + .2 * Math.sin(time * .07), .2), ph = fr(time / 9), flip = ph > .7 ? Math.sin((ph - .7) / .3 * Math.PI) * 2.6 : 0; M.box(q[0], WY + .14, q[1], 2.1, .28, .55, [.8, .2, .18], q[2], flip); return [q[0], WY + .7 - Math.abs(flip) * .12, q[1]]; }
-    case 4: { const r = spots.rec; return r ? [r.x + Math.sin(time * .23) * 3, r.y + 1.2 + Math.abs(Math.sin(time * .31)) * 2.6, r.j0 - .35] : [75, 18, 92]; }
-    case 5: { const t = spots.tennis; return [61.5 + Math.sin(time * 1.37) * .9, t[1] + .2, 46.3]; }
-    case 6: return spots.depot ? [spots.depot[0], spots.depot[1] + .2, spots.depot[2]] : [123, 5, 81];
-    case 7: return spots.yz || [62, 20, 104];
-    case 8: return spots.eat ? [spots.eat[0] + .6, spots.eat[1] + .2, spots.eat[2] - .3] : [63, 17, 87];
-    case 9: { const u = fr(p / .17 * 2.3), x = lerp(82, 97.5, u), y = roadY(x); for (let q = 0; q < 6; q++) { const a = fr(time * 1.2 + q / 6); Sm.pt(x - .5 - a * 2.6, y + 1 + a * .8, 88.4, .5 + a * 1.1, .95, .95, 1, (1 - a) * .5); } return [x, y + .2, 88.4]; }
-    default: { const x = 118 + fr(time * .008) * 30, z = 87.35; return [x, gy(x, z) + .2, z]; }
-  }
+// (round 7, Gemini) the eleven as voxel bodies, each doing what the fu gives them; the portrait medallion stays as a small marker in the overview
+// ---------- action poses (added to LF.POSES from Part 1)
+(function (P) {
+  const S = Math.sin, C = Math.cos;
+  P.hurdle = (p, ph, o, rig) => {
+    P.run(p, ph, o, rig);
+    const h = (o && o.hop) || 0;
+    if (h <= 0.01) return;
+    p.pelv[0] = lerp(p.pelv[0], 2.0, h);
+    p.torso[0] = lerp(p.torso[0], 0.48, h); p.head[0] = lerp(p.head[0], -0.32, h);
+    p.thighL[0] = lerp(p.thighL[0], -1.48, h); p.shinL[0] = lerp(p.shinL[0], 0.1, h);
+    p.thighR[0] = lerp(p.thighR[0], -0.25, h); p.thighR[2] = lerp(p.thighR[2], -0.95, h);
+    p.shinR[0] = lerp(p.shinR[0], 1.65, h);
+    p.uarmR[0] = lerp(p.uarmR[0], -1.35, h); p.farmR[0] = lerp(p.farmR[0], -0.35, h);
+    p.uarmL[0] = lerp(p.uarmL[0], 0.75, h);  p.uarmL[2] = lerp(p.uarmL[2], 0.35, h);
+    p.farmL[0] = lerp(p.farmL[0], -1.05, h);
+  };
+  P.row = (p, ph, o, rig) => {
+    const t = (S(ph) + 1) * 0.5; // 0 = catch (reach forward), 1 = finish (pull back)
+    p.pelv[0] = -rig.thighLen - 3; p.pelv[1] = 3.5 - 6.5 * t;
+    p.torso[0] = 0.44 - 0.72 * t; p.torso[1] = -0.22 - 0.14 * t; // slight turn to right oar
+    p.head[0] = -p.torso[0] * 0.6; p.head[1] = -p.torso[1] * 0.7;
+    p.thighL[0] = p.thighR[0] = -1.85 + 0.55 * t; p.thighL[2] = 0.08; p.thighR[2] = -0.08;
+    p.shinL[0] = p.shinR[0] = 1.65 - 1.15 * t;
+    p.uarmL[0] = -1.25 + 1.4 * t;  p.uarmL[2] = -0.14; p.farmL[0] = -0.15 - 1.3 * t;
+    p.uarmR[0] = -1.1 + 1.4 * t;   p.uarmR[2] = -0.18; p.farmR[0] = -0.15 - 1.5 * t;
+  };
+  P.talk = (p, ph) => {
+    p.torso[0] = 0.12 + 0.03 * S(ph * 0.7); p.torso[1] = 0.1 * S(ph * 0.45);
+    p.head[0] = 0.05 + 0.06 * S(ph * 1.1);  p.head[1] = 0.14 * S(ph * 0.53);
+    p.uarmL[0] = -0.35; p.uarmL[2] = 0.1;   p.farmL[0] = -0.95;
+    p.uarmR[0] = -0.65 - 0.25 * S(ph * 1.3); p.uarmR[2] = -0.16;
+    p.farmR[0] = -1.05 - 0.35 * S(ph * 1.9);
+  };
+  P.kayak = (p, ph, o, rig) => {
+    const s = S(ph), fl = Math.min(1, Math.abs((o && o.flip) || 0) / 1.4);
+    p.pelv[0] = -rig.hm[1] + 2; // hips sit on the kayak roll axis
+    p.thighL[0] = p.thighR[0] = -1.55; p.shinL[0] = p.shinR[0] = 0.15;
+    p.torso[0] = 0.1 + 0.42 * fl; p.torso[1] = 0.32 * s * (1 - fl);
+    p.head[0] = 0.35 * fl; p.head[1] = -0.18 * s * (1 - fl);
+    p.uarmL[0] = -0.95 - 0.35 * s; p.uarmL[2] = 0.28 + 0.15 * s + 0.25 * fl;
+    p.uarmR[0] = -0.95 + 0.35 * s; p.uarmR[2] = -0.28 + 0.15 * s - 0.25 * fl;
+    p.farmL[0] = -0.85 + 0.25 * s; p.farmR[0] = -0.85 - 0.25 * s;
+  };
+  P.climb = (p, ph) => {
+    const s = S(ph), c = C(ph);
+    p.pelv[0] = -2 + 1.5 * c; p.torso[0] = -0.06; p.torso[2] = 0.12 * s; p.head[0] = -0.42;
+    p.uarmL[0] = -2.35 + 0.65 * s; p.uarmL[2] = 0.3 + 0.12 * s;  p.farmL[0] = -0.45 - 0.28 * (1 + s);
+    p.uarmR[0] = -2.35 - 0.65 * s; p.uarmR[2] = -0.3 + 0.12 * s; p.farmR[0] = -0.45 - 0.28 * (1 - s);
+    p.thighL[0] = -0.85 - 0.55 * s; p.thighL[2] = 0.32;  p.shinL[0] = 0.95 + 0.55 * s;
+    p.thighR[0] = -0.85 + 0.55 * s; p.thighR[2] = -0.32; p.shinR[0] = 0.95 - 0.55 * s;
+  };
+  P.tennis = (p, ph, o) => {
+    const sw = (o && o.sw) || 0;
+    const k = sw < 0.35 ? -sw / 0.35 : sw < 0.55 ? -1 + 2.2 * (sw - 0.35) / 0.2 : 1.2 * (1 - (sw - 0.55) / 0.45);
+    p.pelv[0] = -4.5; p.torso[0] = 0.22; p.torso[1] = 0.45 * k; p.head[1] = -0.35 * k;
+    p.thighL[0] = p.thighR[0] = -0.45; p.thighL[2] = 0.14; p.thighR[2] = -0.14;
+    p.shinL[0] = p.shinR[0] = 0.72;
+    p.uarmR[0] = -0.55 - 0.95 * k; p.uarmR[2] = -0.42 - 0.2 * Math.abs(k);
+    p.farmR[0] = -0.55 - 0.45 * Math.max(0, k);
+    p.uarmL[0] = -0.55 + 0.35 * k; p.uarmL[2] = 0.32; p.farmL[0] = -0.85;
+  };
+  P.sing = (p, ph) => {
+    const s = S(ph), s2 = S(ph * 0.47);
+    p.torso[0] = -0.04 + 0.04 * s2; p.torso[1] = 0.14 * s2; p.torso[2] = 0.05 * s;
+    p.head[0] = -0.12 - 0.08 * Math.max(0, s); p.head[1] = 0.12 * s2;
+    p.uarmR[0] = -0.95; p.uarmR[2] = -0.14; p.farmR[0] = -1.55; // mic hand
+    p.uarmL[0] = -0.55 - 0.32 * s; p.uarmL[2] = 0.26 + 0.24 * (0.5 + 0.5 * s);
+    p.farmL[0] = -0.65 - 0.25 * s2;
+  };
+  P.draft = (p, ph) => {
+    p.torso[0] = 0.34 + 0.03 * S(ph * 0.4);
+    p.head[0] = 0.36 - 0.14 * Math.max(0, S(ph * 0.25));
+    p.uarmL[0] = -0.85; p.uarmL[2] = 0.12; p.farmL[0] = -0.95;
+    p.uarmR[0] = -0.88 + 0.1 * S(ph); p.uarmR[2] = -0.14 + 0.18 * C(ph * 0.7);
+    p.farmR[0] = -0.95 - 0.22 * S(ph);
+  };
+  P.serve = (p, ph) => {
+    const s = S(ph), c = C(ph);
+    p.torso[0] = 0.12 + 0.06 * s; p.torso[1] = 0.16 * S(ph * 0.5);
+    p.head[0] = 0.1 - 0.08 * s; p.head[1] = 0.12 * c;
+    p.uarmR[0] = -0.65 - 0.3 * Math.max(0, s); p.uarmR[2] = -0.12; p.farmR[0] = -1.05 - 0.35 * c;
+    p.uarmL[0] = -0.58 - 0.18 * c; p.uarmL[2] = 0.1; p.farmL[0] = -1.1;
+  };
+  P.walkCold = (p, ph, o, rig) => {
+    P.walk(p, ph, o, rig);
+    p.torso[0] = 0.12; p.head[0] = 0.1;
+    p.uarmL[0] *= 0.3; p.uarmR[0] *= 0.3; p.farmL[0] = p.farmR[0] = -0.92;
+  };
+})(LF.POSES);
+// (people fix 1) P.kayak, replaced (drops hips ~0.22 into the cockpit; legs hidden via upperOnly)
+LF.POSES.kayak = (p, ph, o, rig) => {
+  const s = Math.sin(ph), fl = Math.min(1, Math.abs((o && o.flip) || 0) / 1.4);
+  p.pelv[0] = -rig.hm[1] - 10;
+  p.torso[0] = 0.08 + 0.42 * fl; p.torso[1] = 0.32 * s * (1 - fl);
+  p.head[0] = 0.35 * fl;         p.head[1] = -0.18 * s * (1 - fl);
+  p.uarmL[0] = -0.82 - 0.35 * s; p.uarmL[2] = 0.28 + 0.14 * s + 0.24 * fl;
+  p.uarmR[0] = -0.82 + 0.35 * s; p.uarmR[2] = -0.28 + 0.14 * s - 0.24 * fl;
+  p.farmL[0] = -0.92 + 0.24 * s; p.farmR[0] = -0.92 - 0.24 * s;
+};
+
+// ---------- reusable constants & scratch state (zero per-frame allocations)
+const _C_SHELL = [.95, .95, .92], _C_CREW = [.85, .2, .2], _C_OAR = [.8, .7, .4];
+const _C_KAYAK = [.8, .2, .18],   _C_BLADE = [.92, .85, .22], _C_MIC = [.18, .18, .2];
+const _C_RACK  = [.22, .24, .28], _C_BALL = [.88, .96, .24], _C_RED = [.78, .24, .12], _C_COAT = [.42, .22, .2];
+const _FB_JW = [86, 18, 46], _FB_DEP = [123, 5, 81], _FB_YZ = [62, 20, 104], _FB_EAT = [63, 17, 87];
+const _anc = [0, 0, 0];
+const _PA = { x: 0, y: 0, z: 0, hd: 0, pose: 'stand', ph: 0, h: 1.2, rx: 0, rz: 0, hop: 0, flip: 0, sw: 0, glowY: 0, glowA: 0, sz: 1, upper: false };
+const _opts = { h: 1.2, rx: 0, rz: 0, hop: 0, flip: 0, sw: 0, noCull: false, sz: 1, upperOnly: false };
+const _C_WIN = [1, .91, .70], _C_FRM = [.22, .18, .15], _C_HAIR = [.20, .16, .14], _C_COCK = [.12, .10, .10];
+const _v0 = new THREE.Vector3(), _v1 = new THREE.Vector3();
+function drawWinBox(x, y, gz) {
+  M.box(x,       y + .06, gz + .03, 1.02, .96, .04, _C_WIN); // warm interior backing
+  M.box(x,       y - .44, gz + .10, 1.16, .10, .20, _C_FRM); // sill (masks hip cut)
+  M.box(x,       y + .56, gz + .10, 1.16, .08, .18, _C_FRM); // lintel
+  M.box(x - .53, y + .06, gz + .10, .08,  .96, .18, _C_FRM); // left jamb
+  M.box(x + .53, y + .06, gz + .10, .08,  .96, .18, _C_FRM); // right jamb
 }
+
+function drawTennisProps(rig, A, time) {
+  rig.root.updateMatrixWorld(true);
+  const mw = rig.parts.farmR.matrixWorld;
+  _v0.set(0, -10, .5).applyMatrix4(mw);    // right fist
+  _v1.set(0, -14.5, 14).applyMatrix4(mw);  // racket head centre
+  const dx = _v1.x - _v0.x, dy = _v1.y - _v0.y, dz = _v1.z - _v0.z;
+  const ry = Math.atan2(dx, dz), rx = -Math.atan2(dy, Math.hypot(dx, dz));
+  M.box(_v0.x + dx * .35, _v0.y + dy * .35, _v0.z + dz * .35, .035, .035, .24, _C_RACK, ry, rx);
+  M.box(_v1.x, _v1.y, _v1.z, .04, .24, .32, _C_RACK, ry, rx);
+  const dir = A.hd > 0 ? 1 : -1, bt = fr(A.sw - .45), d = bt < .5 ? bt * 2 : (1 - bt) * 2;
+  const bx = lerp(_v1.x, 61.5 + Math.sin(time * .7) * .8, d), bz = lerp(_v1.z, A.z + dir * 7.5, d);
+  let by;
+  if (bt < .5) by = lerp(_v1.y, A.y + .85, d) + Math.sin(d * Math.PI) * 1.05;
+  else {
+    const r = (bt - .5) * 2;
+    by = r < .7 ? lerp(A.y + .85, A.y + .08, r / .7) + Math.sin(r / .7 * Math.PI) * .9
+                : lerp(A.y + .08, _v1.y, (r - .7) / .3) + Math.sin((r - .7) / .3 * Math.PI) * .12;
+  }
+  M.box(bx, by, bz, .11, .11, .11, _C_BALL);
+}
+
+
+function placePerson(k, time, on, draw) {
+  const p = E.p, A = _PA;
+  A.rx = A.rz = A.hop = A.flip = A.sw = A.glowA = 0; A.glowY = 0.1; A.h = 1.2;
+  A.sz = 1; A.upper = false;
+  switch (k) {
+    case 0: { // 越栏之女 (April): hurdles on the track
+      const u = time * .05 + .02, q = spots.track(u);
+      let hop = 0;
+      if (q[1] > 73) for (let h = 0; h < 6; h++) {
+        const d = Math.abs(q[0] - (38.54 + h * 1.9));
+        if (d < .7) hop = Math.cos(d / .7 * Math.PI * .5) * .8;
+      }
+      let hd = q.length > 2 ? q[2] : 0;
+      if (q.length < 3) { const q2 = spots.track(u + .002); hd = Math.atan2(q2[1] - q[1], q2[0] - q[0]); }
+      A.x = q[0]; A.y = gy(43, 70) + .2 + hop; A.z = q[1]; A.hd = hd;
+      A.pose = 'hurdle'; A.ph = time * 10; A.h = 1.22; A.hop = hop / .8;
+      break;
+    }
+    case 1: { // C: 操棹之女 + 7 articulated seated crew
+      const u = lerp(.5, .33, fr(p / .17 * 1.5)), q = path(RIV, u, 0);
+      const ph = time * 2.4, ca = Math.cos(q[2]), sa = -Math.sin(q[2]);
+      const t = (Math.sin(ph) + 1) * .5, lean = .40 - .66 * t, sl = Math.sin(lean), cl = Math.cos(lean);
+      if (draw) {
+        M.box(q[0], WY + .16, q[1], 7.2, .22, .5, _C_SHELL, q[2]);
+        for (let s = 0; s < 8; s++) {
+          const o = (s - 3.5) * .8, x = q[0] + ca * o, z = q[1] + sa * o, sd = s % 2 ? 1 : -1;
+          if (s !== 3) {
+            const hx = x + ca * (.06 - .12 * t), hz = z + sa * (.06 - .12 * t);
+            M.box(hx + ca * sl * .21, WY + .36 + cl * .21, hz + sa * sl * .21, .20, .42, .28, _C_CREW, q[2], 0, -lean);
+            M.box(hx + ca * sl * .48, WY + .38 + cl * .48, hz + sa * sl * .48, .18, .20, .18, SKIN,    q[2]);
+            M.box(hx + ca * sl * .56, WY + .40 + cl * .56, hz + sa * sl * .56, .19, .08, .19, _C_HAIR, q[2]);
+            M.box(hx + ca * (sl * .34 + .14 - .08 * t), WY + .36 + cl * .34, hz + sa * (sl * .34 + .14 - .08 * t), .32, .08, .22, SKIN, q[2]);
+          }
+          M.box(x - sa * sd * 1.1, WY + .34, z + ca * sd * 1.1, .08, .06, 2.2, _C_OAR, q[2] + Math.sin(ph) * .45 * sd);
+        }
+      }
+      A.x = q[0] - ca * .4; A.y = WY + .20; A.z = q[1] - sa * .4; A.hd = -q[2];
+      A.pose = 'row'; A.ph = ph; A.h = 1.2;
+      break;
+    }
+    case 2: { // A: 讲问之人 framed inside lit south-facing (+z) window
+      const q = spots.jwWin || _FB_JW, gz = q[2] - .3;
+      if (draw) drawWinBox(q[0], q[1], gz);
+      A.x = q[0]; A.y = q[1] - .85; A.z = gz + .11; A.hd = Math.PI * .5 - .18;
+      A.pose = 'talk'; A.ph = time * 2.2; A.h = 1.24; A.sz = .26; A.upper = true;
+      A.glowY = .95; A.glowA = .55;
+      break;
+    }
+    case 3: { // D: 华女 seated down inside cockpit, paddle lowered to hands
+      const q = path(CRK, .34 + .2 * Math.sin(time * .07), .2), ph = fr(time / 9);
+      const flip = ph > .7 ? Math.sin((ph - .7) / .3 * Math.PI) * 2.6 : 0;
+      const ca = Math.cos(q[2]), sa = -Math.sin(q[2]), sw = Math.sin(time * 3.2);
+      if (draw) {
+        M.box(q[0], WY + .14, q[1], 2.1, .28, .55, _C_KAYAK, q[2], flip);
+        const cf = Math.cos(flip), sf = Math.sin(flip), r = .24;
+        M.box(q[0] - sa * (.14 * sf), WY + .14 + .14 * cf, q[1] + ca * (.14 * sf), .68, .05, .40, _C_COCK, q[2], flip);
+        const px = q[0] + ca * .22 - sa * (r * sf), py = WY + .14 + r * cf, pz = q[1] + sa * .22 + ca * (r * sf);
+        const pyaw = q[2] + sw * .45 * (flip ? .2 : 1), proll = flip + sw * .25;
+        M.box(px, py, pz, .05, .05, 1.85, _C_OAR, pyaw, proll);
+        const bc = Math.cos(pyaw), bs = Math.sin(pyaw);
+        M.box(px + bs * .95, py, pz + bc * .95, .04, .18, .32, _C_BLADE, pyaw, proll);
+        M.box(px - bs * .95, py, pz - bc * .95, .04, .18, .32, _C_BLADE, pyaw, proll);
+      }
+      A.x = q[0]; A.y = WY + .14; A.z = q[1]; A.hd = -q[2]; A.rz = flip; A.flip = flip;
+      A.pose = 'kayak'; A.ph = time * 3.2; A.h = 1.18; A.upper = true;
+      break;
+    }
+    case 4: { // 攀壁之女 (August): climbing wall at the rec centre
+      const r = spots.rec;
+      A.x = r ? r.x + Math.sin(time * .23) * 3 : 75;
+      A.y = r ? r.y + 1.2 + Math.abs(Math.sin(time * .31)) * 2.6 : 18;
+      A.z = r ? r.j0 - .35 : 92;
+      A.hd = Math.PI * .5; A.pose = 'climb'; A.ph = time * 1.7; A.h = 1.2;
+      break;
+    }
+    case 5: { // B: 天竺少年 (racket & ball drawn after LF.drawBody via farmR.matrixWorld)
+      const t = spots.tennis, x = 61.5 + Math.sin(time * 1.37) * .9, y = t[1] + .02, z = 46.3;
+      const dir = (t[2] !== undefined && t[2] < z) ? -1 : 1;
+      A.x = x; A.y = y; A.z = z; A.hd = dir > 0 ? Math.PI * .5 : -Math.PI * .5;
+      A.pose = 'tennis'; A.ph = time; A.sw = fr(time * .43); A.h = 1.22;
+      break;
+    }
+    case 6: { // 歌女 (October): singing on the old depot outdoor platform
+      const q = spots.depot || _FB_DEP;
+      A.x = q[0]; A.y = q[1] + .02; A.z = q[2]; A.hd = q.length > 3 ? q[3] : Math.PI * .65;
+      if (draw) {
+        const fx = Math.cos(A.hd), fz = Math.sin(A.hd);
+        M.box(A.x + fx * .28, A.y + .52, A.z + fz * .28, .04, 1.04, .04, _C_MIC);
+        M.box(A.x + fx * .25, A.y + 1.04, A.z + fz * .25, .08, .08, .12, _C_MIC, Math.PI * .5 - A.hd);
+      }
+      A.pose = 'sing'; A.ph = time * 2.1; A.h = 1.2; A.glowY = .2; A.glowA = .35;
+      break;
+    }
+    case 7: { // A: 营造少年 framed inside high lit south-facing (+z) window
+      const q = spots.yz || _FB_YZ, gz = q[2] - .3;
+      if (draw) drawWinBox(q[0], q[1], gz);
+      A.x = q[0]; A.y = q[1] - .86; A.z = gz + .11; A.hd = Math.PI * .5 + .22;
+      A.pose = 'draft'; A.ph = time * 1.8; A.h = 1.22; A.sz = .26; A.upper = true;
+      A.glowY = .95; A.glowA = .6;
+      break;
+    }
+    case 8: { // 当垆之女 (December): behind the eatery counter
+      const q = spots.eat;
+      A.x = q ? q[0] + .6 : _FB_EAT[0]; A.y = (q ? q[1] : _FB_EAT[1]) + .02; A.z = q ? q[2] - .3 : _FB_EAT[2];
+      A.hd = Math.PI * .5; A.pose = 'serve'; A.ph = time * 2.0; A.h = 1.18; A.glowY = .6; A.glowA = .3;
+      break;
+    }
+    case 9: { // 袒跑少年 (January): shirtless runner, steaming breath in the cold
+      const u = fr(p / .17 * 2.3), x = lerp(82, 97.5, u), y = roadY(x);
+      if (draw) for (let i = 0; i < 6; i++) {
+        const a = fr(time * 1.2 + i / 6);
+        Sm.pt(x + .15 - a * 2.4, y + 1.22 + a * .75, 88.4, .4 + a * .95, .95, .95, 1, (1 - a) * .48);
+      }
+      A.x = x; A.y = y + .02; A.z = 88.4; A.hd = 0; A.pose = 'run'; A.ph = time * 9.5; A.h = 1.24;
+      break;
+    }
+    default: { // 10 红发之女 (February): walking east in the snow
+      const x = 118 + fr(time * .008) * 30, z = 87.35;
+      A.x = x; A.y = gy(x, z) + .02; A.z = z; A.hd = 0; A.pose = 'walkCold'; A.ph = time * 5.2; A.h = 1.2;
+      break;
+    }
+  }
+  return A;
+}
+
+function anchor(k, time) {
+  const A = placePerson(k, time, 1, false);
+  _anc[0] = A.x; _anc[1] = A.y; _anc[2] = A.z;
+  return _anc;
+}
+
 function drawPeople(time) {
-  for (const P of people) {
-    const d = P.d, on = E.m === d.m ? pulse(E.p, d.p0 - .012, d.p1 + .012, .012) : 0; P.a = on;
+  const inRoom = LF._roomMask || 0;   // (people part 3) bodies a room or the gym drew this frame stay there
+  LF._roomMask = 0;
+  if (LF.hidePeople) LF.hidePeople(LF.scene);
+  for (let i = 0; i < people.length; i++) {
+    const P = people[i], d = P.d;
+    if (inRoom & (1 << P.k)) { if (P.sprite) P.sprite.visible = false; continue; }
+    const on = E.m === d.m ? pulse(E.p, d.p0 - .012, d.p1 + .012, .012) : 0;
+    P.a = on;
     if (on <= 0) { if (P.sprite) P.sprite.visible = false; continue; }
-    const q = anchor(P.k, time); P.pos.set(q[0], q[1] + 3.4, q[2]);
-    M.box(q[0], q[1] + 1.45, q[2], .11, 2.9, .11, [.71, .2, .16]); G.pt(q[0], q[1] + .1, q[2], 2.2, 1, .85, .6, .5 * on);
-    if (P.sprite) { const dist = camera.position.distanceTo(P.pos), s = cl(dist * .085, 3.2, 16) * (.6 + .4 * on); P.sprite.visible = !LF.fp; { const me = camera.matrixWorld.elements; P.pos.set(q[0] + me[0] * s * .55, q[1] + 3 + s * .45, q[2] + me[2] * s * .55); } P.sprite.position.copy(P.pos);   // the portrait sits up and to one side of its subject, not on top of it
-      P.sprite.scale.set(s, s, 1); P.sprite.material.opacity = Math.min(1, on * 1.5); P.r = s / 2; }
+
+    const A = placePerson(P.k, time, on, true);
+    _opts.h = A.h; _opts.rx = A.rx; _opts.rz = A.rz; _opts.sz = A.sz; _opts.upperOnly = A.upper;
+    _opts.hop = A.hop; _opts.flip = A.flip; _opts.sw = A.sw;
+    _opts.noCull = !!LF.fp || !!LF.noCullPeople;   // in first person the overview camera's frustum is stale here (LF.noCullPeople: for tests)
+
+    const rig = LF.drawBody ? LF.drawBody(P.k, A.x, A.y, A.z, A.hd, A.pose, A.ph, _opts) : null;
+    if (P.k === 5 && rig) drawTennisProps(rig, A, time);
+    if (!rig && P.k === 10) { // graceful fallback until k=10 is added to people_vox.js
+      person(A.x, A.z, _C_COAT, 1.12, A.y, A.hd, false);
+      M.box(A.x, A.y + 1.12, A.z, .24, .18, .24, _C_RED);
+    }
+    if (A.glowA > 0) G.pt(A.x, A.y + A.glowY, A.z, 2.4, 1, .85, .56, A.glowA * on);
+
+    // Overview-only compact medallion (hidden in first person and fades out when zoomed in close)
+    P.pos.set(A.x, A.y + A.h * .6, A.z);
+    if (P.sprite) {
+      const dist = camera.position.distanceTo(P.pos);
+      const ov = LF.fp ? 0 : cl((dist - 9) / 7, 0, 1);
+      P.sprite.visible = ov > 0.02;
+      if (P.sprite.visible) {
+        const s = cl(dist * .055, 1.9, 9.5) * (.7 + .3 * on);
+        P.pos.set(A.x, A.y + A.h + .9 + s * .5, A.z);
+        P.sprite.position.copy(P.pos);
+        P.sprite.scale.set(s, s, 1);
+        P.sprite.material.opacity = Math.min(1, on * 1.4) * ov;
+        P.r = s * .5;
+      } else {
+        P.r = 1.0;
+      }
+    }
   }
 }
 // medallions are cut from the portraits once they have loaded
@@ -2212,7 +2498,7 @@ LF.loadPortraits = function (done) {
       g.save(); g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 9, 0, TAU); g.clip(); if (P.d.thumb) g.drawImage(img, 0, 0, S, S); else g.drawImage(img, c[0] * img.width - r, c[1] * img.height - r, r * 2, r * 2, 0, 0, S, S); g.restore();
       g.lineWidth = 9; g.strokeStyle = '#f4efe4'; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 6, 0, TAU); g.stroke(); g.lineWidth = 3; g.strokeStyle = '#b5332a'; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 2, 0, TAU); g.stroke();
       const tx = new THREE.CanvasTexture(cv); P.thumb = cv.toDataURL('image/jpeg', .8);
-      P.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, depthWrite: false, fog: false, transparent: true })); P.sprite.renderOrder = 60; P.sprite.visible = false; LF.scene.add(P.sprite);
+      P.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, depthWrite: false, fog: false, transparent: true })); P.sprite.renderOrder = 60; P.sprite.visible = false; LF.scene.add(P.sprite); if (LF.outlineSkip) LF.outlineSkip.push(P.sprite);
       if (--left === 0 && done) done(); };
     img.onerror = () => { if (--left === 0 && done) done(); }; img.src = P.d.thumb || P.d.img; });
 };

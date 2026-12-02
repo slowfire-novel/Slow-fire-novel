@@ -3,6 +3,445 @@
 (function () {
 const LF = window.LF, THREE = window.THREE;
 const { N, K, F, h, kind, rnd, flag, edge, fld, I, inb, C, mix, sst, lerp, kf, pulse, hash2, fbm, cl, Geo, WY, BOGY, trees } = LF;
+// ---------- (Gemini Neon, 画风 round 2, part 1) 四季四派: the painting lives in the materials — banded light, coloured shadows, brushwork fixed to the world
+LF.paintU = {
+  uPaintOn:    { value: 0.0 },                         // 0 = 原色, 1 = 画风
+  uStyleMode:  { value: 0.0 },                         // 0:青绿 1:印象 2:浮世绘 3:水墨
+  uRamp:       { value: new THREE.Vector4(4, 0.35, 3.0, 0.22) }, // x:steps y:sharp z:strokeScale w:paperBlend
+  uShadowTint: { value: new THREE.Color(0x2a4d5c) },   // coloured shadow target
+  uHiTint:     { value: new THREE.Color(0xf6f0e0) },   // highlight/pigment lift
+  uPaperCol:   { value: new THREE.Color(0xf2ead6) },   // silk / xuan paper tone
+  uAccent:     { value: new THREE.Vector4(0.16, 0.0, 0.0, 0.0) } // x:strokeContrast y:inkDesat z:redKeep w:satBoost
+};
+
+// 12 months (0 = Mar ... 11 = Feb) across 4 schools
+// { name, mode, steps, sharp, scale, paper, sh, hi, pap, stroke, desat, red, sat }
+LF.PAINT_MONTHS = [
+  // Spring — School 0: 青绿 / 淡彩
+  { name: '淡彩', mode: 0, steps: 5, sharp: 0.34, scale: 2.8, paper: 0.34, sh: 0x225563, hi: 0xf7f0dc, pap: 0xede3c8, stroke: 0.16, desat: 0.10, red: 0.0, sat: 0.98 },
+  { name: '青绿', mode: 0, steps: 4, sharp: 0.52, scale: 3.2, paper: 0.36, sh: 0x104c59, hi: 0xe6f2dc, pap: 0xe8dcb8, stroke: 0.20, desat: 0.00, red: 0.0, sat: 1.22 },
+  { name: '浅绛', mode: 0, steps: 4, sharp: 0.44, scale: 3.0, paper: 0.34, sh: 0x264c52, hi: 0xf2e6c8, pap: 0xeadbc0, stroke: 0.18, desat: 0.04, red: 0.0, sat: 1.10 },
+  // Summer — School 1: 印象 / 点彩
+  { name: '印象',   mode: 1, steps: 6, sharp: 0.15, scale: 2.2, paper: 0.10, sh: 0x3b356e, hi: 0xfff3c8, pap: 0xf7f2e6, stroke: 0.22, desat: 0.00, red: 0.0, sat: 1.18 },
+  { name: '点彩',   mode: 1, steps: 6, sharp: 0.12, scale: 4.5, paper: 0.08, sh: 0x323878, hi: 0xfff8d6, pap: 0xfaf6ec, stroke: 0.30, desat: 0.00, red: 0.0, sat: 1.24 },
+  { name: '盛夏',   mode: 1, steps: 5, sharp: 0.18, scale: 2.5, paper: 0.12, sh: 0x423063, hi: 0xffebb8, pap: 0xf6efde, stroke: 0.24, desat: 0.00, red: 0.0, sat: 1.20 },
+  // Autumn — School 2: 浮世绘 / 平涂
+  { name: '平涂',   mode: 2, steps: 3, sharp: 0.78, scale: 2.0, paper: 0.14, sh: 0x2c344a, hi: 0xfff0d4, pap: 0xf3e7cc, stroke: 0.10, desat: 0.00, red: 0.0, sat: 1.28 },
+  { name: '浮世绘', mode: 2, steps: 3, sharp: 0.85, scale: 2.4, paper: 0.20, sh: 0x243347, hi: 0xfce8c5, pap: 0xefe0be, stroke: 0.14, desat: 0.00, red: 0.0, sat: 1.12 },
+  { name: '暖秋',   mode: 2, steps: 3, sharp: 0.72, scale: 2.2, paper: 0.22, sh: 0x3d2e3a, hi: 0xffdfa8, pap: 0xf0dec0, stroke: 0.12, desat: 0.00, red: 0.0, sat: 1.15 },
+  // Winter — School 3: 水墨 / 雪版画
+  { name: '水墨',   mode: 3, steps: 4, sharp: 0.55, scale: 3.4, paper: 0.32, sh: 0x181b22, hi: 0xf2ede2, pap: 0xefe9db, stroke: 0.22, desat: 0.90, red: 1.0, sat: 0.85 },
+  { name: '雪版画', mode: 3, steps: 3, sharp: 0.75, scale: 3.8, paper: 0.28, sh: 0x1c2838, hi: 0xf5f7fa, pap: 0xedf0f2, stroke: 0.18, desat: 0.72, red: 0.8, sat: 0.90 },
+  { name: '残雪',   mode: 3, steps: 4, sharp: 0.50, scale: 3.2, paper: 0.30, sh: 0x202630, hi: 0xf2eee4, pap: 0xf0ece0, stroke: 0.20, desat: 0.82, red: 0.9, sat: 0.88 }
+];
+
+const PAINT_VERT_HEAD = `
+varying vec3 vPaintWPos;
+varying vec3 vPaintWNorm;
+`;
+
+// Works for both standard Mesh and InstancedMesh (trees, crops, mobs)
+const PAINT_VERT_BODY = `
+vec4 _pw = vec4(transformed, 1.0);
+vec3 _pn = objectNormal;
+#ifdef USE_INSTANCING
+  _pw = instanceMatrix * _pw;
+  _pn = mat3(instanceMatrix) * _pn;
+#endif
+vPaintWPos = (modelMatrix * _pw).xyz;
+vPaintWNorm = normalize(mat3(modelMatrix) * _pn);
+`;
+
+const PAINT_FRAG_HEAD = `
+uniform float uPaintOn, uStyleMode, uPaintAmt;
+uniform vec4 uRamp, uAccent;
+uniform vec3 uShadowTint, uHiTint, uPaperCol;
+varying vec3 vPaintWPos;
+varying vec3 vPaintWNorm;
+
+float _ph3(vec3 p) {
+  return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+`;
+
+const PAINT_FRAG_BODY = `
+if (uPaintOn > 0.001) {
+  vec3 c = gl_FragColor.rgb;
+  float L = dot(c, vec3(0.299, 0.587, 0.114));
+  float steps = max(uRamp.x, 2.0);
+  float sc = uRamp.z;
+  vec3 wp = vPaintWPos;
+  vec3 wn = abs(vPaintWNorm);
+  float dist = length(cameraPosition - wp);
+
+  // World-space stroke / dab coordinates (zero screen-space swimming)
+  vec3 cell;
+  // Distance-adaptive, angled brush dabs for Summer (no 1-voxel checkerboard up close)
+  if (uStyleMode < 0.5) {
+    cell = floor(wp * vec3(sc * 0.55, sc * 0.25, sc * 0.55));
+  } else if (uStyleMode < 1.5) {
+    float dabScale = clamp(16.0 / max(dist, 2.5), 1.0, 5.2) * sc * 0.45;
+    vec2 rot = vec2(wp.x * 0.8 + wp.z * 0.6, -wp.x * 0.6 + wp.z * 0.8);
+    cell = floor(vec3(rot.x * 2.1, wp.y * 1.4, rot.y * 0.75) * dabScale);
+  } else if (uStyleMode < 2.5) {
+    cell = floor(wp * vec3(sc * 0.5, sc * 2.2, sc * 0.5));
+  } else {
+    cell = floor(wp * vec3(sc * 1.8, sc * 0.4, sc * 1.8));
+  }
+  float n = _ph3(cell) - 0.5;
+  float wallMask = 1.0 - smoothstep(0.55, 0.85, wn.y);
+
+  // Quantized luminance ramp
+  float qL = floor((L + n * uAccent.x * 0.35) * steps + 0.5) / steps;
+  float rL = mix(L, qL, uRamp.y);
+  vec3 pCol = c * (rL / max(L, 0.001));
+
+  // Coloured shadows & highlight pigment lift
+  float shMask = 1.0 - smoothstep(0.08, 0.48, rL);
+  float hiMask = smoothstep(0.55, 0.95, rL);
+  pCol = mix(pCol, mix(pCol, uShadowTint, 0.55), shMask * 0.75);
+  pCol = mix(pCol, pCol * uHiTint * 1.08, hiMask * 0.45);
+
+  // School-specific pigment & brushwork
+  if (uStyleMode < 0.5) {
+    // 青绿: stronger mineral blue-green in shadows & far hills + silk paper lift
+    float farH = smoothstep(28.0, 120.0, dist);
+    vec3 mineral = mix(vec3(0.08, 0.36, 0.42), vec3(0.14, 0.46, 0.38), clamp(wn.y, 0.0, 1.0));
+    pCol = mix(pCol, mineral, shMask * 0.42);
+    pCol = mix(pCol, mix(mineral, uPaperCol, 0.48), farH * 0.52);
+    pCol *= 1.0 + n * uAccent.x * (0.08 + 0.85 * wallMask);
+  } else if (uStyleMode < 1.5) {
+    // 印象: oblong warm/cool brush dabs
+    vec3 dabShift = vec3(1.0 + n * 0.34, 1.0 + (_ph3(cell + 7.1) - 0.5) * 0.20, 1.0 - n * 0.34);
+    pCol *= mix(vec3(1.0), dabShift, clamp(uAccent.x * 2.8, 0.0, 1.0));
+  } else if (uStyleMode < 2.5) {
+    pCol *= 1.0 + n * uAccent.x * 0.5;
+  } else {
+    // 水墨: keep dark ink-wash ground & paper-grey dry-brush readable at night
+    float pL = dot(pCol, vec3(0.299, 0.587, 0.114));
+    vec3 wetInk = uShadowTint * 1.45 + vec3(0.06, 0.065, 0.08);
+    vec3 inkCol = mix(wetInk, uPaperCol, smoothstep(0.03, 0.84, pL));
+    // Subtle paper-grey dry-brush edge on walls even at 22:00
+    inkCol += uPaperCol * (0.045 + 0.055 * wallMask) * max(n + 0.3, 0.0);
+    float cMax = max(c.g, c.b);
+    float redMask = smoothstep(0.24, 0.42, c.r - cMax) * smoothstep(0.45, 0.65, c.r)
+                  * (1.0 - smoothstep(0.25, 0.42, c.g)) * uAccent.z;
+    pCol = mix(pCol, mix(inkCol, vec3(0.76, 0.18, 0.14), redMask), uAccent.y);
+  }
+
+  // Saturation & subtle paper tooth blend
+  float fL = dot(pCol, vec3(0.299, 0.587, 0.114));
+  pCol = mix(vec3(fL), pCol, uAccent.w);
+  pCol = mix(pCol, pCol * uPaperCol * 1.04, uRamp.w);
+
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, pCol, uPaintOn * uPaintAmt);
+}
+`;
+
+/**
+ * Patch any MeshLambertMaterial to join 四季四派.
+ * @param {THREE.MeshLambertMaterial} mat
+ * @param {number} [strength=1.0] - Use 1.0 outdoors, 0.45 for indoor rooms/climbing gym
+ */
+LF.patchLambert = function (mat, strength = 1.0) {
+  if (!mat || mat._paintPatched) return mat;
+  mat._paintPatched = true;
+  mat.customProgramCacheKey = () => 'lf_paint_lambert_' + strength;
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, LF.paintU);
+    shader.uniforms.uPaintAmt = { value: strength };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + PAINT_VERT_HEAD)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + PAINT_VERT_BODY);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + PAINT_FRAG_HEAD)
+      .replace('#include <fog_fragment>', PAINT_FRAG_BODY + '\n#include <fog_fragment>');
+  };
+  mat.needsUpdate = true;
+  return mat;
+};
+// (integration, until part 5 brings month blending) the month's school and palette, and how strongly it paints (gentler indoors)
+// === paint.js — Part 5: Month Blending & School Cross-Fade ===
+if (LF.paintOn === undefined) LF.paintOn = false; // ui.js keeps this equal to styleOn (the 画风 button)
+
+const _cA = new THREE.Color();
+const _cB = new THREE.Color();
+const _lerp = (a, b, t) => a + (b - a) * t;
+const _smooth = (e0, e1, x) => {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+// Paper grain target per school (0:青绿 1:印象 2:浮世绘 3:水墨)
+const _GRAIN = [0.28, 0.14, 0.22, 0.36];
+
+/**
+ * Call once per frame before draw() (e.g. LF.paintApply(T, isIndoor)).
+ * Zero per-frame allocations.
+ */
+LF.paintApply = function (T, inside) {
+  const u = LF.paintU;
+  const active = !!LF.paintOn;
+  u.uPaintOn.value = active ? (inside ? 0.45 : 1.0) : 0.0;   // gentler inside the gym and the rooms
+  if (!active) return;
+
+  const tWrap = ((T % 12) + 12) % 12;
+  const i0 = Math.floor(tWrap);
+  const i1 = (i0 + 1) % 12;
+  const frac = tWrap - i0;
+
+  // Blend over the last 22% of each month
+  const k = _smooth(0.78, 1.0, frac);
+  const A = LF.PAINT_MONTHS[i0];
+  const B = LF.PAINT_MONTHS[i1];
+  const crossSchool = A.mode !== B.mode;
+
+  // Bell curve (0 -> 1 -> 0) peaking at k = 0.5 only during seasonal school changes
+  const veil = crossSchool ? Math.sin(k * Math.PI) : 0.0;
+  const calm = 1.0 - veil * 0.85; // softens strokes/outlines right at the flip
+
+  // Flip branch index at the quietest paper midpoint
+  u.uStyleMode.value = (crossSchool && k >= 0.5) ? B.mode : A.mode;
+
+  // 1. Lambert & Sky uniforms
+  const steps = _lerp(A.steps, B.steps, k);
+  const sharp = _lerp(A.sharp, B.sharp, k) * calm;
+  const scale = _lerp(A.scale, B.scale, k);
+  const paper = Math.min(0.65, _lerp(A.paper, B.paper, k) + veil * 0.28);
+  u.uRamp.value.set(steps, sharp, scale, paper);
+
+  u.uShadowTint.value.copy(_cA.setHex(A.sh)).lerp(_cB.setHex(B.sh), k);
+  u.uHiTint.value.copy(_cA.setHex(A.hi)).lerp(_cB.setHex(B.hi), k);
+  u.uPaperCol.value.copy(_cA.setHex(A.pap)).lerp(_cB.setHex(B.pap), k);
+
+  u.uAccent.value.set(
+    _lerp(A.stroke, B.stroke, k) * calm,
+    _lerp(A.desat, B.desat, k),
+    _lerp(A.red, B.red, k),
+    _lerp(A.sat, B.sat, k)
+  );
+
+  // 2. Post-pass outline & paper grain uniforms (LF.postU / PU)
+  if (LF.postU) {
+    const oA = LF.OUTLINE_CFG[A.mode];
+    const oB = LF.OUTLINE_CFG[B.mode];
+    const oW = _lerp(oA.weight, oB.weight, k) * calm;
+    const oOp = _lerp(oA.opacity, oB.opacity, k) * calm;
+    const grain = Math.min(0.55, _lerp(_GRAIN[A.mode], _GRAIN[B.mode], k) + veil * 0.16);
+
+    LF.postU.uOut.value.set(oW, oOp, grain, inside ? 0.45 : 1.0);
+    LF.postU.uOutCol.value.copy(_cA.setHex(oA.col)).lerp(_cB.setHex(oB.col), k);
+  }
+};
+// === paint.js — Part 2: Depth + Normal Outline Pass ===
+LF.outlineHalfRes = false;   // set true on slow phones (e.g. when shadows drop)
+LF.outlineSkip = [];         // push sky dome, clouds, G, Sm, rain/snow Points here
+
+const _ndVis = [];
+const _prevClearCol = new THREE.Color();
+const _ndClearCol = new THREE.Color(0x8080ff); // flat normal (0,0,1), alpha=1 (far)
+
+LF.ND_RT = new THREE.WebGLRenderTarget(4, 4, {
+  minFilter: THREE.NearestFilter,
+  magFilter: THREE.NearestFilter,
+  depthBuffer: true,
+  stencilBuffer: false
+});
+
+LF.ND_MAT = new THREE.ShaderMaterial({
+  uniforms: { uMaxDist: { value: 180.0 } }, // match your typical camera/fog far distance
+  vertexShader: `
+    varying vec3 vN;
+    varying float vZ;
+    void main() {
+      vec4 mv = vec4(position, 1.0);
+      vec3 n = normal;
+      #ifdef USE_INSTANCING
+        mv = instanceMatrix * mv;
+        n = mat3(instanceMatrix) * n;
+      #endif
+      mv = modelViewMatrix * mv;
+      vN = normalize(normalMatrix * n);
+      vZ = -mv.z;
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader: `
+    uniform float uMaxDist;
+    varying vec3 vN;
+    varying float vZ;
+    void main() {
+      float d = clamp(vZ / uMaxDist, 0.0, 1.0);
+      gl_FragColor = vec4(normalize(vN) * 0.5 + 0.5, d);
+    }
+  `
+});
+
+// School defaults: [lineWeight, opacity, inkHex] — index = uStyleMode (0..3)
+LF.OUTLINE_CFG = [
+  { weight: 0.85, opacity: 0.42, col: 0x1b2b30 }, // 0: 青绿/淡彩 (fine mineral-ink line)
+  { weight: 0.00, opacity: 0.00, col: 0x000000 }, // 1: 印象/点彩 (OFF — pass skipped)
+  { weight: 1.05, opacity: 0.68, col: 0x1a1512 }, // 2: 浮世绘/平涂 (bold woodblock keyline)
+  { weight: 1.05, opacity: 0.62, col: 0x15181e }  // 3: 水墨/雪版画 (charcoal brush line)
+];
+
+/**
+ * Renders normal+depth into LF.ND_RT. Zero per-frame allocations.
+ * Returns true if the pass ran, false if skipped (e.g. Summer).
+ */
+LF.renderOutline = function (renderer, activeScene, cam, fullW, fullH, outlineWeight) {
+  if (outlineWeight <= 0.001) return false;
+
+  const w = LF.outlineHalfRes ? Math.max(2, fullW >> 1) : fullW;
+  const h = LF.outlineHalfRes ? Math.max(2, fullH >> 1) : fullH;
+  if (LF.ND_RT.width !== w || LF.ND_RT.height !== h) LF.ND_RT.setSize(w, h);
+
+  // Temporarily hide sky, clouds, glow/smoke/weather Points so they never get outlined
+  const skip = LF.outlineSkip;
+  for (let i = 0; i < skip.length; i++) {
+    const o = skip[i];
+    _ndVis[i] = o ? o.visible : false;
+    if (o) o.visible = false;
+  }
+
+  const prevOverride = activeScene.overrideMaterial;
+  const prevFog = activeScene.fog;
+  const prevAlpha = renderer.getClearAlpha();
+  renderer.getClearColor(_prevClearCol);
+
+  activeScene.overrideMaterial = LF.ND_MAT;
+  activeScene.fog = null;
+  renderer.setClearColor(_ndClearCol, 1.0);
+  renderer.setRenderTarget(LF.ND_RT);
+  renderer.clear(true, true, false);
+  renderer.render(activeScene, cam);
+
+  // Restore scene & renderer state
+  activeScene.overrideMaterial = prevOverride;
+  activeScene.fog = prevFog;
+  renderer.setClearColor(_prevClearCol, prevAlpha);
+  for (let i = 0; i < skip.length; i++) {
+    if (skip[i]) skip[i].visible = _ndVis[i];
+  }
+  return true;
+};
+
+// Reusable GLSL edge sampler (to be spliced into Part 4's final post shader)
+LF.OUTLINE_GLSL = `
+float sampleOutline(sampler2D tND, vec2 uv, vec2 res, float weight) {
+  if (weight <= 0.001) return 0.0;
+  vec4 c0 = texture2D(tND, uv);
+  float d0 = c0.a;
+  // Fade line weight & opacity with distance so distant hills/apron dissolve cleanly
+  float fade = 1.0 - smoothstep(0.18, 0.85, d0);
+  if (fade <= 0.001) return 0.0;
+
+  float nearTap = smoothstep(0.015, 0.085, d0); // 0 right at eye level, 1 beyond ~15 units
+  vec2 px = (0.65 + 0.65 * fade) * weight / res;
+  vec4 cL = texture2D(tND, uv - vec2(px.x, 0.0));
+  vec4 cR = texture2D(tND, uv + vec2(px.x, 0.0));
+  vec4 cT = texture2D(tND, uv + vec2(0.0, px.y));
+  vec4 cB = texture2D(tND, uv - vec2(0.0, px.y));
+
+  // Silhouette & roofline depth discontinuity
+  float de = abs(cL.a - cR.a) + abs(cT.a - cB.a);
+  float dEdge = smoothstep(0.012, 0.045, de);
+
+  // Crisp 90-degree voxel box corner normal discontinuity
+  float ne = length(cL.rgb - cR.rgb) + length(cT.rgb - cB.rgb);
+  float nEdge = smoothstep(0.32, 0.65, ne);
+
+  return clamp(max(dEdge, nEdge * mix(0.28, 0.70, nearTap)), 0.0, 1.0) * fade;
+}
+`;
+
+// === paint.js — Part 3 (Gemini): the sky's paint branch, spliced into sky.js's dome shader after its own colour (needs d, h, az, col, hor, top, dayl)
+LF.SKY_PAINT_HEAD = `
+uniform float uPaintOn, uStyleMode;
+uniform vec3 uPaperCol, uShadowTint, uHiTint;
+float _sh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+`;
+LF.SKY_PAINT_BODY = `
+  if (uPaintOn > 0.001) {
+    float dayMask = smoothstep(0.08, 0.45, dayl); // keep night skies dark for stars/aurora
+    vec3 pSky = col;
+
+    if (uStyleMode < 0.5) {
+      // 0: 青绿/淡彩 — silk wash with soft horizontal pigment bands
+      float wash = _sh2(vec2(floor(az * 6.0), floor(h * 18.0))) - 0.5;
+      pSky = mix(col, mix(uPaperCol, col * uHiTint, 0.55), 0.48 * dayMask);
+      pSky *= 1.0 + wash * 0.06;
+    } else if (uStyleMode < 1.5) {
+      // 1: 印象/点彩 — broken-colour sky with directional brush dabs
+      vec2 dabUV = vec2(az * 14.0 + sin(h * 12.0) * 0.6, h * 26.0);
+      float n1 = _sh2(floor(dabUV)) - 0.5;
+      float n2 = _sh2(floor(dabUV) + 19.3) - 0.5;
+      vec3 warmCool = vec3(1.0 + n1 * 0.16, 1.0 + n2 * 0.10, 1.0 - n1 * 0.16);
+      pSky = col * warmCool;
+      pSky = mix(pSky, pSky * uHiTint * 1.05, 0.25 * dayMask);
+    } else if (uStyleMode < 2.5) {
+      // 2: 浮世绘/平涂 — bokashi woodblock gradient bands
+      float bh = floor(h * 6.0) / 6.0;
+      float bleed = smoothstep(0.0, 0.35, fract(h * 6.0));
+      float hBand = mix(bh, bh + 1.0 / 6.0, bleed * 0.35);
+      pSky = mix(hor, top, pow(clamp(hBand, 0.0, 1.0), 0.65));
+      pSky = mix(pSky, pSky * uHiTint, 0.3 * dayMask);
+    } else {
+      // 3: 水墨/雪版画 — blank xuan paper (留白) with faint zenith ink wash
+      float dry = _sh2(vec2(floor(az * 10.0), floor(h * 10.0))) - 0.5;
+      vec3 paperSky = mix(uPaperCol, mix(uPaperCol, uShadowTint, 0.22), pow(h, 1.2) + dry * 0.05);
+      vec3 nightInk = mix(uShadowTint * 0.45, col, 0.35);
+      pSky = mix(nightInk, paperSky, dayMask);
+    }
+    col = mix(col, pSky, uPaintOn);
+  }
+`;
+// === paint.js — Part 3 (Gemini): cloud patch and paper-toned fog; the sky's paint branch is spliced into sky.js's own dome shader
+// 2) Cloud & Cirrus MeshBasicMaterial patch (softens flat boxes into each medium)
+LF.patchCloud = function (mat) {
+  if (!mat || mat._cloudPatched) return mat;
+  mat._cloudPatched = true;
+  mat.customProgramCacheKey = () => 'lf_paint_cloud';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, LF.paintU);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uPaintOn, uStyleMode;
+        uniform vec3 uPaperCol, uShadowTint, uHiTint;`)
+      .replace('#include <fog_fragment>', `
+        if (uPaintOn > 0.001) {
+          vec3 cc = gl_FragColor.rgb;
+          float cLum = max(cc.r, max(cc.g, cc.b)) / 0.95;   // keeps the clouds as dark as the hour
+          if (uStyleMode < 0.5)      cc = mix(cc, uPaperCol * 1.02 * cLum, 0.45);
+          else if (uStyleMode < 1.5) cc = mix(cc, cc * uHiTint * 1.06, 0.45);
+          else if (uStyleMode < 2.5) cc = mix(cc, uHiTint * cLum, 0.35);
+          else {
+            cc = mix(uPaperCol, uShadowTint, 0.18) * cLum;
+            gl_FragColor.a *= 0.65; // faint ink wisps in winter 留白
+          }
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, cc, uPaintOn);
+        }
+        #include <fog_fragment>`);
+  };
+  mat.needsUpdate = true;
+  return mat;
+};
+
+// 3) Paper-toned fog helper (call right after LF.env updates scene.fog.color)
+const _fogTarget = new THREE.Color();
+LF.applyPaintFog = function (scene, dayl) {
+  if (!scene.fog || LF.paintU.uPaintOn.value <= 0.001) return;
+  const m = LF.paintU.uStyleMode.value;
+  // Blend strength: strongest in Winter (留白) and Spring (silk mist), lighter in Summer
+  const amt = (m > 2.5 ? 0.78 : m < 0.5 ? 0.52 : m > 1.5 ? 0.38 : 0.25) * LF.paintU.uPaintOn.value;
+  const dayMask = Math.max(0, Math.min(1, (dayl - 0.08) / 0.37));
+  const isSpring = m < 0.5;
+  _fogTarget.copy(LF.paintU.uPaperCol.value);
+  if (isSpring) _fogTarget.lerp(LF.paintU.uShadowTint.value, 0.28); // mineral blue-green mist
+  _fogTarget.multiplyScalar(0.18 + 0.82 * dayMask);
+  scene.fog.color.lerp(_fogTarget, amt);
+};
+
 
 const canvas = document.getElementById('world'); let renderer;
 try { renderer = LF.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' }); }
@@ -47,7 +486,7 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     }
   }
 }
-const terrain = toMesh(TG, new THREE.MeshLambertMaterial({ vertexColors: true }), true); terrain.receiveShadow = true; terrain.castShadow = true;
+const terrain = toMesh(TG, LF.patchLambert(new THREE.MeshLambertMaterial({ vertexColors: true })), true); terrain.receiveShadow = true; terrain.castShadow = true;
 const water = toMesh(WG, new THREE.MeshLambertMaterial({ vertexColors: true }), true); water.receiveShadow = true;
 const tCol = terrain.geometry.attributes.color, wCol = water.geometry.attributes.color;
 
@@ -179,7 +618,7 @@ LF.paintWater = function (E, time) {
 };
 
 // ---------- buildings, windows, roofs
-const bld = toMesh(LF.B, new THREE.MeshLambertMaterial({ vertexColors: true }), true); bld.castShadow = true; bld.receiveShadow = true;
+const bld = toMesh(LF.B, LF.patchLambert(new THREE.MeshLambertMaterial({ vertexColors: true })), true); bld.castShadow = true; bld.receiveShadow = true;
 const winM = toMesh(LF.WN, new THREE.MeshBasicMaterial({ vertexColors: true }), true);
 const bCol = bld.geometry.attributes.color, nCol = winM.geometry.attributes.color;
 { // the young man's window: one south window on the studio's top floor
@@ -313,20 +752,20 @@ for (let c = 0; c < N * N; c++) { if (kind[c] !== K.GRASS || (flag[c] & (F.TOWN 
 function grain(fn) { const cv = document.createElement('canvas'); cv.width = cv.height = 16; const g = cv.getContext('2d'), d = g.createImageData(16, 16); for (let k = 0; k < 256; k++) { const v = fn(k % 16, k >> 4); d.data[k * 4] = d.data[k * 4 + 1] = d.data[k * 4 + 2] = v; d.data[k * 4 + 3] = 255; } g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; return t; }
 const leafTex = grain((x, y) => 255 - 46 * hash2(x * 3 + 1, y * 5 + 2) - (hash2(x + 7, y + 3) > .8 ? 60 : 0)), barkTex = grain((x, y) => 255 - 70 * hash2(x * 11 + 2, 3) - (hash2(x, y * 3 + 1) > .86 ? 45 : 0));
 const box = new THREE.BoxGeometry(1, 1, 1), M4 = new THREE.Matrix4();
-const trunks = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ map: barkTex }), tr.length); trunks.castShadow = true;
+const trunks = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial({ map: barkTex })), tr.length); trunks.castShadow = true;
 tr.forEach((t, k) => { M4.makeScale(t[3], t[4], t[5]); M4.setPosition(t[0], t[1], t[2]); trunks.setMatrixAt(k, M4); trunks.setColorAt(k, new THREE.Color(BARK[t[6]][0], BARK[t[6]][1], BARK[t[6]][2])); });
 scene.add(trunks);
 // boulders on the bluff: big rounded rocks, bluish in the shade
 { const rk = []; for (let c = 0; c < N * N; c++) { if (!(flag[c] & F.SLOPE) || !(flag[c] & F.RIGHT) || rnd[c] > .016) continue; const i = c % N, j = c / N | 0, y = h[c], s = 1.2 + rnd[c] * 60;
     rk.push([i + .5, y + s * .32, j + .5, s * 1.5, s * .7, s * 1.2], [i + .5 + .1 * s, y + s * .78, j + .45, s * .95, s * .5, s * .8]); }
-  const rm = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ map: barkTex }), Math.max(1, rk.length)); rk.forEach((r, k) => { M4.makeScale(r[3], r[4], r[5]); M4.setPosition(r[0], r[1], r[2]); rm.setMatrixAt(k, M4); rm.setColorAt(k, new THREE.Color(.5 + .06 * (k % 3), .48 + .05 * (k % 2), .6)); });
+  const rm = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial({ map: barkTex })), Math.max(1, rk.length)); rk.forEach((r, k) => { M4.makeScale(r[3], r[4], r[5]); M4.setPosition(r[0], r[1], r[2]); rm.setMatrixAt(k, M4); rm.setColorAt(k, new THREE.Color(.5 + .06 * (k % 3), .48 + .05 * (k % 2), .6)); });
   rm.castShadow = true; rm.receiveShadow = true; scene.add(rm); }
 // fallen leaves: leaf-shaped flecks where the litter lies, drawn by the sky script's particle shader
 { const GLC = [0xd9502b, 0xdfa030, 0x9c4a2c, 0xe2a52e, 0xd6a840, 0xb9954a, 0xf0c92a, 0x8a6a45].map(C), gp = [], gc = [];
   for (let c = 0; c < N * N; c++) { if (LF.litter[c] < .3 || topS[c] < 0) continue; const i = c % N, j = c / N | 0, col = GLC[LF.litterType[c] % 8], nn = LF.litter[c] > .6 ? 2 : 1;
     for (let q = 0; q < nn; q++) { const v = .94 + .1 * hash2(c, q + 9); gp.push(i + hash2(c, q + 3), h[c] + .14, j + hash2(c + 5, q)); gc.push(Math.min(1, col[0] * v), col[1] * v, col[2] * v); } }
   LF.groundLeaves = { n: gp.length / 3, pos: new Float32Array(gp), col: new Float32Array(gc) }; }
-const leaves = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ map: leafTex }), lf.length); leaves.castShadow = true; leaves.receiveShadow = true;
+const leaves = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial({ map: leafTex })), lf.length); leaves.castShadow = true; leaves.receiveShadow = true;
 leaves.instanceMatrix.setUsage(THREE.DynamicDrawUsage); leaves.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(lf.length * 3), 3); leaves.instanceColor.setUsage(THREE.DynamicDrawUsage);
 leaves.frustumCulled = false; trunks.frustumCulled = false; scene.add(leaves);
 const tab = new Float32Array(9 * 48 * 4);
@@ -347,7 +786,7 @@ const crops = [];
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = I(i, j), k = kind[c];
   if (k === K.CORN) crops.push([i + .5, h[c], j + .5, 0, rnd[c], hash2(fld[c], 3), (i % 13) / 13]);
   else if (k === K.REED && !(i >= 9 && i <= 22 && j >= 39 && j <= 48) && !(flag[c] & F.GOLF)) for (let q = 0; q < 2; q++) crops.push([i + .25 + .5 * hash2(i + q, j), h[c], j + .25 + .5 * hash2(i, j + q + 9), 1, hash2(i * 3 + q, j * 7), 0, 0]); }
-const cropM = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), crops.length); cropM.castShadow = true; cropM.receiveShadow = true; cropM.frustumCulled = false;
+const cropM = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial()), crops.length); cropM.castShadow = true; cropM.receiveShadow = true; cropM.frustumCulled = false;
 cropM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cropM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(crops.length * 3), 3); scene.add(cropM);
 const CH = [[0, 0], [1.95, 0], [2.5, .22], [3.5, .7], [4.13, 1], [5, 2.3], [5.5, 2.7], [7.2, 2.6], [11.9, 2.6]];
 const CC = H([[2, 0x6fae3a], [3.5, 0x3f8a2c], [5.2, 0x2f7426], [6.3, 0x6f8a38], [6.9, 0xbfa257], [7.3, 0xc8a85a], [11.9, 0xc8a85a]]), STUB = C(0xa8905a);
@@ -411,7 +850,7 @@ trees.forEach((t, ti) => {
   SP.amanita(X + 1.8, gY(X + 1.8, Z - 2), Z - 2, 1.35, .5); SP.amanita(X + 3.1, gY(X + 3.1, Z - .9), Z - .9, 1.1, .62);
   SP.jack(27.9, gY(27.9, 99.8), 99.8, 1.35, .2); SP.jack(26.6, gY(26.6, 98.6), 98.6, 1.05, .28);
   SP.chant(X + 2.4, gY(X + 2.4, Z + 2.2), Z + 2.2, 1.45, .6); SP.chant(X + 3.6, gY(X + 3.6, Z + 3.1), Z + 3.1, 1.15, .68); }
-const mushM = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), Math.max(1, mush.length)); mushM.frustumCulled = false; mushM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+const mushM = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial()), Math.max(1, mush.length)); mushM.frustumCulled = false; mushM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 mush.forEach((p, k) => mushM.setColorAt(k, new THREE.Color(p[6]))); scene.add(mushM);
 LF.mushUp = (T, u) => sst(5.18 + u * .3, 5.26 + u * .3, T) * (1 - sst(6 + u * .3, 6.1 + u * .3, T));
 LF.paintMush = function (E) {
