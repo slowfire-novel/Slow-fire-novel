@@ -41,9 +41,10 @@
   // the 256 smooth-normal directions of people_vox.js (Fibonacci sphere, same order as limbs2.py)
   const FIB = new Float32Array(256 * 3);
   for (let i = 0; i < 256; i++) { const y = 1 - 2 * (i + .5) / 256, r = Math.sqrt(1 - y * y), a = Math.PI * (3 - Math.sqrt(5)) * (i + .5); FIB[i * 3] = Math.cos(a) * r; FIB[i * 3 + 1] = y; FIB[i * 3 + 2] = Math.sin(a) * r; }
-  const SMOOTH = 0.7;   // how much of each face's light comes from the body's smooth normal (no terrace stripes)
-  function buildPartGeo(q, c, start, cnt, piv, rot, nm) {   // rot: turn about z round the pivot (an A-pose arm brought down to hang)
+  const SMOOTH = 0.88;   // (round 8 clean-up, Gemini) smooth-normal blend on body parts; 1.0 on the head kills the horizontal face lines
+  function buildPartGeo(q, c, start, cnt, piv, rot, nm, smooth) {   // rot: turn about z round the pivot (an A-pose arm brought down to hang)
     const cr = Math.cos(rot || 0), sr = Math.sin(rot || 0);
+    const sm = smooth !== undefined ? smooth : SMOOTH;
     const end = start + cnt;
     let x0 = 127, y0 = 127, z0 = 127, x1 = -128, y1 = -128, z1 = -128;
     for (let i = start; i < end; i++) {
@@ -53,17 +54,17 @@
       if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
     const sx = x1 - x0 + 1, sy = y1 - y0 + 1, sz = z1 - z0 + 1, sxy = sx * sy;
-    const occ = new Uint8Array(sxy * sz);
+    const occ = new Int16Array(sxy * sz).fill(-1);   // -1 empty, else the voxel's nm index (0 without nm)
     for (let i = start; i < end; i++) {
       const k = i * 3;
-      occ[(q[k] - x0) + sx * (q[k + 1] - y0) + sxy * (q[k + 2] - z0)] = 1;
+      occ[(q[k] - x0) + sx * (q[k + 1] - y0) + sxy * (q[k + 2] - z0)] = nm ? nm[i] : 0;
     }
     let nf = 0;
     for (let i = start; i < end; i++) {
       const k = i * 3, lx = q[k] - x0, ly = q[k + 1] - y0, lz = q[k + 2] - z0;
       for (let f = 0; f < 6; f++) {
         const F = FACES[f], nx = lx + F[0], ny = ly + F[1], nz = lz + F[2];
-        if (nx < 0 || nx >= sx || ny < 0 || ny >= sy || nz < 0 || nz >= sz || !occ[nx + sx * ny + sxy * nz]) nf++;
+        if (nx < 0 || nx >= sx || ny < 0 || ny >= sy || nz < 0 || nz >= sz || occ[nx + sx * ny + sxy * nz] < 0) nf++;
       }
     }
     const pos = new Float32Array(nf * 12);
@@ -76,22 +77,33 @@
       const k = i * 3, x = q[k], y = q[k + 1], z = q[k + 2];
       const lx = x - x0, ly = y - y0, lz = z - z0;
       const r = c[k], g = c[k + 1], b = c[k + 2];
-      const ox0 = x - px, oy0 = y - py, oz = z - pz, ox = ox0 * cr - oy0 * sr, oy = ox0 * sr + oy0 * cr;
+      const ox0 = x - px, oy0 = y - py, oz = z - pz;
       for (let f = 0; f < 6; f++) {
         const F = FACES[f], nx = lx + F[0], ny = ly + F[1], nz = lz + F[2];
-        if (nx >= 0 && nx < sx && ny >= 0 && ny < sy && nz >= 0 && nz < sz && occ[nx + sx * ny + sxy * nz]) continue;
-        let ax = F[0], ay = F[1], az = F[2];
-        if (nm) {
-          const j = nm[i] * 3, bx = FIB[j], by = FIB[j + 1], bz = FIB[j + 2];
-          if (ax * bx + ay * by + az * bz > 0) { ax = ax * (1 - SMOOTH) + bx * SMOOTH; ay = ay * (1 - SMOOTH) + by * SMOOTH; az = az * (1 - SMOOTH) + bz * SMOOTH; const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l; }
-        }
-        const fnx = ax * cr - ay * sr, fny = ax * sr + ay * cr, fnz = az;
+        if (nx >= 0 && nx < sx && ny >= 0 && ny < sy && nz >= 0 && nz < sz && occ[nx + sx * ny + sxy * nz] >= 0) continue;
+        const fx = F[0], fy = F[1], fz = F[2];
         for (let v = 0; v < 4; v++) {
-          const o = 3 + v * 3;
-          const vx = ox0 + F[o], vy = oy0 + F[o + 1];
-          pos[vp] = vx * cr - vy * sr; pos[vp + 1] = vx * sr + vy * cr; pos[vp + 2] = oz + F[o + 2];
-          nrm[vp] = fnx;           nrm[vp + 1] = fny;           nrm[vp + 2] = fnz;
-          col[vp] = r;             col[vp + 1] = g;             col[vp + 2] = b;
+          const o = 3 + v * 3, dx = F[o], dy = F[o + 1], dz = F[o + 2];
+          let ax = fx, ay = fy, az = fz;
+          if (nm) {   // average the smooth normals of every voxel of this part that meets this corner of the grid
+            const gx = lx + dx, gy = ly + dy, gz = lz + dz;
+            let bx = 0, by = 0, bz = 0;
+            for (let da = 0; da < 2; da++) { const cx = gx - da; if (cx < 0 || cx >= sx) continue;
+              for (let db = 0; db < 2; db++) { const cy = gy - db; if (cy < 0 || cy >= sy) continue; const row = cx + sx * cy;
+                for (let dc = 0; dc < 2; dc++) { const cz = gz - dc; if (cz < 0 || cz >= sz) continue;
+                  const ni = occ[row + sxy * cz]; if (ni >= 0) { const j = ni * 3; bx += FIB[j]; by += FIB[j + 1]; bz += FIB[j + 2]; } } } }
+            const bl = Math.hypot(bx, by, bz);
+            if (bl > 1e-4) {
+              bx /= bl; by /= bl; bz /= bl;
+              const dot = fx * bx + fy * by + fz * bz;   // a ramp instead of the old dot > 0 cliff: overhanging ledges stay smooth, one-cell back faces stay guarded
+              const w = dot >= -0.35 ? sm : (dot <= -0.65 ? 0 : sm * (dot + 0.65) / 0.3);
+              if (w > 0) { ax = fx * (1 - w) + bx * w; ay = fy * (1 - w) + by * w; az = fz * (1 - w) + bz * w; const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al; }
+            }
+          }
+          const vx = ox0 + dx, vy = oy0 + dy;
+          pos[vp] = vx * cr - vy * sr; pos[vp + 1] = vx * sr + vy * cr; pos[vp + 2] = oz + dz;
+          nrm[vp] = ax * cr - ay * sr; nrm[vp + 1] = ax * sr + ay * cr; nrm[vp + 2] = az;
+          col[vp] = r; col[vp + 1] = g; col[vp + 2] = b;
           vp += 3;
         }
         idx[ip] = vc; idx[ip + 1] = vc + 1; idx[ip + 2] = vc + 2;
@@ -116,8 +128,10 @@
     meshAsked[k] = 1;
     fetch(LF.meshBase + 'p' + (k < 10 ? '0' : '') + k + '.json').then(r => r.ok ? r.json() : null).then(d => {
       if (!d) return;
-      MESH[k] = d;
-      const old = rigs[k]; if (old) { if (old.root.parent) old.root.parent.remove(old.root); delete rigs[k]; }   // the next draw builds the mesh rig
+      const img = new Image();   // (round 8) swap the voxel body for the mesh only once its texture has decoded, so it never shows black
+      img.onload = () => { d._img = img; MESH[k] = d;
+        const old = rigs[k]; if (old) { if (old.root.parent) old.root.parent.remove(old.root); delete rigs[k]; } };   // the next draw builds the mesh rig
+      img.src = d.tex;
     }).catch(() => {});
   }
   function buf(s) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
@@ -131,7 +145,7 @@
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-    const tex = new THREE.TextureLoader().load(d.tex);   // uvs come from trimesh in the OpenGL convention, so the default flipY holds
+    const tex = d._img ? new THREE.Texture(d._img) : new THREE.TextureLoader().load(d.tex); tex.needsUpdate = true;   // uvs come from trimesh in the OpenGL convention, so the default flipY holds
     const mat = new THREE.MeshLambertMaterial({ map: tex, skinning: true });
     if (LF.patchLambert) LF.patchLambert(mat);
     const hm = [(pv.hipL[0] + pv.hipR[0]) * .5, (pv.hipL[1] + pv.hipR[1]) * .5, (pv.hipL[2] + pv.hipR[2]) * .5];
@@ -181,8 +195,8 @@
     for (let i = 0; i < names.length; i++) {
       const name = names[i], cnt = d.counts[i];
       const rot = d.rest ? (name === 'uarmL' || name === 'farmL' ? -d.rest.L : name === 'uarmR' || name === 'farmR' ? d.rest.R : 0) : 0;
-      const m = new THREE.Mesh(buildPartGeo(q, c, off, cnt, pivMap[name], rot, nm), MAT);
-      m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+      const m = new THREE.Mesh(buildPartGeo(q, c, off, cnt, pivMap[name], rot, nm, name === 'head' ? 1.0 : SMOOTH), MAT);
+      m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;   // (round 8) no self-shadow: coarse shadow texels smeared the faces
       if (name === 'torso' || name === 'head') m.rotation.order = 'YXZ';
       parts[name] = m;
       off += cnt;

@@ -35,16 +35,17 @@
   const turnTo = () => { const st = { dur: .8 }; st.drag = A => { const b = pigeonNear(A); if (!b) return [[.5, .6], [.5, .6]];
       const S = Math.min(innerWidth, innerHeight), ox = Math.max(-.32, Math.min(.32, -b.x * .42 / 1.33)), oyS = Math.max(-.3, Math.min(.3, -b.y * .7 / 1.05));
       return [[.5, .6], [.5 + ox * S / innerWidth * .5, .6 + oyS * S / innerHeight * .5], [.5 + ox * S / innerWidth, .6 + oyS * S / innerHeight]]; }; return st; };
-  S['3:hunt'] = [
-    { wait: 1.2 },
+  S['3:hunt'] = [   // (2 Dec) turn onto a pigeon until the bead goes gold, fire, watch it drop; again until the storm breaks
+    { wait: 1.0 },
     { loop: [
-        { loop: [turnTo(), { wait: .2 }], while: A => !pigeonNear(A, .3) && A.s === 0, max: 3 },
-        { until: A => pigeonNear(A, .1), timeout: 1.2 },
-        { tap: A => [.5, .62] },
-        { wait: .4 }
-      ], while: A => A.s === 0, max: 40 },
+        { loop: [turnTo(), { wait: .12 }], while: A => A.lock !== 1 && A.s === 0, max: 3 },
+        { until: A => A.lock === 1 || A.s !== 0, timeout: .65 },
+        { wait: .14 },
+        { tap: () => [.5, .62] },
+        { wait: .55 }
+      ], while: A => A.s === 0, max: 20 },
     { until: A => A.s === 1, timeout: 4 },
-    { wait: 3 }
+    { wait: 2.5 }
   ];
 
   // 七月 漂流: paddle a little on each side and let the current carry you under the bridge
@@ -66,29 +67,47 @@
     const r = el.getBoundingClientRect(), cx = (r.left + r.width * .5) / innerWidth, cy = (r.top + r.height * .5) / innerHeight;
     return [[cx, cy], [cx + ax * .5, cy - .08], [cx + ax, cy - .16]];
   };
-  S['1'] = [
+  S['1'] = [   // (2 Dec) corner shots, one each side, that beat the keeper
     { wait: .6 },
     { loop: [
         { until: A => A.s === 1 && A.pad && A.pad.on === 1, timeout: 8 },
-        { drag: padPull(-.07), dur: .16 },
-        { until: A => A.s === 0, timeout: 9 },
+        { drag: padPull(-.11), dur: .16 },
+        { until: A => A.s === 0 || A.s === 4, timeout: 9 },
         { until: A => A.s === 1 && A.pad && A.pad.on === 1, timeout: 8 },
-        { drag: padPull(.07), dur: .16 },
-        { until: A => A.s === 0, timeout: 9 }
-      ], while: A => !!A, max: 3 }
+        { drag: padPull(.11), dur: .16 },
+        { until: A => A.s === 0 || A.s === 4, timeout: 9 }
+      ], while: A => !!A && A.s < 4, max: 3 },
+    { wait: 2.5 }
   ];
 
-  // 四月 赛车: three laps; lean into the outside line on the straights, tap for a tow off the kart ahead, and hold the inside through the turns
+  // 四月 赛车 (2 Dec, Gemini Neon): the grid start, a tow behind a rival, pull out to pass, trade paint in the pack, a top-three finish
+  const kartSteer = () => {
+    const step = { dur: .65 };
+    step.drag = A => {
+      if (!A || !A.riv) return [[.5, .7], [.5, .7]];
+      const S = Math.min(innerWidth, innerHeight);
+      let near = null, nearGap = 99;
+      for (const r of A.riv) { const g = r.s - A.dist; if (g > 0.35 && g < 3.4 && g < nearGap) { nearGap = g; near = r; } }
+      // 1) in a strong tow and close: pull out to the open side and pass; 2) no bump yet and a rival right ahead: tuck in close;
+      // 3) a rival ahead: tuck into its tow first; 4) otherwise hold the fast inside line
+      let wantOff = -0.58;
+      if (near) {
+        if (A.draft > 0.42 && nearGap < 1.35) wantOff = near.off > -0.05 ? -0.68 : 0.48;
+        else if (A.bumps === 0 && nearGap < 1.6) wantOff = near.off;
+        else if (nearGap < 1.9 && A.draft < 0.42) wantOff = near.off;
+        else if (nearGap < 1.15 && Math.abs(near.off - A.off) < 0.48) wantOff = near.off > -0.05 ? -0.68 : 0.48;
+      }
+      const dx = Math.max(-.26, Math.min(.26, (wantOff - A.off) * .36));
+      const x1 = .5 + dx * S / innerWidth;
+      return [[.5, .7], [.5 + (x1 - .5) * .5, .7], [x1, .7]];
+    };
+    return step;
+  };
   S['1:kart'] = [
-    { wait: 1.0 },
-    { loop: [
-        { drag: [[.5, .7], [.62, .7], [.62, .7]], dur: 1.2 },
-        { tap: [.5, .6] }, { wait: .5 },
-        { drag: [[.5, .7], [.4, .7], [.4, .7]], dur: 1.4 },
-        { wait: .8 }, { tap: [.5, .6] }, { wait: .6 }
-      ], while: A => A.s === 0, max: 12 },
+    { until: A => A.go || A.s !== 0, timeout: 3.0 },
+    { loop: [kartSteer(), { tap: () => [.5, .62] }, kartSteer(), kartSteer()], while: A => A.s === 0, max: 24 },
     { until: A => A.s === 1, timeout: 6 },
-    { wait: 3 }
+    { wait: 2.5 }
   ];
 
   // 七月 绕桶: the reins follow the pattern on their own while the hand is off them; the fingertip asks for pace on the run-in, on the
@@ -126,14 +145,16 @@
     };
     return st;
   };
-  S['6'] = [
-    { wait: 1.0 },
+  S['6'] = [   // (2 Dec) lets the green peek play, aims with the beacon and the arc showing, and plays until the round's end
+    { wait: 1.4 },
     { loop: [
         { until: A => A.s === 0, timeout: 20 },
-        { wait: 1.1 },
+        { wait: 0.7 },
         golfPull(),
         { until: A => A.s !== 0, timeout: 3 }
-      ], while: A => !!A && A.s !== 9, max: 18 }
+      ], while: A => !!A && A.s < 6, max: 18 },
+    { until: A => A.s === 6, timeout: 6 },
+    { wait: 2.5 }
   ];
 
   // 十月 生火: three strikes of flint on steel, then blow the spark into a flame

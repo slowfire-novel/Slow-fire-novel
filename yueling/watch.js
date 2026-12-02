@@ -46,6 +46,9 @@
     }
     chip.style.left = Math.round(left) + 'px';
     chip.style.top = Math.round(Math.max(margin, top)) + 'px';
+    // (2 Dec) when the chip wraps under the act pill, the game's line moves down below it instead of under the chip
+    const hud = document.getElementById('hud');
+    if (hud && document.body.classList.contains('fp')) { const below = Math.round(Math.max(r.bottom, Math.max(margin, top) + ch) + 8); hud.style.top = below > r.bottom + 30 ? below + 'px' : ''; }
   };
 
   // Update chip label, style and visibility ('hide' | 'offer' | 'play' | 'again')

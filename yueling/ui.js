@@ -105,6 +105,7 @@ function hud() {
     if (urg) { LF._ctx = urg; b0.hidden = false; b0.dataset.room = ''; if (b0.textContent !== urg.label) b0.textContent = urg.label; } else {
   const b = $('gymBtn'), gp = LF.gymEntryPrompt ? LF.gymEntryPrompt(target) : null, show = !!(gp && gp.show) && (!LF.act || LF.act.ride); if (b && b.hidden === show) b.hidden = !show; if (b && show && b.textContent !== gp.label) b.textContent = gp.label;
     if (b && !show && LF.roomEntryPrompt) { const rp = LF.roomEntryPrompt(target), rs = !!(rp && rp.show) && (!LF.act || LF.act.ride); if (b.hidden === rs) b.hidden = !rs; b.dataset.room = rs ? rp.id : ''; if (rs && b.textContent !== rp.label) b.textContent = rp.label; } else if (b) b.dataset.room = '';
+    { const g = $('gnd'), gv = !LF.inRoom && !LF.gym && !LF.act && !LF.sitActive; if (g && g.hidden === gv) g.hidden = !gv; }   // no reload in a game, a room, the gym or a seat
     { const w = $('wind'), wv = !LF.inRoom && !LF.gym && (!LF.act || LF.act.ride) && !LF.sitActive; if (w && w.hidden === wv) w.hidden = !wv; if (w && LF.windGuide) w.style.opacity = LF.windGuide.active() ? '.55' : ''; }
     LF._ctx = null; if (b && b.hidden && LF.ctxPrompts && LF.ctxPrompts.length && (!LF.act || LF.act.ride)) for (const f of LF.ctxPrompts) { const cp = f(target); if (cp && cp.show) { LF._ctx = cp; b.hidden = false; if (b.textContent !== cp.label) b.textContent = cp.label; break; } } } }   // (rooms) one pill for the gym and every other room; (round 8) then any other prompt, e.g. 坐 at a 赋点
   const m = E.m, md = D.months[m];
@@ -128,7 +129,7 @@ function paints(force) {
   if (force || s === 0) LF.paintTerrain(E); if (force || s === 1) LF.paintTrees(E); if (force || s === 2) LF.paintCrops(E);
   if (force || s === 3) LF.paintWater(E, time); if (force || s === 4) { LF.paintWindows(E); LF.paintRoofs(E); } if (force || s === 5) LF.paintMush(E);
 }
-function endAct() { if (!LF.act) return; if (LF.act.gym) { LF.exitGym(false); return; } if (LF.act.room) { LF.exitRoom(false); return; } /* leaving the gym goes back out through its door */ const rideOn = !!LF.act.ride, rd = LF.rider; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); $('hud').textContent = ''; $('pad').hidden = true; padOn = false; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas);
+function endAct() { if (!LF.act) return; if (LF.act.gym) { LF.exitGym(false); return; } if (LF.act.room) { LF.exitRoom(false); return; } /* leaving the gym goes back out through its door */ const rideOn = !!LF.act.ride, rd = LF.rider; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); if (LF.gameKit) LF.gameKit.clear(); $('hud').style.top = ''; $('hud').textContent = ''; $('pad').hidden = true; padOn = false; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas);
   if (rideOn) { document.body.classList.remove('ride'); $('gauge').hidden = $('mini').hidden = $('stick').hidden = true; for (const k in LF.keys) LF.keys[k] = false; LF.rider = null;   // the scooter stays where you stopped, and the camera comes down to look at it
     if (rd) { LF.scoot.mine = { x: rd.x, z: rd.z, y: rd.y, hd: rd.hd }; setAuto(false); cam.tx = rd.x; cam.tz = rd.z; cam.ty = rd.y; cam.dist = 24; cam.pol = 58 * DEG; cam.lift = 0; cam.az = Math.atan2(-Math.cos(rd.hd), -Math.sin(rd.hd)); } }
   else setAuto(true); dirty = true; }
@@ -313,7 +314,7 @@ const KIND_NAME = { ski: '滑雪', sled: '滑橇', kart: '赛车', hunt: '猎鸽
 function startAct(m, kind) { const a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(kind && KIND_CLOCK[kind] !== undefined ? KIND_CLOCK[kind] : a[1]), true); setAuto(false);
   g.down = false; g.rel = g.tap = null; gid = -1; lookY = lookP = 0; hudWas = hintWas = null;
   LF.act = { m: m, t: 0, dt: 0, s: 0, st: 0, dur: 60, look: true, hint: '', hud: '', clock: 0 }; if (kind) LF.act.kind = kind; setPlay(false); press('act', true);
-  camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp'); }
+  camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp'); if (LF.gameKit) LF.gameKit.begin(LF.act); }
 LF.startAct = startAct;   // (round 8) a game can be started by kind, e.g. startAct(11, 'ski')
 $('act').onclick = () => { if (LF.act) { endAct(); return; } const m = Math.floor(T); if (LF.actPicker && LF.actPicker(m)) return; startAct(m); };
 // (Gemini Neon, ski round 1, Part 4) February: the act button offers 滑橇 or 滑雪
@@ -594,6 +595,9 @@ $('sty').onclick = () => {
   press('sty', styleOn);
   styLabel();
 };
+{ const gBtn = $('gnd');   // (smooth ground, Gemini 2 Dec) 地形：顺 / 方 — the choice is kept and the page reloads
+  if (gBtn) { const isSm = LF.groundMode !== 'classic'; gBtn.textContent = isSm ? '地形：顺' : '地形：方'; press('gnd', isSm);
+    gBtn.onclick = () => { try { localStorage.setItem('lf.ground', isSm ? 'classic' : 'smooth'); } catch (e) {} location.reload(); }; } }
 LF.api = { endAct: endAct, get time() { return time; }, jump: (t, a) => { jump(t); if (a === false) setAuto(false); }, step: step, cam: cam, setAuto: setAuto, get T() { return T; }, setPlay: setPlay, openPerson: k => openPerson(LF.people[k]), draw: () => draw(), hud: () => hud(), gymIn: src => gymIn(src), roomIn: (id, src) => roomIn(id, src) };
 LF.loadPortraits(buildList);
 LF.env(T); shot(); Object.assign(cam, goal); step(.016); hud();

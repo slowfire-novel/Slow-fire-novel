@@ -438,7 +438,8 @@ for (const j of [63, 68, 76, 81, 92, 97, 104, 109]) for (const i of [119, 125, 1
     for (let i = 30; i <= 42; i++) for (const j of [124, 132]) if (kind[I(i, j)] === K.TURF && i % 2 === 0) B.box(i + .35, h[I(i, j)], j + .35, i + .65, h[I(i, j)] + 1.3, j + .65, col.log);
     spots.fort = [38.5, y, 128.5]; } else console.warn('no room for fort'); }
 { const y = h[I(43, 70)];
-  for (const gx of [36.1, 49.9]) { B.box(gx - .08, y, 68.48, gx + .08, y + 1.2, 68.6, col.white); B.box(gx - .08, y, 71.4, gx + .08, y + 1.2, 71.52, col.white); B.box(gx - .08, y + 1.12, 68.48, gx + .08, y + 1.2, 71.52, col.white); }
+  const GO = LF.goal = { hw: 1.95, h: 1.4 };   // (2 Dec, the author: scoring was too hard) the goal mouth's half width and height, shared with the April game; was 1.4 and 1.12
+  for (const gx of [36.1, 49.9]) { B.box(gx - .08, y, 70 - GO.hw - .12, gx + .08, y + GO.h + .08, 70 - GO.hw, col.white); B.box(gx - .08, y, 70 + GO.hw, gx + .08, y + GO.h + .08, 70 + GO.hw + .12, col.white); B.box(gx - .08, y + GO.h, 70 - GO.hw - .12, gx + .08, y + GO.h + .08, 70 + GO.hw + .12, col.white); }
   for (let k = 0; k < 6; k++) { const x = 38.5 + k * 1.9; B.box(x, y + .45, 73.75, x + .08, y + .55, 74.85, col.white); B.box(x, y, 73.75, x + .08, y + .5, 73.83, col.white); B.box(x, y, 74.77, x + .08, y + .5, 74.85, col.white); }
   for (const cx of [61.5, 65.5]) B.box(cx - 1.5, h[I(61, 43)], 43.96, cx + 1.5, h[I(61, 43)] + .45, 44.04, col.white); spots.tennis = [61.5, h[I(61, 43)], 43.5];
   }   // (the nine pin flags are drawn each frame in life.js, so the hole in play can take its flag out)
@@ -857,6 +858,82 @@ for (const p of [[75.5, 76.5, 0], [82.5, 76.5, 2], [75.5, 83.5, 2], [82.5, 82.5,
 const litter = LF.litter = new Float32Array(N * N), litterType = LF.litterType = new Uint8Array(N * N);
 for (const t of trees) { const R = Math.ceil(t.r + 1); for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) { const i = Math.floor(t.x) + di, j = Math.floor(t.z) + dj; if (!inb(i, j)) continue; const w = 1 - Math.hypot(di, dj) / (t.r + 1.2); if (w > litter[I(i, j)]) { litter[I(i, j)] = w; litterType[I(i, j)] = t.type; } } }
 
-LF.gy = (x, z) => h[I(cl(Math.floor(x), 0, N - 1), cl(Math.floor(z), 0, N - 1))];
+// ---------- smooth ground (Gemini Neon, 2 Dec 2026): one set of corner heights shared by the terrain mesh, LF.gy and LF.gn.
+// The author's choice: natural ground smooth, built ground voxel; localStorage 'lf.ground' = 'classic' brings back the stepped ground.
+let _gMode = 'smooth';
+try { if (window.localStorage && localStorage.getItem('lf.ground') === 'classic') _gMode = 'classic'; } catch (e) {}
+LF.groundMode = _gMode;
+const SM = LF.SM = Object.assign({ smooth: _gMode !== 'classic', breaks: _gMode !== 'classic', shores: _gMode !== 'classic', golf: _gMode !== 'classic' }, window.LF_SM || {});
+
+const cornerY = LF.cornerY = new Float32Array(N * N * 4);   // per cell, in the top quad's order: a (i, j+1), b (i+1, j+1), c (i+1, j), d (i, j)
+const smoothM = LF.smooth = new Uint8Array(N * N);
+const slopeArr = LF.slope = new Float32Array(N * N);
+const isW = k => k === K.WATER || k === K.CREEK || k === K.BOG;
+
+// 1. cells under anything built that stands on the ground (LF.B boxes), and the golf tees, stay flat
+const pinCell = LF.pinCell = new Uint8Array(N * N);
+if (B.rec) for (let r = 0; r < B.rec.length; r += 6) {
+  const x0 = B.rec[r], y0 = B.rec[r + 1], z0 = B.rec[r + 2], x1 = B.rec[r + 3], y1 = B.rec[r + 4], z1 = B.rec[r + 5];
+  const i0 = cl(Math.floor(x0), 0, N - 1), i1 = cl(Math.floor(x1 - 1e-4), 0, N - 1), j0 = cl(Math.floor(z0), 0, N - 1), j1 = cl(Math.floor(z1 - 1e-4), 0, N - 1);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = I(i, j), hc = h[c]; if (y0 <= hc + .25 && y1 >= hc - .25) pinCell[c] = 1; }
+}
+if (LF.holes) for (let m = 0; m < LF.holes.length; m++) {
+  const tx = Math.round(LF.holes[m].tee[0]), tz = Math.round(LF.holes[m].tee[1]);
+  for (let j = tz - 1; j <= tz + 2; j++) for (let i = tx - 1; i <= tx + 2; i++) if (inb(i, j)) pinCell[I(i, j)] = 1;
+}
+
+// 2. which cells smooth: natural kinds (and the golf course's turf), never town, lawns, houses or anything pinned
+for (let c = 0; c < N * N; c++) {
+  if (!SM.smooth || pinCell[c]) continue;
+  const k = kind[c], f = flag[c];
+  if (f & (F.TOWN | F.RES | F.LAWN)) continue;
+  const nat = k === K.GRASS || k === K.SAND || k === K.WHEAT || k === K.CORN || k === K.WOODS || k === K.REED || k === K.TRAIL || k === K.ROCK || k === K.PRAIRIE;
+  if (nat || (SM.golf && k === K.TURF && (f & F.GOLF))) smoothM[c] = 1;
+}
+
+// 3. each smooth cell's four corners: the average of the land around the corner, pinned to built ground, split at drops of 4 or more, pulled under the water at the shore
+function calcCorner(c0, vi, vj) {
+  const h0 = h[c0]; let sum = 0, cnt = 0, hasPin = false, pinMax = -1e9, nearW = false, wY = WY;
+  for (let dj = -1; dj <= 0; dj++) for (let di = -1; di <= 0; di++) {
+    const ni = vi + di, nj = vj + dj; if (!inb(ni, nj)) continue;
+    const nc = I(ni, nj), nk = kind[nc];
+    if (isW(nk)) { nearW = true; wY = nk === K.BOG ? BOGY : WY; continue; }
+    const nh = h[nc];
+    if (SM.breaks && Math.abs(nh - h0) >= 4) continue;   // a breakline: the bluff keeps its cliff
+    if (!smoothM[nc]) { hasPin = true; if (nh > pinMax) pinMax = nh; }
+    sum += nh; cnt++;
+  }
+  if (hasPin) return pinMax;
+  if (nearW && SM.shores && h0 - wY <= 1.35) return wY - .15;
+  return cnt ? sum / cnt : h0;
+}
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  const c = I(i, j), o = c * 4, hh = h[c];
+  if (!smoothM[c]) { cornerY[o] = cornerY[o + 1] = cornerY[o + 2] = cornerY[o + 3] = hh; slopeArr[c] = 0; continue; }
+  const y0 = calcCorner(c, i, j + 1), y1 = calcCorner(c, i + 1, j + 1), y2 = calcCorner(c, i + 1, j), y3 = calcCorner(c, i, j);
+  cornerY[o] = y0; cornerY[o + 1] = y1; cornerY[o + 2] = y2; cornerY[o + 3] = y3;
+  slopeArr[c] = Math.max(y0, y1, y2, y3) - Math.min(y0, y1, y2, y3);
+}
+
+// 4. the ground height and normal, exact to the two triangles the GPU draws (diagonal a (0,1) to c (1,0))
+LF.gy = (x, z) => {
+  const cx = cl(x, 0, N - 1e-4), cz = cl(z, 0, N - 1e-4), i = cx | 0, j = cz | 0, o = I(i, j) * 4;
+  const y0 = cornerY[o], y1 = cornerY[o + 1], y2 = cornerY[o + 2], y3 = cornerY[o + 3], fx = cx - i, fz = cz - j;
+  return fx + fz >= 1 ? y1 + (1 - fx) * (y0 - y1) + (1 - fz) * (y2 - y1)   // triangle a-b-c
+    : y3 + fx * (y2 - y3) + fz * (y0 - y3);   // triangle a-c-d
+};
+const _gnOut = [0, 1, 0];
+LF.gn = (x, z, out) => {
+  const dst = out || _gnOut, cx = cl(x, 0, N - 1e-4), cz = cl(z, 0, N - 1e-4), i = cx | 0, j = cz | 0, o = I(i, j) * 4;
+  const y0 = cornerY[o], y1 = cornerY[o + 1], y2 = cornerY[o + 2], y3 = cornerY[o + 3], fx = cx - i, fz = cz - j;
+  let nx, nz; if (fx + fz >= 1) { nx = y0 - y1; nz = y2 - y1; } else { nx = y3 - y2; nz = y3 - y0; }
+  const inv = 1 / Math.hypot(nx, 1, nz); dst[0] = nx * inv; dst[1] = inv; dst[2] = nz * inv; return dst;
+};
+
+// 5. trees and ground-level spots onto the new surface (a spot above its own cell's ground, a roof or a deck, stays)
+for (let k = 0; k < trees.length; k++) { const t = trees[k]; t.y = Math.min(LF.gy(t.x, t.z), LF.gy(t.x - .3, t.z), LF.gy(t.x + .3, t.z), LF.gy(t.x, t.z - .3), LF.gy(t.x, t.z + .3)); }   // (integration) on a slope the trunk sinks a little rather than float
+for (const k in spots) { const s = spots[k];
+  if (Array.isArray(s) && s.length === 3 && typeof s[0] === 'number' && typeof s[1] === 'number' && typeof s[2] === 'number') {
+    const ci = cl(Math.floor(s[0]), 0, N - 1), cj = cl(Math.floor(s[2]), 0, N - 1); if (s[1] === h[I(ci, cj)]) s[1] = LF.gy(s[0], s[2]); } }
 Object.assign(LF, { h, kind, rnd, flag, edge, ru, fld, I, inb, RIV, CRK, hwAt, nearest, segDist, col });
 })();

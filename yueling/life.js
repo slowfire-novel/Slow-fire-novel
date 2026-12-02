@@ -1504,7 +1504,7 @@ if (used + nBlades > 90) return;
 
 const cx0 = i + 0.20 + hash2(i + 17, j) * 0.60;
 const cz0 = j + 0.20 + hash2(i, j + 31) * 0.60;
-const y0 = LF.h[c];   // (integration)
+const y0 = LF.gy(cx0, cz0);   // (integration; smooth ground)
 const baseAng = rnd * 26.0;
 const ph = time * wSpd + i * 0.72 + j * 0.54;
 const sway = Math.sin(ph) * swayAmp;
@@ -2034,7 +2034,7 @@ LF.life = function (time, target) {
         if (inFP && (dC < 2.2 || dC > 36)) continue;
         const ang = Math.atan2(jx - ex, jz - ez) * 14 + time * 2.0 + hash2(gx, gz + 7) * 43;
         const tw = Math.sin(ang); if (tw < .42) continue;
-        const sp = tw * tw * tw * tw * tw * tw, y0 = LF.h[c] + .14;
+        const sp = tw * tw * tw * tw * tw * tw, y0 = LF.gy(jx, jz) + .14;
         if (dewG >= frsG && isGrass) {
           const openB = fSh ? (1 - fSh[c] * .55) : 1, lowB = 1 + .35 * sst(18, 6, LF.h[c]), warm = hash2(gx + 9, gz) > .68;
           G.pt(jx, y0, jz, szBase * (.8 + .55 * sp), warm ? 1 : .88, warm ? .96 : .97, warm ? .86 : 1, cl(dewG * sp * openB * lowB, 0, 1));

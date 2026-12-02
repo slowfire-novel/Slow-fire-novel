@@ -217,102 +217,123 @@ function reedbirds() {
 // ---------- 四月 踢球: open play. A ball is played to you, defenders close, and you have as long as it stays under your foot.
 // Where the foot meets the ball decides the bend and the height, the pull decides the pace, and when you let go decides the rest: a ball met early is pulled back the way it came, a ball met late is pushed on
 const KP = { g: 6, side: .42, lift: .18, dip: .08, drag: .026 };
-const KG = { GX: 49.9, GW: 1.4, GH: 1.12, SX: 43.9, rz: .7, rx: .8, tz: 1.5, ta: .1, cz: .22, dv: 1.55, ds: .95, dr: .19, dh: .92, kv: 1.3, kt: .26, kr: .28, kset: .25 };   // goal line, half width and height of the goal mouth; the spot you strike from; your reach; how far a mistimed ball moves the contact point and the aim, and how much of its own motion it keeps; defenders' run and shuffle, how wide and tall they block; keeper's pace, wait, reach, and how far he follows the ball across
-// the ways the ball comes, easiest first: a from, b through (it rolls on if you leave it), v pace, d how fast it slows; pr the man who runs at you (his bearing off the line to goal, how far off he starts, how long he waits);
-// D the two who guard the lanes (where each stands, the point on the goal line he goes to cover, and how long he is slow to move: one is in his lane from the start, the other has to get across, and the side he has left is the side to shoot at while it lasts)
+// (2 Dec, Gemini Neon; the author: a decent kick should score about 60% of the time) the keeper reacts 0.28 s after the strike, dives at most 2.6 u/s and 1.25 from
+// where he stood; two lane guards leave a channel that shifts slowly; a release just off the ball's arrival still goes goalward at 75%; shots just inside a post or the bar are nudged in
+const KG = { GX: 49.9, GW: (LF.goal && LF.goal.hw) || 1.95, GH: (LF.goal && LF.goal.h) || 1.4, SX: 43.9, rz: .82, rx: .92, tz: 1.8, ta: .08, cz: .18, dv: 1.55, ds: .65, dr: .16, dh: .88, kv: 2.6, kt: .28, kr: .26, kmax: 1.25, kset: .2 };
 const PLAYS = [
-  { n: '回做', a: [46.6, 70.5], b: [43.9, 70], v: 3, d: 1.6, pr: [-.55, 3.7, .3], D: [[47.4, 69.6, 69.3, 0], [48.4, 71.9, 70.7, .5]] },
-  { n: '倒三角', a: [49.2, 67], b: [43.9, 70.1], v: 4.2, d: .8, pr: [.55, 3.7, .1], D: [[48.3, 68.5, 69.3, .3], [48.8, 69.2, 70.6, .45]] },
-  { n: '左路横传', a: [46.9, 66], b: [43.9, 70.15], v: 3.6, d: .7, pr: [.55, 3.7, 0], D: [[47.4, 69.6, 69.3, 0], [48.4, 69.6, 70.75, .75]] },
-  { n: '倒三角', a: [49.2, 73], b: [43.9, 69.9], v: 4.2, d: .8, pr: [-.55, 3.7, .1], D: [[48.3, 71.5, 70.7, .3], [48.8, 70.8, 69.4, .45]] },
-  { n: '右路横传', a: [46.9, 74], b: [43.9, 69.85], v: 3.6, d: .7, pr: [-.55, 3.7, 0], D: [[47.4, 70.4, 70.7, 0], [48.4, 70.4, 69.25, .75]] }];
+  { n: '回做', a: [46.6, 70.5], b: [43.9, 70], v: 3, d: 1.6, pr: [-.55, 3.7, .3], D: [[47.6, 68.7, 68.55, 0], [48.5, 71.4, 71.45, .5]] },
+  { n: '倒三角', a: [49.2, 67], b: [43.9, 70.1], v: 4.2, d: .8, pr: [.55, 3.7, .1], D: [[48.1, 68.5, 68.6, .3], [48.7, 71.2, 71.4, .45]] },
+  { n: '左路横传', a: [46.9, 66], b: [43.9, 70.15], v: 3.6, d: .7, pr: [.55, 3.7, 0], D: [[47.6, 68.7, 68.6, 0], [48.5, 71.2, 71.45, .75]] },
+  { n: '倒三角', a: [49.2, 73], b: [43.9, 69.9], v: 4.2, d: .8, pr: [-.55, 3.7, .1], D: [[48.1, 71.5, 71.4, .3], [48.7, 68.8, 68.6, .45]] },
+  { n: '右路横传', a: [46.9, 74], b: [43.9, 69.85], v: 3.6, d: .7, pr: [-.55, 3.7, 0], D: [[47.6, 71.3, 71.4, 0], [48.5, 68.8, 68.55, .75]] }];
 const OWN = [[45.2, 75.2], [44.6, 64.7], [40.2, 69.4], [39.9, 70.9], [38.6, 68.6], [38.4, 71.2], [37.9, 69.9]], FOE = [[47.5, 64.6], [47.3, 75.6], [40.6, 68.2], [39.8, 71.6], [38.9, 69.6], [38.2, 72.4]], KEEP = [.82, 1, .22];
-// one step of the ball: gravity, drag that grows with the square of its pace, and the push that spin gives across the line of flight. Side spin bends it; back spin holds it up; a ball wrapped round its side also dips a little, because the foot that wraps it tilts the axis
 function ballStep(b, h) { const sp = Math.hypot(b.v[0], b.v[1], b.v[2]), hz = Math.hypot(b.v[0], b.v[2]) || 1e-6, nx = -b.v[2] / hz, nz = b.v[0] / hz;
   b.v[0] += (nx * b.s * KP.side - b.v[0] * KP.drag) * sp * h; b.v[2] += (nz * b.s * KP.side - b.v[2] * KP.drag) * sp * h; b.v[1] += ((b.k * KP.lift - Math.abs(b.s) * KP.dip - b.v[1] * KP.drag) * sp - KP.g) * h;
   b.p[0] += b.v[0] * h; b.p[1] += b.v[1] * h; b.p[2] += b.v[2] * h; b.s *= 1 - .18 * h; b.k *= 1 - .35 * h; }
-// the strike. c is where the foot meets the ball, seen from behind: c[0] right of centre bends it left (and starts it a little right, outside its own bend), left bends it right; c[1] low lofts it with back spin, high keeps it down. f is how cleanly it was met
-function strike(c, aim, pw, turn, f) { const v0 = lerp(5.8, 11.2, pw) * (f || 1), el = lerp(.42, .04, (cl(c[1], -1, 1) + 1) / 2) * (.82 + .18 * pw), a = aim + c[0] * .04;
+function strike(c, aim, pw, turn, f) { const v0 = lerp(6.4, 11.6, pw) * (f || 1), el = lerp(.36, .04, (cl(c[1], -1, 1) + 1) / 2) * (.82 + .18 * pw), a = aim + c[0] * .04;
   return { v: [v0 * Math.cos(el) * Math.cos(a), v0 * Math.sin(el), v0 * Math.cos(el) * Math.sin(a)], s: cl(-c[0] + (turn || 0) * .9, -1, 1), k: cl(-c[1] * .9, -1, 1) }; }
 function kick() {
   const y = gy(44.5, 70), t = A.t, dt = A.dt, GX = KG.GX, GW = KG.GW, GH = KG.GH, SX = KG.SX, EX = SX - 2.1, R = .13, KX = GX - .45;
   const setup = () => { const P = PLAYS[A.n % 5], j = hash2(A.n, 17) - .5, dx = P.b[0] - P.a[0], dz = P.b[1] + j * .12 - P.a[1], l = Math.hypot(dx, dz), v = P.v * (1 + j * .06); A.P = P; A.pv = [dx / l * v, dz / l * v];
-    A.b = { p: [P.a[0], y + R, P.a[1]], v: [0, 0, 0], s: 0, k: 0 }; A.D = [[SX + Math.cos(P.pr[0]) * P.pr[1], 70 + Math.sin(P.pr[0]) * P.pr[1]]].concat(P.D).map(d => ({ p: [d[0], d[1]], h: [d[0], d[1]], g: d[2], w: d[3] || 0, j: -9 })); A.trk = [P.a[0], P.a[1]];
-    A.kz = 70 + cl((P.a[1] - 70) * KG.kset, -.35, .35); A.k0 = A.kz; A.was = 0; A.res = null; A.kc = null; A.q = null; A.c0 = [0, 0]; A.pad = { cx: 0, cy: 0, pw: 0, on: 0 }; A.gh = !A.touched ? { c: [0, 0], aim: 0, pw: 0 } : null;
-    A.hud = '第' + cn(A.n + 1) + '球 · ' + P.n + (A.goals ? '　已进' + cn(A.goals) + '球' : ''); A.hint = '按住球，向球门拖；球到脚下松手'; };
-  if (first('i')) { A.look = false; A.dur = 90; A.n = 0; A.goals = 0; A.net = 0; A.lx = GX - .3; A.lz = 70; A.ly = -.2; A.touched = 0; sfx('whistle'); setup(); }
-  const b = A.b, P = A.P, D = A.D;
+    A.b = { p: [P.a[0], y + R, P.a[1]], v: [0, 0, 0], s: 0, k: 0 }; A.D = P.D.map(d => ({ p: [d[0], d[1]], h: [d[0], d[1]], g: d[2], w: d[3] || 0, j: -9 })); A.trk = [P.a[0], P.a[1]];
+    A.kz = 70 + cl((P.a[1] - 70) * KG.kset, -.3, .3); A.k0 = A.kz; A.was = 0; A.res = null; A.kc = null; A.q = null; A.c0 = [0, 0]; A.pad = { cx: 0, cy: 0, pw: 0, on: 0 }; A.gh = !A.touched ? { c: [0, 0], aim: 0, pw: 0 } : null;
+    A.hud = '第' + cn(A.n + 1) + '球 · ' + P.n + (A.goals ? ' 已进' + cn(A.goals) + '球' : ''); A.hint = '按住球，向球门拖；球到脚下松手'; };
+  if (first('i')) { A.look = false; A.dur = 90; A.n = 0; A.goals = 0; A.net = 0; A.lx = GX - .3; A.lz = 70; A.ly = -.2; A.touched = 0; A.ez = LF.gameKit ? LF.gameKit.ease('m1') : 1; sfx('whistle'); setup(); }
+  const b = A.b, P = A.P, D = A.D, ez = A.ez || 1;
   const off = () => [b.p[2] - 70, b.p[0] - SX, b.p[1] - y - R], can = o => Math.abs(o[0]) < KG.rz && Math.abs(o[1]) < KG.rx && o[2] < .8;
   const hand = () => { const pr = LF.padRect, Q = GS.path || []; let c = [0, 0]; if (pr) { const ux = (GS.px0 - pr.x) / pr.r, uy = (pr.y - GS.py0) / pr.r, l = Math.hypot(ux, uy); if (l < 1.3) { const f = l > 1 ? 1 / l : 1; c = [ux * f * .95, uy * f * .95]; } }
     let turn = 0; const n = Q.length; if (n > 5) { const q = Math.floor(n / 3), a1 = Math.atan2(Q[q][0] - Q[0][0], -(Q[q][1] - Q[0][1])), a2 = Math.atan2(Q[n - 1][0] - Q[n - 1 - q][0], -(Q[n - 1][1] - Q[n - 1 - q][1])); turn = cl(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1)), -1, 1); }
-    return { c: c, aim: cl(Math.atan2(GS.dx, -GS.dy) * .7, -.6, .6), pw: cl((Math.hypot(GS.dx, GS.dy) - .03) / .3, 0, 1), turn: turn, up: GS.dy < -.03 }; };
-  // the foot meets a moving ball: where the ball is when you let go moves the contact point (a ball not yet arrived is met on its near side) and sprays the aim the same way; a ball too far in front is got under, one too close is topped; a ball far from the foot costs pace; and the shot keeps some of the ball's own motion
-  const meet = H => { const o = off(), c = [cl(H.c[0] - o[0] / KG.tz, -1, 1), cl(H.c[1] - o[1] / 1.2 - o[2] * .45, -1, 1)], q = (1 - sst(.3, .78, Math.hypot(o[0], o[1] * .8))) * (1 - sst(.4, .8, o[2])), ce = Math.min(1, Math.hypot(c[0], c[1]));
-    const L = strike(c, H.aim + o[0] * KG.ta, Math.max(.18, H.pw), H.turn, (.7 + .3 * q) * (1 - .14 * ce * ce)); L.v[0] += b.v[0] * .15; L.v[2] += b.v[2] * KG.cz; L.v[1] += Math.max(0, b.v[1]) * .2 + o[2] * .35; L.c = c; L.pw = H.pw; return L; };
+    return { c: c, aim: cl(Math.atan2(GS.dx, -GS.dy) * .7, -.55, .55), pw: cl((Math.hypot(GS.dx, GS.dy) - .03) / .3, 0, 1), turn: turn, up: GS.dy < -.03 }; };
+  const meet = (H, mul) => { const o = off(), c = [cl(H.c[0] - o[0] / KG.tz, -1, 1), cl(H.c[1] - o[1] / 1.4 - o[2] * .4, -1, 1)], q = (1 - sst(.35, .85, Math.hypot(o[0], o[1] * .8))) * (1 - sst(.4, .8, o[2])), ce = Math.min(1, Math.hypot(c[0], c[1]));
+    const L = strike(c, H.aim + o[0] * KG.ta, Math.max(.22, H.pw), H.turn, (.78 + .22 * q) * (1 - .1 * ce * ce) * (mul || 1)); L.v[0] += b.v[0] * .12; L.v[2] += b.v[2] * KG.cz; L.v[1] += Math.max(0, b.v[1]) * .18 + o[2] * .3; L.c = c; L.pw = H.pw; return L; };
   const say = L => { const n10 = Math.max(1, Math.round(L.pw * 10)); return (n10 >= 10 ? '十' : cn(n10)) + '成力 · ' + (L.c[0] > .3 ? '内脚背' : L.c[0] < -.3 ? '外脚背' : '正脚背') + ' · ' + (L.s > .25 ? '右弧' : L.s < -.25 ? '左弧' : '直') + ' · ' + (L.c[1] < -.35 ? '吊高' : L.c[1] > .35 ? '压低' : '半高'); };
   const shoot = L => { A.fx = [b.p[0], b.p[2]]; b.v = L.v; b.s = L.s; b.k = L.k; A.res = null; A.kt = 0; A.kc = L.c; A.bn = 0; A.k0 = A.kz; A.q = null;
-    A.zc = b.p[2] + L.v[2] * (GX - b.p[0]) / Math.max(1, L.v[0]);   // the keeper reads the strike once: where a straight ball would arrive. One that bends leaves him short
-    A.kw = KG.kt + (D.some(d => { const ax = KX - b.p[0], az = A.kz - b.p[2], u = cl(((d.p[0] - b.p[0]) * ax + (d.p[1] - b.p[2]) * az) / (ax * ax + az * az), 0, 1); return Math.hypot(b.p[0] + ax * u - d.p[0], b.p[2] + az * u - d.p[1]) < .3; }) ? .12 : 0) + (Math.abs(L.s) > .45 ? .06 : 0);
-    D.forEach((d, k) => { if (k && L.v[1] > 1.8) { const tt = (d.p[0] - b.p[0]) / Math.max(1, L.v[0]); if (Math.abs(b.p[2] + L.v[2] * tt - d.p[1]) < .35) d.j = t + tt - .17; } });   // a guard jumps only for a rising ball coming at him
+    A.zc = b.p[2] + L.v[2] * (GX - b.p[0]) / Math.max(1, L.v[0]);
+    A.kw = KG.kt * ez + (D.some(d => { const ax = KX - b.p[0], az = A.kz - b.p[2], u = cl(((d.p[0] - b.p[0]) * ax + (d.p[1] - b.p[2]) * az) / (ax * ax + az * az), 0, 1); return Math.hypot(b.p[0] + ax * u - d.p[0], b.p[2] + az * u - d.p[1]) < .3; }) ? .1 : 0) + (Math.abs(L.s) > .45 ? .06 : 0);
+    D.forEach(d => { if (L.v[1] > 1.8) { const tt = (d.p[0] - b.p[0]) / Math.max(1, L.v[0]); if (Math.abs(b.p[2] + L.v[2] * tt - d.p[1]) < .35) d.j = t + tt - .17; } });
     go(2); A.hint = ''; A.hud = say(L); A.pad.on = 0; A.pad.cx = L.c[0]; A.pad.cy = L.c[1]; A.shk = .03 + .03 * L.pw; sfx('thud', .55 + .45 * L.pw); };
-  const tall = (d, k) => k === 0 && d.sl ? .45 : KG.dh + (t > d.j && t < d.j + .35 ? .12 : 0), wide = (d, k) => k === 0 && d.sl ? .3 : KG.dr;
-  // where a strike would cross the goal line if nobody moved again: for the kicks the scene takes by itself
-  const fore = L => { const g = { p: b.p.slice(), v: L.v.slice(), s: L.s, k: L.k }; for (let q = 0; q < 220; q++) { const px = g.p[0], pz = g.p[2], py = g.p[1]; ballStep(g, .01); if (g.p[1] < y + R) { g.p[1] = y + R; g.v[1] = Math.abs(g.v[1]) * .45; } const tq = Math.min(q * .01, .3) * .5; for (let k = 0; k < D.length; k++) if (Math.hypot(g.p[0] - D[k].p[0] - (D[k].vx || 0) * tq, g.p[2] - D[k].p[1] - (D[k].vz || 0) * tq) < wide(D[k], k) + .07 && g.p[1] < y + tall(D[k], k) + .12) return null; if (g.p[0] >= GX) { const f = (GX - px) / (g.p[0] - px); return [lerp(pz, g.p[2], f), lerp(py, g.p[1], f) - y]; } } return null; };
-  const lose = m => { A.res = 'lost'; A.rt = t; A.hud = m; A.hint = ''; A.pad.on = 0; A.q = null; go(3); };
-  // defenders: the first runs at the spot from the flank and goes to ground as he arrives; the other two go to stand between the spot and their part of the goal, leaning a little the ball's way. The keeper follows the ball across his line
-  const defend = f => { A.trk[0] += (b.p[0] - A.trk[0]) * Math.min(1, dt * 3.2); A.trk[1] += (b.p[2] - A.trk[1]) * Math.min(1, dt * 3.2);
-    D.forEach((d, k) => { let tx, tz, sp; if (k === 0) { tx = SX; tz = 70; sp = A.s === 1 && st < P.pr[2] ? 0 : KG.dv; d.sl = Math.hypot(d.p[0] - SX, d.p[1] - 70) < 1.1; }
-      else { tx = d.h[0]; tz = 70 + (d.g - 70) * (d.h[0] - SX) / (GX - SX) + (A.trk[1] - 70) * .08; sp = A.s === 1 && st < d.w ? 0 : KG.ds; }
-      const dx = tx - d.p[0], dz = tz - d.p[1], l = Math.hypot(dx, dz) || 1e-6, m = Math.min(l, sp * f * dt); d.p[0] += dx / l * m; d.p[1] += dz / l * m; d.vx = dx / l * Math.min(sp, l * 4); d.vz = dz / l * Math.min(sp, l * 4); d.hd = k === 0 ? Math.atan2(dz, dx) : Math.atan2(b.p[2] - d.p[1], b.p[0] - d.p[0]); d.mv = m / Math.max(dt, 1e-4); }); };
+  const tall = d => KG.dh + (t > d.j && t < d.j + .35 ? .1 : 0), wide = () => KG.dr / ez;
+  const fore = L => { const g = { p: b.p.slice(), v: L.v.slice(), s: L.s, k: L.k }; for (let q = 0; q < 220; q++) { const px = g.p[0], pz = g.p[2], py = g.p[1]; ballStep(g, .01); if (g.p[1] < y + R) { g.p[1] = y + R; g.v[1] = Math.abs(g.v[1]) * .45; } const tq = Math.min(q * .01, .3) * .5; for (let k = 0; k < D.length; k++) if (Math.hypot(g.p[0] - D[k].p[0] - (D[k].vx || 0) * tq, g.p[2] - D[k].p[1] - (D[k].vz || 0) * tq) < wide() + .06 && g.p[1] < y + tall(D[k]) + .1) return null; if (g.p[0] >= GX) { const f = (GX - px) / (g.p[0] - px); return [lerp(pz, g.p[2], f), lerp(py, g.p[1], f) - y]; } } return null; };
+  const lose = m => { A.res = 'lost'; A.rt = t; A.hud = m; A.hint = ''; A.pad.on = 0; A.q = null; if (LF.gameKit) LF.gameKit.miss('thud'); go(3); };
+  // two lane blockers with a gently shifting open channel
+  const defend = f => { A.trk[0] += (b.p[0] - A.trk[0]) * Math.min(1, dt * 3.0); A.trk[1] += (b.p[2] - A.trk[1]) * Math.min(1, dt * 3.0);
+    const shift = Math.sin(t * .45 + A.n * 1.4) * .32;
+    D.forEach((d, k) => {
+      const tx = d.h[0], tz = 70 + (d.g - 70) * (d.h[0] - SX) / (GX - SX) + shift + (A.trk[1] - 70) * .05;
+      const sp = A.s === 1 && st < d.w ? 0 : (KG.ds / ez);
+      const dx = tx - d.p[0], dz = tz - d.p[1], l = Math.hypot(dx, dz) || 1e-6, m = Math.min(l, sp * f * dt);
+      d.p[0] += dx / l * m; d.p[1] += dz / l * m; d.vx = dx / l * Math.min(sp, l * 4); d.vz = dz / l * Math.min(sp, l * 4);
+      d.hd = Math.atan2(b.p[2] - d.p[1], b.p[0] - d.p[0]); d.mv = m / Math.max(dt, 1e-4);
+    }); };
   let H = null, L = null;
   if (A.s === 0) { defend(0); if (GS.down) { const H0 = hand(); A.touched = 1; A.gh = null; A.c0 = H0.c; A.pad.cx = H0.c[0]; A.pad.cy = H0.c[1]; A.pad.pw = H0.up ? H0.pw : 0; } if (st > .9) { b.v = [A.pv[0], 0, A.pv[1]]; sfx('thud', .35); go(1); } }
   else if (A.s === 1) { const sp0 = Math.hypot(b.v[0], b.v[2]); if (sp0 > 0) { const f = Math.max(0, sp0 - P.d * dt) / sp0; b.v[0] *= f; b.v[2] *= f; } b.p[0] += b.v[0] * dt; b.p[2] += b.v[2] * dt;
-    defend(1); A.kz += cl(70 + cl((A.trk[1] - 70) * KG.kset, -.35, .35) - A.kz, -1.5 * dt, 1.5 * dt);
+    defend(1); A.kz += cl(70 + cl((A.trk[1] - 70) * KG.kset, -.3, .3) - A.kz, -1.2 * dt, 1.2 * dt);
     const o = off(), ok = can(o), dS = Math.hypot(o[0], o[1]); if (ok && !A.was) { A.was = 1; sfx('tick', .5); } A.pad.on = ok ? 1 : 0;
-    if (GS.down) { H = hand(); A.touched = 1; A.gh = null; L = meet(H); A.pad.cx = L.c[0]; A.pad.cy = L.c[1]; A.pad.pw = H.up ? H.pw : 0; if (H.up && H.pw > .04) A.hud = say(L); A.c0 = H.c; }
-    else if (A.gh) { const G = A.gh, u = sst(.45, 1.2, st);   // nobody has touched it: a hand you cannot see takes the chance, so there is football to watch
-      if ((dS < 1.6 || sp0 < .5) && (!G.set || (G.fr = (G.fr || 0) + 1) % 6 === 0)) { G.set = 1; let best = null, bd = -9, bad = null, wd = 9; for (let a = -.3; a <= .301; a += .03) for (const cx of [.45, 0, -.45]) { const C = meet({ c: [cx, .05], aim: a, pw: .9, turn: 0 }), z = fore(C); if (z && Math.abs(z[0] - 70) < GW - .2 && z[1] < GH - .15) { const dd = Math.abs(z[0] - A.kz), sc = Math.min(dd, 1) - Math.max(0, Math.abs(z[0] - 70) - GW + .5) * 3; if (sc > bd) { bd = sc; best = { c: [cx, .05], aim: a }; } if (dd < wd) { wd = dd; bad = { c: [cx, .05], aim: a }; } } }
-        const pick = (A.n === 1 ? bad : best) || { c: [0, 0], aim: A.kz > 70 ? -.16 : .16 }; G.c = pick.c; G.aim = pick.aim; }   // it reads the gap again several times a second, as you would; on its second chance it shoots too near the keeper, so that not everything goes in
-      G.pw = .9 * u; L = meet({ c: G.c, aim: G.aim, pw: Math.max(.2, G.pw), turn: 0 }); A.pad.cx = L.c[0]; A.pad.cy = L.c[1]; A.pad.pw = G.pw; H = { up: G.set && u > .3, pw: G.pw };
-      if (G.set && u > .95 && ok && (dS < .2 || sp0 < .4 || (o[0] * b.v[2] + o[1] * b.v[0] > 0))) shoot(meet({ c: G.c, aim: G.aim, pw: .9, turn: 0 })); }
-    else { A.pad.pw = 0; const c = meet({ c: A.c0, aim: 0, pw: .5, turn: 0 }).c; A.pad.cx = c[0]; A.pad.cy = c[1]; }   // the gold dot is where your foot would meet the ball if you struck now: it slides across as the ball comes through
-    if (A.s === 1 && REL && REL.dy < -.04 && REL.len > .06) { const HH = hand(); if (ok) shoot(meet(HH)); else if (!A.was) { A.q = { H: HH, t: t }; } }   // let go a moment early and the swing still comes: the foot meets the ball as it arrives
-    if (A.s === 1 && A.q) { if (ok) shoot(meet(A.q.H)); else if (t - A.q.t > .14) { A.q = null; A.hud = '早了，球还没到。'; sfx('swish', .5); } }
-    if (A.s === 1) { const d0 = D[0]; if (Math.hypot(d0.p[0] - b.p[0], d0.p[1] - b.p[2]) < .5) { const ax = b.p[0] - d0.p[0], az = b.p[2] - d0.p[1], l = Math.hypot(ax, az) || 1; b.v = [-2.2 + ax / l, 1.2, (P.pr[0] > 0 ? -1 : 1) * 2.4]; sfx('thud', .5); lose(A.was ? '慢了，被断下。' : '被断下。'); } else if (A.was && !ok) lose('球滚过去了。'); else if (st > 6) lose('球没到脚下。'); } }
+    if (GS.down) { H = hand(); A.touched = 1; A.gh = null; L = meet(H, 1); A.pad.cx = L.c[0]; A.pad.cy = L.c[1]; A.pad.pw = H.up ? H.pw : 0; if (H.up && H.pw > .04) A.hud = say(L); A.c0 = H.c; }
+    else if (A.gh) { const G = A.gh, u = sst(.45, 1.2, st);
+      if ((dS < 1.6 || sp0 < .5) && (!G.set || (G.fr = (G.fr || 0) + 1) % 6 === 0)) { G.set = 1; let best = null, bd = -9, bad = null, wd = 9; for (let a = -.32; a <= .321; a += .03) for (const cx of [.4, 0, -.4]) { const C = meet({ c: [cx, .05], aim: a, pw: .9, turn: 0 }, 1), z = fore(C); if (z && Math.abs(z[0] - 70) < GW - .2 && z[1] < GH - .15) { const dd = Math.abs(z[0] - A.kz), sc = Math.min(dd, 1.4) - Math.max(0, Math.abs(z[0] - 70) - GW + .45) * 3; if (sc > bd) { bd = sc; best = { c: [cx, .05], aim: a }; } if (dd < wd) { wd = dd; bad = { c: [cx, .05], aim: a }; } } }
+        const pick = (A.n === 1 ? bad : best) || { c: [0, 0], aim: A.kz > 70 ? -.22 : .22 }; G.c = pick.c; G.aim = pick.aim; }
+      G.pw = .9 * u; L = meet({ c: G.c, aim: G.aim, pw: Math.max(.2, G.pw), turn: 0 }, 1); A.pad.cx = L.c[0]; A.pad.cy = L.c[1]; A.pad.pw = G.pw; H = { up: G.set && u > .3, pw: G.pw };
+      if (G.set && u > .95 && ok && (dS < .2 || sp0 < .4 || (o[0] * b.v[2] + o[1] * b.v[0] > 0))) shoot(meet({ c: G.c, aim: G.aim, pw: .9, turn: 0 }, 1)); }
+    else { A.pad.pw = 0; const c = meet({ c: A.c0, aim: 0, pw: .5, turn: 0 }, 1).c; A.pad.cx = c[0]; A.pad.cy = c[1]; }
+    // forgiving release window (±0.18 s clean; outside it the ball still goes goalward at 75% power)
+    if (A.s === 1 && REL && REL.dy < -.04 && REL.len > .06) {
+      const HH = hand();
+      if (ok) shoot(meet(HH, 1));
+      else if (!A.was) A.q = { H: HH, t: t, win: .18 * ez };
+      else shoot(meet(HH, .75));
+    }
+    if (A.s === 1 && A.q) {
+      if (ok) shoot(meet(A.q.H, t - A.q.t <= A.q.win ? 1 : .75));
+      else if (t - A.q.t > .42) { shoot(meet(A.q.H, .75)); }
+    }
+    if (A.s === 1) { if (A.was && !ok) lose('球滚过去了。'); else if (st > 6) lose('球没到脚下。'); } }
   else if (A.s === 2) { const n = Math.max(1, Math.ceil(dt / .01)), h = dt / n; defend(st < .3 ? .5 : 0);
     for (let q = 0; q < n; q++) { const px = b.p[0], py = b.p[1], pz = b.p[2]; ballStep(b, h);
       if (b.p[1] < y + R) { b.p[1] = y + R; if (b.v[1] < -.7) { b.v[1] *= -.45; b.v[0] *= .82; b.v[2] *= .82; b.s *= .5; if (A.bn++ < 3) sfx('thud', .3); } else { b.v[1] = 0; const hz = Math.hypot(b.v[0], b.v[2]), f = Math.max(0, hz - 2.4 * h) / (hz || 1); b.v[0] *= f; b.v[2] *= f; } }
-      if (!A.res) for (let k = 0; k < D.length; k++) { const d = D[k]; if (Math.hypot(b.p[0] - d.p[0], b.p[2] - d.p[1]) < wide(d, k) && b.p[1] < y + tall(d, k)) { A.res = 'block'; A.bk = k; A.rt = t; b.v = [-Math.abs(b.v[0]) * .35, Math.abs(b.v[1]) * .3 + 1.2, b.v[2] * .3 + (b.p[2] - d.p[1]) * 3]; b.s = 0; sfx('thud', .6); break; } }
-      if (!A.res && px < GX && b.p[0] >= GX) { const f = (GX - px) / (b.p[0] - px), z = lerp(pz, b.p[2], f), yh = lerp(py, b.p[1], f) - y, dz = Math.abs(z - 70); A.rt = t;   // the ball reaches the goal line
-        if (dz < GW - .02 && yh < GH - .03) { const reach = KG.kr * (1 - .42 * sst(.45, 1.05, yh)) + .05; if (Math.abs(z - A.kz) < reach) { A.res = 'save'; b.v = [-Math.abs(b.v[0]) * .3, 1.4, (z - A.kz) * 4]; b.s = 0; sfx('thud', .7); } else { A.res = 'goal'; A.goals++; A.net = 1; b.v[0] *= .22; b.v[2] *= .22; b.v[1] *= .3; b.s = 0; sfx('net'); sfx('cheer'); } }
+      if (!A.res) for (let k = 0; k < D.length; k++) { const d = D[k]; if (Math.hypot(b.p[0] - d.p[0], b.p[2] - d.p[1]) < wide() && b.p[1] < y + tall(d)) { A.res = 'block'; A.bk = k; A.rt = t; b.v = [-Math.abs(b.v[0]) * .35, Math.abs(b.v[1]) * .3 + 1.2, b.v[2] * .3 + (b.p[2] - d.p[1]) * 3]; b.s = 0; if (LF.gameKit) LF.gameKit.miss('thud'); else sfx('thud', .6); break; } }
+      if (!A.res && px < GX && b.p[0] >= GX) {
+        const f = (GX - px) / (b.p[0] - px);
+        let z = lerp(pz, b.p[2], f), yh = lerp(py, b.p[1], f) - y;
+        // corner assist: a shot within 0.35 of the inside of a post or the bar is nudged 0.15 inward
+        if (Math.abs(z - 70) < GW + .06 && Math.abs(z - 70) > GW - .35) z -= Math.sign(z - 70) * .15;
+        if (yh < GH + .06 && yh > GH - .35) yh = Math.max(.1, yh - .15);
+        const dz = Math.abs(z - 70); A.rt = t;
+        if (dz < GW - .02 && yh < GH - .03) {
+          const reach = (KG.kr / ez) * (1 - .42 * sst(.45, 1.05, yh)) + .04;
+          if (Math.abs(z - A.kz) < reach) { A.res = 'save'; b.v = [-Math.abs(b.v[0]) * .3, 1.4, (z - A.kz) * 4]; b.s = 0; if (LF.gameKit) LF.gameKit.miss('thud'); else sfx('thud', .7); }
+          else { A.res = 'goal'; A.goals++; A.net = 1; b.v[0] *= .22; b.v[2] *= .22; b.v[1] *= .3; b.s = 0; if (LF.gameKit) LF.gameKit.hit(1.2, 'net'); else sfx('net'); sfx('cheer'); }
+        }
         else if ((dz < GW + .18 && yh < GH + .18) && (dz >= GW - .02 || yh >= GH - .03)) { A.res = 'post'; b.v[0] = -Math.abs(b.v[0]) * .55; if (dz < GW - .02) b.v[1] = Math.abs(b.v[1]) * .5 + .5; b.s = 0; sfx('ting'); }
-        else A.res = yh >= GH && dz < GW + .18 ? 'over' : 'wide'; if (A.res !== 'goal') sfx('cheer', .5); }
+        else { A.res = yh >= GH && dz < GW + .18 ? 'over' : 'wide'; if (LF.gameKit) LF.gameKit.miss('whoosh'); }
+        if (A.res !== 'goal') sfx('cheer', .5);
+      }
       if (A.res === 'goal' && b.p[0] > GX + .5) { b.p[0] = GX + .5; b.v[0] = 0; b.v[2] *= .5; } }
-    if (!A.res && (Math.hypot(b.v[0], b.v[2]) < .25 || st > 4.5)) { A.res = 'short'; A.rt = t; }
+    if (!A.res && (Math.hypot(b.v[0], b.v[2]) < .25 || st > 4.5)) { A.res = 'short'; A.rt = t; if (LF.gameKit) LF.gameKit.miss('thud'); }
     if (A.res && first('say' + A.n)) A.hud = { goal: '进了。', save: '门将扑住。', post: '中柱。', wide: '偏了。', over: '高了。', block: '被后卫挡下。', short: '没踢实。' }[A.res];
-    if (!A.res) { A.kt += dt; if (A.kt > A.kw) A.kz = cl(A.kz + cl(A.zc - A.kz, -KG.kv * dt, KG.kv * dt), 70 - GW + .15, 70 + GW - .15); }
+    if (!A.res) { A.kt += dt; if (A.kt > A.kw) { const kv = KG.kv / ez, km = KG.kmax / ez; A.kz = cl(A.kz + cl(A.zc - A.kz, -kv * dt, kv * dt), Math.max(70 - GW + .15, A.k0 - km), Math.min(70 + GW - .15, A.k0 + km)); } }
     if (A.res && t - A.rt > 1.6) go(3); }
   else if (A.s === 3) { if (A.res === 'lost') { b.p[0] += b.v[0] * dt; b.p[2] += b.v[2] * dt; b.v[1] -= KP.g * dt; b.p[1] = Math.max(y + R, b.p[1] + b.v[1] * dt); b.v[0] *= 1 - dt; b.v[2] *= 1 - dt; defend(.5); }
-    if (st > (A.res === 'lost' ? 1.6 : 1)) { A.n++; if (A.n >= (A.touched ? 5 : 3) || t > 78) { go(4); A.look = true; A.pad = null; A.hud = '昼则蹴鞠方酣，二十二人，喧呼越巷。'; sfx('cheer', .6); end(5.5); } else { setup(); go(0); } } }
+    if (st > (A.res === 'lost' ? 1.6 : 1)) { A.n++; if (A.n >= (A.touched ? 5 : 3) || t > 78) { go(4); A.look = true; A.pad = null; const line = '昼则蹴鞠方酣，二十二人，喧呼越巷。'; A.hud = line; sfx('cheer', .6); end(5.5); if (LF.gameKit) LF.gameKit.result({ key: 'm1', score: A.goals, unit: '球', better: 'high', ok: A.goals >= 1, line: line }); } else { setup(); go(0); } } }
   else { const a = st * .9; b.p = [45 + Math.cos(a) * 2.2, y + R + Math.abs(Math.sin(st * 3)) * .25, 70 + Math.sin(a * 1.3) * 1.6]; }
   A.net *= Math.exp(-dt * 3);
   const party = (A.s === 2 || A.s === 3) && A.res === 'goal', bx = b.p[0], bz = b.p[2], fly = A.s === 2 && !A.res, NET = [.93, .93, .93];
-  // the net behind the pitch's own posts; the far players of both sides; whoever played the ball in; the three who close on you, in blue against the brick; the keeper in bright yellow
+  // the net behind the pitch's own posts; the far players of both sides; whoever played the ball in; the two who guard the lanes, in blue against the brick; the keeper in bright yellow
   for (let k = 0; k < 8; k++) { const z = 70 - GW + .05 + k * (GW * 2 - .1) / 7; M.box(GX + .55 + A.net * .3 * Math.exp(-Math.abs(z - bz) * 2), y + GH / 2, z, .03, GH, .03, NET); } for (let k = 1; k < 4; k++) M.box(GX + .55 + A.net * .15, y + k * GH / 4, 70, .03, .03, GW * 2, NET); for (const z of [70 - GW, 70 + GW]) M.box(GX + .28, y + GH + .02, z, .55, .03, .03, NET);
   FOE.forEach((p, k) => { const px = p[0] + Math.sin(t * .8 + k) * .22, pz = p[1] + Math.cos(t * .7 + k * 2) * .2; if (Math.hypot(px - EX, pz - 70) > 1.2) person(px, pz, SHIRT[1], .9, y, Math.atan2(bz - pz, bx - px)); });
   OWN.forEach((p, k) => { let px = p[0] + Math.sin(t * .7 + k * 3) * .22, pz = p[1] + Math.cos(t * .8 + k) * .2; if (party && k < 2) { const u = ease((t - A.rt) / 1.2); px = lerp(px, EX + 2.3 + k * .5, u); pz = lerp(pz, 68.7 + k * 2.6, u); cheerer(px, pz, SHIRT[0], .9, y, Math.atan2(70 - pz, EX - px), k); return; } if (Math.hypot(px - EX, pz - 70) > 1.2) person(px, pz, SHIRT[0], .9, y, Math.atan2(bz - pz, bx - px)); });
   if (A.s < 4 && P) { const l = Math.hypot(A.pv[0], A.pv[1]), ux = A.pv[0] / l, uz = A.pv[1] / l, away = A.s === 0 ? 0 : ease((A.s === 1 ? st : 9) / 1.2), mid = Math.abs(P.a[1] - 70) < 1; person(P.a[0] - ux * .45 + away * (mid ? .5 : -.3), P.a[1] - uz * .45 + away * (mid ? 2.2 : (P.a[1] > 70 ? .5 : -.5)), SHIRT[0], .95, y, Math.atan2(uz, ux)); }
   if (A.s < 4) D.forEach((d, k) => { const up = t > d.j && t < d.j + .35 ? Math.sin((t - d.j) / .35 * Math.PI) * .14 : 0, run = Math.min(1, (d.mv || 0) / 1.5) * Math.abs(Math.sin(t * 9 + k)) * .05;
-    if (k === 0 && d.sl) { const c = Math.cos(d.hd), n = Math.sin(d.hd); M.box(d.p[0], y + .2, d.p[1], .62, .26, .34, SHIRT[1], -d.hd, 0, -.25); M.box(d.p[0] + c * .5, y + .12, d.p[1] + n * .5, .5, .14, .16, PANTS, -d.hd); M.box(d.p[0] - c * .36, y + .42, d.p[1] - n * .36, .2, .2, .2, SKIN, -d.hd); M.box(d.p[0], y + .015, d.p[1], 1, .02, .5, SHADOW, -d.hd); }   // he goes to ground: low and long, so a ball lifted over him gets by
-    else person(d.p[0], d.p[1], SHIRT[1], 1, y + up + run, d.hd || Math.PI); });
+    person(d.p[0], d.p[1], SHIRT[1], 1, y + up + run, d.hd || Math.PI); });
   if (A.s < 4) { const dv = A.s === 2 || (A.s === 3 && A.res !== 'lost') ? cl(Math.abs(A.kz - A.k0) / .4, 0, 1) : 0, sd = A.kz > A.k0 ? 1 : -1;
     if (dv < .3) person(KX, A.kz, KEEP, .95, y, Math.PI); else { M.box(KX, y + .56 - dv * .16, A.kz, .22, .6, .34, KEEP, 0, sd * dv * .95); M.box(KX, y + .2, A.kz - sd * .2 * dv, .2, .4, .3, PANTS, 0, sd * dv * .7); M.box(KX, y + .96 - dv * .32, A.kz + sd * .32 * dv, .22, .22, .22, SKIN); M.box(KX, y + .92 - dv * .26, A.kz + sd * (.36 + .28 * dv), .1, .1, .36, [.96, .96, .92]); M.box(KX, y + .015, A.kz, .3, .02, .7, SHADOW); } }
   const spin = fly ? t * (6 + 9 * Math.abs(b.s)) * (b.s < 0 ? -1 : 1) : A.s === 1 ? -t * 5 : 0, tumble = fly ? -t * 7 * (b.k || .4) : A.s === 1 ? t * 6 : 0;
   M.box(bx, y + .015, bz, .26, .02, .26, SHADOW); M.box(bx, b.p[1], bz, .26, .26, .26, WHITE, spin, tumble); M.box(bx, b.p[1], bz, .27, .09, .09, [.1, .1, .12], spin, tumble);
-  if (A.s === 1 && A.pad) { const on = A.pad.on, dS = Math.hypot(bx - SX, bz - 70), r = on ? .34 : cl(dS, .34, 2.4), n = on ? 10 : 14; for (let k = 0; k < n; k++) { const a = k / n * TAU + t * (on ? 2.5 : .6); G.pt((on ? bx : SX) + Math.cos(a) * r, y + .04, (on ? bz : 70) + Math.sin(a) * r, on ? .12 : .08, 1, on ? .85 : .95, on ? .25 : .8, on ? 1 : .45); }   // a ring on the grass that closes on the spot as the ball comes, and turns gold round the ball while it is within reach
-    if (on) { const fl = Math.hypot(F[0], F[2]) || 1, fx = F[0] / fl, fz = F[2] / fl; G.pt(bx - fx * R * 1.3 - fz * A.pad.cx * R, b.p[1] + A.pad.cy * R, bz - fz * R * 1.3 + fx * A.pad.cx * R, .1, 1, .8, .15, 1); } }   // and on the ball itself, where the foot will meet it
-  if (L && H && H.up && H.pw > .04 && A.pad.on) { const g = { p: b.p.slice(), v: L.v.slice(), s: L.s, k: L.k }; for (let k = 0; k < 64; k++) { ballStep(g, .0125); if (g.p[1] < y + R) { g.p[1] = y + R; g.v[1] = Math.abs(g.v[1]) * .45; } if (g.p[0] > GX - .9) break; if (k % 5 === 4) { const a = 1 - sst(GX - 2.9, GX - .9, g.p[0]) * .75; G.pt(g.p[0], g.p[1], g.p[2], .2, 1, .97, .8, a); M.box(g.p[0], y + .012, g.p[2], .09, .02, .09, [.08, .22, .08]); } } }   // the flight if you let go now, most of the way to goal, each point with its shadow on the grass; it swings as the ball rolls through
-  if (A.s === 2 && st < .22 && A.kc && A.fx) { for (let k = 0; k < 5; k++) M.box(A.fx[0] + .2 + st * 3 * hash2(k, 31), y + .1 + st * 2.4 * hash2(k, 32) - st * st * 5, A.fx[1] + (hash2(k, 33) - .5) * st * 3, .07, .04, .07, [.3, .62, .25]); M.box(A.fx[0] - .3 + st * 1.8, y + .1 + .1 * (A.kc[1] + 1), A.fx[1] + A.kc[0] * .13, .32, .13, .13, [.12, .12, .14], A.kc[0] * .5); }   // your boot, coming through on the side it met the ball
+  if (A.s === 1 && A.pad) { const on = A.pad.on, dS = Math.hypot(bx - SX, bz - 70), r = on ? .34 : cl(dS, .34, 2.4), n = on ? 10 : 14; for (let k = 0; k < n; k++) { const a = k / n * TAU + t * (on ? 2.5 : .6); G.pt((on ? bx : SX) + Math.cos(a) * r, y + .04, (on ? bz : 70) + Math.sin(a) * r, on ? .12 : .08, 1, on ? .85 : .95, on ? .25 : .8, on ? 1 : .45); }
+    if (on) { const fl = Math.hypot(F[0], F[2]) || 1, fx = F[0] / fl, fz = F[2] / fl; G.pt(bx - fx * R * 1.3 - fz * A.pad.cx * R, b.p[1] + A.pad.cy * R, bz - fz * R * 1.3 + fx * A.pad.cx * R, .1, 1, .8, .15, 1); } }
+  if (L && H && H.up && H.pw > .04 && A.pad.on) { const g = { p: b.p.slice(), v: L.v.slice(), s: L.s, k: L.k }; for (let k = 0; k < 64; k++) { ballStep(g, .0125); if (g.p[1] < y + R) { g.p[1] = y + R; g.v[1] = Math.abs(g.v[1]) * .45; } if (g.p[0] > GX - .9) break; if (k % 5 === 4) { const a = 1 - sst(GX - 2.9, GX - .9, g.p[0]) * .75; G.pt(g.p[0], g.p[1], g.p[2], .2, 1, .97, .8, a); M.box(g.p[0], y + .012, g.p[2], .09, .02, .09, [.08, .22, .08]); } } }
+  if (A.s === 2 && st < .22 && A.kc && A.fx) { for (let k = 0; k < 5; k++) M.box(A.fx[0] + .2 + st * 3 * hash2(k, 31), y + .1 + st * 2.4 * hash2(k, 32) - st * st * 5, A.fx[1] + (hash2(k, 33) - .5) * st * 3, .07, .04, .07, [.3, .62, .25]); M.box(A.fx[0] - .3 + st * 1.8, y + .1 + .1 * (A.kc[1] + 1), A.fx[1] + A.kc[0] * .13, .32, .13, .13, [.12, .12, .14], A.kc[0] * .5); }
   { const near = A.s === 1 ? sst(2.8, 1, Math.hypot(bx - SX, bz - 70)) : 1, w = A.s <= 1 ? lerp(.5, .2, near) : 0, tx = A.s === 2 ? GX - .3 : lerp(GX - .3, bx, w * .9), tz = A.s <= 1 ? lerp(70, bz, w) : A.s < 4 ? lerp(70, bz, .6) : 70, ty = fly ? cl((b.p[1] - y) * .5, .1, 1.1) : party ? .6 : -.2;
     A.lx += (tx - A.lx) * Math.min(1, dt * 4); A.lz += (tz - A.lz) * Math.min(1, dt * 4); A.ly += (ty - A.ly) * Math.min(1, dt * 4); }
   eye(EX, y + 1.28, 70, A.lx, y + A.ly, A.lz);
@@ -1047,9 +1068,10 @@ let y = env.gy(x, z);
 if (k === env.K.GREEN) y += greenDz(x, z, env.hole);
 return y;
 }
-function autoClub(dist, k, isTee, K) {
+function autoClub(dist, k, isTee, K) {   // (2 Dec) the putter from 3 units, and on the fringe from 6.2
 if (k === K.GREEN) return 3;
 if (k === K.SAND || k === K.REED) return 2;
+if (dist <= 3.0 && !isTee) return 3;
 if (dist <= 6.2 && k === K.TURF && !isTee) return 3;
 if (isTee && dist > 16.5) return 0;
 if (dist > 9.5) return 1;
@@ -1166,6 +1188,13 @@ b.bounces++;
 b.vy = vyIn * lie.e;
 const hKeep = k === K.GREEN ? Math.max(0.32, 0.78 - 0.36 * b.sb) : (k === K.SAND ? 0.22 : 0.68);
 b.vx *= hKeep; b.vz *= hKeep; b.sb *= 0.45;
+if (k !== K.GREEN && k !== K.SAND && LF.gn && LF.smooth) {   // (smooth ground, Gemini 2 Dec) a bounce on a slope kicks the ball a little downhill
+const ci = Math.max(0, Math.min(LF.N - 1, b.x | 0)), cj = Math.max(0, Math.min(LF.N - 1, b.z | 0));
+if (LF.smooth[LF.I(ci, cj)]) {
+const n = LF.gn(b.x, b.z), kick = vyIn * (0.4 + 0.5 * lie.e);
+b.vx += n[0] * kick; b.vz += n[2] * kick;
+}
+}
 ev.bounce = Math.min(1, vyIn / 7);
 if (k === K.SAND) ev.sand = 1;
 } else {
@@ -1180,10 +1209,14 @@ ev.bounce = 0.25;
 const k = env.kindAt(b.x, b.z), lie = lieOf(k, K);
 if (lie.water) { b.vx = b.vy = b.vz = 0; b.water = true; b.done = true; b.entry = [b.x, b.z]; ev.water = 1; return; }
 const y0 = surfY(b.x, b.z, k, env);
+const ci0 = Math.max(0, Math.min(LF.N - 1, b.x | 0)), cj0 = Math.max(0, Math.min(LF.N - 1, b.z | 0)), c0 = LF.I(ci0, cj0);
 let ax = 0, az = 0;
 if (k === K.GREEN) {
 const g = greenGrad(b.x, b.z, env.hole);
 ax -= G_PUTT * g[0]; az -= G_PUTT * g[1];
+} else if ((k === K.TURF || k === (K.PRAIRIE != null ? K.PRAIRIE : 17)) && LF.gn && LF.smooth && LF.smooth[c0]) {   // (smooth ground) fairways and tallgrass pull the ball downhill
+const n = LF.gn(b.x, b.z), gPull = k === K.TURF ? 5.5 : 4.0;
+ax += gPull * n[0]; az += gPull * n[2];
 }
 const sp = Math.hypot(b.vx, b.vz);
 if (sp > 1e-4) {
@@ -1193,24 +1226,26 @@ ax -= (b.vx / sp) * dec; az -= (b.vz / sp) * dec;
 b.vx += ax * DT; b.vz += az * DT;
 const nx = b.x + b.vx * DT, nz = b.z + b.vz * DT;
 const kn = env.kindAt(nx, nz), yn = surfY(nx, nz, kn, env);
+const cin = Math.max(0, Math.min(LF.N - 1, nx | 0)), cjn = Math.max(0, Math.min(LF.N - 1, nz | 0)), cn = LF.I(cin, cjn);
+const stepLim = (LF.smooth && LF.smooth[c0] && LF.smooth[cn]) ? Math.max(0.38, Math.hypot(nx - b.x, nz - b.z) * 1.8 + 0.22) : 0.38;   // a riser only where the ground really steps
 // Handle voxel terrace steps cleanly
-if (yn > y0 + 0.38 && kn !== K.BOG && kn !== K.WATER) {
+if (yn > y0 + stepLim && kn !== K.BOG && kn !== K.WATER) {
 // Bounced off an upward terrace riser (round 4: a 1-unit step damps softer, a cliff still kicks back)
 const damp = yn > y0 + 1.25 ? -0.32 : -0.16;
 b.vx *= damp; b.vz *= damp; ev.bounce = 0.2;
-} else if (yn < y0 - 0.38 && kn !== K.BOG && kn !== K.WATER) {
+} else if (yn < y0 - stepLim && kn !== K.BOG && kn !== K.WATER) {
 // Rolled off a downward terrace step -> brief drop in air
 b.x = nx; b.z = nz; b.y = y0 + 0.02; b.vy = -0.2; b.mode = 'air';
 } else {
 b.x = nx; b.z = nz; b.y = yn + 0.02;
 if (!lieOf(kn, K).water) { b.lastDry[0] = b.x; b.lastDry[1] = b.z; }
 }
-// Cup capture & lip-out check
+// Cup capture & lip-out check (2 Dec: a forgiving cup, 0.22 at under 2.8)
 if (pin) {
 const dc = Math.hypot(b.x - pin[0], b.z - pin[1]), sp2 = Math.hypot(b.vx, b.vz);
-if (dc < 0.135 && sp2 < 1.85) {
+if (dc < 0.22 && sp2 < 2.8) {
 b.x = pin[0]; b.z = pin[1]; b.vx = b.vz = 0; b.holed = true; b.done = true; ev.hole = 1; return;
-} else if (dc < 0.165 && sp2 >= 1.85 && sp2 < 2.65 && b.lipCD <= 0) {
+} else if (dc < 0.25 && sp2 >= 2.8 && sp2 < 3.6 && b.lipCD <= 0) {
 const rx = (b.x - pin[0]) / (dc || 0.01), rz = (b.z - pin[1]) / (dc || 0.01);
 b.vx = (b.vx * 0.55 - rz * 0.65); b.vz = (b.vz * 0.55 + rx * 0.65);
 b.lipCD = 0.35; ev.lip = 1;
@@ -1251,6 +1286,47 @@ if (i % stride === 0) { out[n][0] = sim.x; out[n][1] = sim.y + 0.04; out[n][2] =
 }
 return n;
 }
+// (2 Dec) the first ~70% of the first flight, for the dotted arc while pulling back; pre-allocated, no garbage
+const _fpEv = { bounce: 0, sand: 0, water: 0, trunk: 0, leaves: 0, lip: 0, hole: 0 };
+const _fpEnv = { gy: null, kindAt: null, trees: null, hole: null, pin: null, K: null, N: 176 };
+const _fpB = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sb: 0, ss: 0, mode: 'air', club: 0, quality: 'sweet', done: false, holed: false, water: false, t: 0, bounces: 0, crownCD: 0, lipCD: 0, entry: null, lastDry: [0, 0], from: [0, 0] };
+const _fpX = new Float32Array(120), _fpY = new Float32Array(120), _fpZ = new Float32Array(120);
+function flightPreview(pos, yaw, clubId, power, dx, holdT, kLie, isTee, wind, env, out, maxPts) {
+const c = CLUBS[clubId], lie = lieOf(kLie, env.K);
+const p = Math.max(0.10, Math.min(1, power));
+const dtT = holdT - sweetTime(p);
+let pMul = 1, lMul = 1, sbMul = lie.sbMul;
+if (dtT < -0.16) { const e = Math.min(1, (-dtT - 0.16) / 0.25); pMul = 1 - 0.10 * e; lMul = 1 - 0.32 * e; sbMul *= (1 - 0.65 * e); }
+else if (dtT > 0.16) { const e = Math.min(1, (dtT - 0.16) / 0.35); pMul = 1 - 0.26 * e; lMul = 1 - 0.12 * e; }
+const dead = 0.025, adx = Math.abs(dx);
+const bend = adx > dead ? (dx > 0 ? 1 : -1) * Math.min(1, (adx - dead) / 0.15) : 0;
+const spd = c.vMax * (0.28 + 0.72 * p) * (isTee ? 1.0 : lie.pwr) * pMul;
+const deg = Math.max(8, (c.deg + (isTee ? 0 : lie.loftAdd)) * lMul);
+const rad = deg * Math.PI / 180, th = yaw + bend * 0.06, vh = Math.cos(rad) * spd;
+_fpB.x = pos[0]; _fpB.y = pos[1] + 0.04; _fpB.z = pos[2];
+_fpB.vx = Math.cos(th) * vh; _fpB.vy = Math.sin(rad) * spd; _fpB.vz = Math.sin(th) * vh;
+_fpB.sb = c.sb * p * sbMul; _fpB.ss = bend * c.ss;
+_fpB.mode = 'air'; _fpB.club = clubId; _fpB.done = false; _fpB.holed = false;
+_fpB.water = false; _fpB.t = 0; _fpB.bounces = 0; _fpB.crownCD = 0; _fpB.lipCD = 0;
+_fpB.lastDry[0] = pos[0]; _fpB.lastDry[1] = pos[2];
+_fpEnv.gy = env.gy; _fpEnv.kindAt = env.kindAt; _fpEnv.trees = null;
+_fpEnv.hole = env.hole; _fpEnv.pin = null; _fpEnv.K = env.K; _fpEnv.N = env.N || 176;
+let tot = 0;
+for (let i = 0; i < 120; i++) {
+step(_fpB, wind, _fpEnv, _fpEv);
+if (_fpB.mode !== 'air' || _fpB.bounces > 0 || _fpB.done) break;
+_fpX[tot] = _fpB.x; _fpY[tot] = _fpB.y; _fpZ[tot] = _fpB.z;
+tot++;
+}
+const endI = Math.max(1, Math.floor(tot * 0.70));
+const n = Math.min(maxPts, endI);
+for (let k = 0; k < n; k++) {
+const ix = Math.min(endI - 1, Math.floor(((k + 1) / n) * endI));
+out[k][0] = _fpX[ix]; out[k][1] = _fpY[ix]; out[k][2] = _fpZ[ix];
+}
+return tot ? n : 0;
+}
+return { CLUBS, BOG_Y, DT, lieOf, windVec, greenDz, greenGrad, surfY, autoClub, allowedClub, sweetTime, launch, step, waterDrop, puttPreview, flightPreview };
 return { CLUBS, BOG_Y, DT, lieOf, windVec, greenDz, greenGrad, surfY, autoClub, allowedClub, sweetTime, launch, step, waterDrop, puttPreview };
 })();
 
@@ -1380,7 +1456,7 @@ g.hi = cl(idx, 0, HOLES.length - 1);
 const h = HOLES[g.hi];
 g.pin = (h.pins && h.pins.length) ? h.pins[Math.floor(hash2(g.hi, 41) * h.pins.length)] : h.green;
 g.free = !!freePlay;
-if (resetCard) { g.total = freePlay ? 0 : 77; g.scores = []; }
+if (resetCard) { g.total = freePlay ? 0 : 77; g.scores = []; g.holedCount = 0; }
 g.holeStr = 0; g.isTee = true;
 const ty = gy(h.tee[0], h.tee[1]);
 g.b = [h.tee[0], ty + 0.06, h.tee[1]];
@@ -1390,9 +1466,15 @@ g.club = P.autoClub(Math.hypot(g.pin[0] - g.b[0], g.pin[1] - g.b[2]), K.TURF, tr
 g.phys = null; g.trails = 0; g.fxT = -9; g.fxType = ''; g.fxPos = [0, 0, 0];
 g.monT = -1; g.demoShot = 0; g.penBeat = 0;
 const d0 = [Math.cos(g.yaw0), Math.sin(g.yaw0)], rt = [-d0[1], d0[0]];
-g.cam = [g.b[0] - d0[0] * 1.7 + rt[0] * 0.28, g.b[1] + 1.05, g.b[2] - d0[1] * 1.7 + rt[1] * 0.28];
-g.lk = [g.b[0] + d0[0] * 7, g.b[1] + 0.3, g.b[2] + d0[1] * 7];
-updateHud(g); go(0);
+const py = gy(g.pin[0], g.pin[1]) + P.greenDz(g.pin[0], g.pin[1], h);
+// (2 Dec) the green peek: start above the green looking at the pin, glide back to the ball (state 7)
+g.peekFrom = [g.pin[0] - d0[0] * 4.4, py + 4.4, g.pin[1] - d0[1] * 4.4];
+g.peekTo = [g.b[0] - d0[0] * 1.7 + rt[0] * 0.28, g.b[1] + 1.05, g.b[2] - d0[1] * 1.7 + rt[1] * 0.28];
+g.peekLk0 = [g.pin[0], py + 0.35, g.pin[1]];
+g.peekLk1 = [g.b[0] + d0[0] * 7, g.b[1] + 0.35, g.b[2] + d0[1] * 7];
+g.cam = g.peekFrom.slice();
+g.lk = g.peekLk0.slice();
+updateHud(g); go(7);
 }
 function updateHud(g) {
 const h = HOLES[g.hi], num = h.n || (g.hi + 1);
@@ -1403,11 +1485,12 @@ A.hud = g.free
 if (first('i')) {
 A.look = false; A.hint = '拖白球下拉挥杆，划屏瞄准';
 const g = A.g = {
-engaged: false, demo: false, hi: start3Idx, total: 77, holeStr: 0, free: false, scores: [],
+engaged: false, demo: false, hi: start3Idx, total: 77, holeStr: 0, free: false, scores: [], holedCount: 0,
 b: [0, 0, 0], pin: [0, 0], yaw0: 0, aim: 0, aim0: 0, aimDrag: false, pw: 0, dx: 0, holdT: 0,
 club: 0, isTee: true, phys: null, cam: [0, 0, 0], lk: [0, 0, 0], walkFrom: [0, 0, 0], walkTo: [0, 0, 0],
+peekFrom: [0, 0, 0], peekTo: [0, 0, 0], peekLk0: [0, 0, 0], peekLk1: [0, 0, 0],
 trail: Array.from({ length: 10 }, () => [0, 0, 0]), trailN: 0,
-prevPts: Array.from({ length: 6 }, () => [0, 0, 0]), prevN: 0,
+prevPts: Array.from({ length: 10 }, () => [0, 0, 0]), prevN: 0,
 fxT: -9, fxType: '', fxPos: [0, 0, 0], monT: -1, demoShot: 0, simAcc: 0, penBeat: 0
 };
 LF.golfUI.setHoles(HOLES);
@@ -1519,9 +1602,14 @@ g.pw = cl(rel.dy / 0.32, 0.12, 1); g.dx = cl(rel.dx, -0.22, 0.22); g.holdT = rel
 A.hint = ''; go(1); sfx('swish', g.club === 3 ? 0.35 : 0.8);
 }
 }
-// Partial curved putt preview while pulling back the putter
-g.prevN = (g.club === 3 && (pulling || g.demo) && g.pw > 0.05)
-? P.puttPreview(g.b, yaw, g.pw, env, g.prevPts, 6) : 0;
+// (2 Dec) while pulling back: the putt's curve on the green, or the first ~70% of the flight
+if ((pulling || g.demo) && g.pw > 0.05) {
+g.prevN = g.club === 3
+? P.puttPreview(g.b, yaw, g.pw, env, g.prevPts, 6)
+: P.flightPreview(g.b, yaw, g.club, g.pw, g.dx, g.holdT, kNow, g.isTee, wind, env, g.prevPts, 10);
+} else {
+g.prevN = 0;
+}
 }
 
 // ---- STATE 1: DOWNSWING & STRIKE ----
@@ -1555,8 +1643,15 @@ if (ev.sand) { sfx('puff', 0.7); g.fxT = t; g.fxType = 'sand'; g.fxPos = [g.phys
 if (ev.trunk) { sfx('wood', 0.85); A.shk = 0.04; }
 if (ev.leaves) { sfx('rustle', 0.75); g.fxT = t; g.fxType = 'leaf'; g.fxPos = [g.phys.x, g.phys.y, g.phys.z]; }
 if (ev.lip) sfx('tick', 0.75);
-if (ev.water) { sfx('plop', 0.9); sfx('splash', 0.9); g.fxT = t; g.fxType = 'water'; g.fxPos = [g.phys.x, g.phys.y, g.phys.z]; }
-if (ev.hole) { sfx('plop', 0.85); sfx('ting', 0.9); }
+if (ev.water) {
+sfx('plop', 0.9); sfx('splash', 0.9);
+if (LF.gameKit) LF.gameKit.miss('splash');
+g.fxT = t; g.fxType = 'water'; g.fxPos = [g.phys.x, g.phys.y, g.phys.z];
+}
+if (ev.hole) {
+sfx('plop', 0.85);
+if (LF.gameKit) LF.gameKit.hit(1.2, 'ting'); else sfx('ting', 0.9);
+}
 }
 g.b[0] = g.phys.x; g.b[1] = g.phys.y; g.b[2] = g.phys.z;
 // Record short white flight trail
@@ -1567,6 +1662,7 @@ if (g.phys.done) {
 if (g.phys.holed) {
 if (g.demo && g.total < 90) g.total = 90; // idle viewer never contradicts the poem
 g.scores.push(g.holeStr);
+g.holedCount = (g.holedCount || 0) + 1;
 const relPar = g.holeStr - h.par;
 const tag = relPar <= -2 ? '老鹰！' : relPar === -1 ? '小鸟！' : relPar === 0 ? '标准杆。' : relPar === 1 ? '柏忌。' : `＋${relPar}。`;
 A.hud = g.free ? `${cn(g.holeStr)}击 ${tag}` : `第${cn(h.n || g.hi + 1)}穴${cn(g.holeStr)}击 共${cn(g.total)}击`;
@@ -1631,10 +1727,21 @@ go(6);
 
 // ---- STATE 6: ROUND FINALE & POEM VERSE ----
 else if (A.s === 6) {
-if (st > 2.4 && first('poem')) {
-A.hud = '独行十八穴，犹未能减于九十击焉。';
-A.look = true; end(7);
+if (st > 2.0 && first('poem')) {
+const line = '独行十八穴，犹未能减于九十击焉。';
+A.hud = line; A.look = true; end(7);   // (integration) the camera's slow lift keeps its seven seconds; the card shows over it
+if (LF.gameKit) LF.gameKit.result({ key: 'm6', score: g.free ? g.total : g.total - 77, unit: '杆', better: 'low', ok: (g.holedCount || 0) >= 3, line: line });
 }
+}
+
+// ---- STATE 7: GREEN PEEK (2 Dec: 1.2 s from above the green back to the ball; a touch skips it) ----
+else if (A.s === 7) {
+const u = cl(st / 1.2, 0, 1), w = ease(u), lift = Math.sin(u * Math.PI) * 1.4;
+for (let i = 0; i < 3; i++) {
+g.cam[i] = lerp(g.peekFrom[i], g.peekTo[i], w) + (i === 1 ? lift : 0);
+g.lk[i] = lerp(g.peekLk0[i], g.peekLk1[i], w);
+}
+if (u >= 1 || (st > 0.14 && userInput)) go(0);
 }
 
 // ---- CAMERA CHOREOGRAPHY ----
@@ -1657,7 +1764,7 @@ for (let i = 0; i < 3; i++) g.lk[i] += (g.b[i] - g.lk[i]) * Math.min(1, dt * 8);
 } else if (A.s === 4) {
 const wantL = [g.b[0] + d0[0] * 4, g.b[1] + 0.3, g.b[2] + d0[1] * 4];
 for (let i = 0; i < 3; i++) g.lk[i] += (wantL[i] - g.lk[i]) * Math.min(1, dt * 7);
-} else if (A.s >= 5) {
+} else if (A.s === 5 || A.s === 6) {
 const lift = A.s === 6 ? ease(cl(st / 4.5, 0, 1)) : 0;
 const py = gy(g.pin[0], g.pin[1]);
 const wantC = [g.pin[0] - d0[0] * (3.2 + 4.5 * lift) + rt[0] * 1.1, py + 0.85 + 2.8 * lift, g.pin[1] - d0[1] * (3.2 + 4.5 * lift) + rt[1] * 1.1];
@@ -1666,9 +1773,18 @@ for (let i = 0; i < 3; i++) { g.cam[i] += (wantC[i] - g.cam[i]) * Math.min(1, dt
 }
 eye(g.cam[0], g.cam[1], g.cam[2], g.lk[0], g.lk[1], g.lk[2]);
 
+// (2 Dec) the pin beacon: where the hole is and how far, whatever stands in the way; gone once you are putting
+if (LF.gameKit && (A.s === 0 || A.s === 1 || A.s === 4 || A.s === 7)) {
+const hideClose = kNow === K.GREEN && distPin <= 3.5;
+if (!hideClose) {
+const pyM = gy(g.pin[0], g.pin[1]) + P.greenDz(g.pin[0], g.pin[1], h);
+LF.gameKit.marker(g.pin[0], pyM + 1.55, g.pin[1], Math.max(1, Math.round(distPin)) + ' 码', '#f4efe4');
+}
+}
+
 // Sync minimal DOM UI
 LF.golfUI.sync({
-visible: A.s < 6,
+visible: A.s !== 6,
 club: g.club,
 allowed: [0, 1, 2, 3].map(id => P.allowedClub(id, kNow, g.isTee, K)),
 pulling: pulling && g.pw > 0.03, pw: g.pw, dx: g.dx, sweet: isSweet, late: isLate
@@ -1686,12 +1802,12 @@ const WHT = [1, 1, 1], BLK = [.08, .08, .1], SHD = [.07, .1, .07], SKIN = [.88, 
 GREY = [.32, .34, .37], RED = [.82, .16, .14], WOOD = [.38, .25, .14], OR = [.96, .46, .08];
 const byG = gy(g.b[0], g.b[2]), py = gy(g.pin[0], g.pin[1]) + P.greenDz(g.pin[0], g.pin[1], h);
 
-// 1. Ball, shadow, tee peg (3 boxes)
-if (A.s < 5 && !(g.phys && g.phys.water)) {
+// 1. Ball, shadow, tee peg (3 boxes); also during the green peek (state 7)
+if ((A.s < 5 || A.s === 7) && !(g.phys && g.phys.water)) {
 M.box(g.b[0], byG + 0.014, g.b[2], 0.12, 0.015, 0.12, SHD);
 M.box(g.b[0], g.b[1] + 0.03, g.b[2], 0.13, 0.13, 0.13, WHT);
 }
-if (g.isTee && A.s < 2) M.box(g.b[0], byG + 0.03, g.b[2], 0.03, 0.06, 0.03, RED);
+if (g.isTee && (A.s < 2 || A.s === 7)) M.box(g.b[0], byG + 0.03, g.b[2], 0.03, 0.06, 0.03, RED);
 
 // 2. Cup with crisp white rim slivers (5 boxes) + fluttering/tended flagstick (3 boxes)
 M.box(g.pin[0], py + 0.008, g.pin[1], 0.20, 0.016, 0.20, [.03, .05, .03]);
@@ -1756,17 +1872,13 @@ G.pt(mx, gy(mx, mz) + P.greenDz(mx, mz, h) + 0.06, mz, 0.28, 0.85, 1.0, 0.82, a)
 }
 }
 }
-if (A.s === 0 && (pulling || g.demo) && g.pw > 0.04) {
-if (g.club === 3) {
+if (A.s === 0 && (pulling || g.demo) && g.pw > 0.04) {   // (2 Dec) the dotted flight (or the putt's curve), fading toward its end
+const isPutt = g.club === 3;
 for (let k = 0; k < g.prevN; k++) {
-const pt = g.prevPts[k], a = 0.85 * (1 - k / (g.prevN + 1));
-G.pt(pt[0], pt[1], pt[2], 0.34, 1, 0.92, 0.45, a);
-}
-} else {
-for (let k = 1; k <= 5; k++) {
-const hot = k / 5 <= g.pw + 0.02;
-G.pt(g.b[0] + d0[0] * k * 1.25, byG + 0.1, g.b[2] + d0[1] * k * 1.25, 0.42, 1, hot ? 0.76 : 1, hot ? 0.28 : 1, hot ? 0.9 : 0.4);
-}
+const pt = g.prevPts[k];
+const fade = 1 - k / (g.prevN + 1);
+const sz = isPutt ? 0.34 : 0.38 * (0.65 + 0.35 * fade);
+G.pt(pt[0], pt[1], pt[2], sz, 1, isPutt ? 0.92 : 0.88, isPutt ? 0.45 : 0.62, 0.88 * fade);
 }
 }
 // Flight trail & ambient wind motes
@@ -3248,22 +3360,24 @@ LF.scoot = { taken: -1, mine: null };
 let RM = null;
 function rideMap() {
   if (RM) return RM;
-  const { N, h, flag, rnd, B, bridge: b, trees, F } = LF, NN = N * N, top = new Float32Array(NN), ok = new Uint8Array(NN), rg = new Float32Array(NN), solid = new Uint8Array(NN), wtop = new Float32Array(NN), obs = new Map(), RO = [];
+  const { N, flag, rnd, B, bridge: b, trees, F } = LF, NN = N * N, top = new Float32Array(NN), ok = new Uint8Array(NN), rg = new Float32Array(NN), solid = new Uint8Array(NN), wtop = new Float32Array(NN), obs = new Map(), RO = [];
   RO[K.ROAD] = 0; RO[K.COURT] = 0; RO[K.PAVE] = .02; RO[K.TRACK] = .05; RO[K.TRAIL] = .25; RO[K.GREEN] = .25; RO[K.TURF] = .35; RO[K.GRASS] = .45; RO[K.SAND] = .8; RO[K.WOODS] = .65; RO[K.PRAIRIE] = .6;
-  for (let c = 0; c < NN; c++) { top[c] = h[c]; const r = RO[kind[c]]; if (r !== undefined) { ok[c] = 1; rg[c] = kind[c] === K.GRASS && (flag[c] & (F.TOWN | F.LAWN)) ? .32 : r; } }
+  for (let c = 0; c < NN; c++) { top[c] = LF.gy(c % N + .5, (c / N | 0) + .5); const r = RO[kind[c]];   // (smooth ground) the shared ground at the cell's centre
+    if (r !== undefined) { ok[c] = 1; rg[c] = kind[c] === K.GRASS && (flag[c] & (F.TOWN | F.LAWN)) ? .32 : r; } }
   const decks = [{ x0: b.i0, x1: b.i1, z0: b.j + .08, z1: b.j + 1.92, y: x => b.yAt(x) + .04 }];
   const r = B.rec;   // houses, halls, walls and stands: whatever stands across most of a cell at a rider's height
   for (let q = 0; q < r.length; q += 6) { const x0 = r[q], y0 = r[q + 1], z0 = r[q + 2], x1 = r[q + 3], y1 = r[q + 4], z1 = r[q + 5];
     if (x0 >= b.i0 - .3 && x1 <= b.i1 + .3 && z0 >= b.j - .6 && z1 <= b.j + 2.6) continue;   // the road bridge is ridden on, not round
     for (let j = Math.max(0, Math.floor(z0)); j <= Math.min(N - 1, Math.floor(z1 - 1e-6)); j++) for (let i = Math.max(0, Math.floor(x0)); i <= Math.min(N - 1, Math.floor(x1 - 1e-6)); i++) {
-      const c = I(i, j), g = h[c], ox = Math.min(x1, i + 1) - Math.max(x0, i), oz = Math.min(z1, j + 1) - Math.max(z0, j); if (ox * oz >= .3 && y0 < g + 1.3 && y1 > g + .35) { solid[c] = 1; wtop[c] = Math.max(wtop[c], y1); } } }
+      const c = I(i, j), g = top[c], ox = Math.min(x1, i + 1) - Math.max(x0, i), oz = Math.min(z1, j + 1) - Math.max(z0, j); if (ox * oz >= .3 && y0 < g + 1.3 && y1 > g + .35) { solid[c] = 1; wtop[c] = Math.max(wtop[c], y1); } } }
   const ob = (x, z, rr, y) => { const c = I(Math.floor(x), Math.floor(z)); let a = obs.get(c); if (!a) obs.set(c, a = []); a.push([x, z, rr, y]); };
   for (const t of trees) ob(t.x, t.z, t.type === 7 ? 1.45 : t.type === 4 ? t.r * .8 : .45 * Math.max(.8, t.r / 2.2), t.y);   // trunks; a spruce or a redbud by its low crown
-  for (let c = 0; c < NN; c++) if ((flag[c] & F.SLOPE) && (flag[c] & F.RIGHT) && rnd[c] <= .016) ob(c % N + .5, (c / N | 0) + .5, .7 * (1.2 + rnd[c] * 60), h[c]);   // the boulders on the bluff
+  for (let c = 0; c < NN; c++) if ((flag[c] & F.SLOPE) && (flag[c] & F.RIGHT) && rnd[c] <= .016) ob(c % N + .5, (c / N | 0) + .5, .7 * (1.2 + rnd[c] * 60), top[c]);   // the boulders on the bluff
   for (const l of LF.lamps) ob(l[0], l[2], .12, l[1] - 2.45);
-  for (const f of LF.fences || []) { const L = Math.hypot(f[2] - f[0], f[3] - f[1]); for (let u = 0; u <= L; u += .45) { const x = lerp(f[0], f[2], u / L), z = lerp(f[1], f[3], u / L); ob(x, z, .16, h[I(Math.floor(x), Math.floor(z))]); } }   // the farm's fences
+  for (const f of LF.fences || []) { const L = Math.hypot(f[2] - f[0], f[3] - f[1]); for (let u = 0; u <= L; u += .45) { const x = lerp(f[0], f[2], u / L), z = lerp(f[1], f[3], u / L); ob(x, z, .16, LF.gy(x, z)); } }   // the farm's fences
   RM = { top, ok, rg, solid, wtop, obs, decks };
-  const free = (i, j) => { const c0 = I(i, j); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = I(i + di, j + dj); if (!ok[c] || solid[c] || top[c] !== top[c0] || kind[c] === K.ROAD) return false; }
+  const flatTol = LF.SM && LF.SM.smooth ? .35 : 0;   // (smooth ground) a corral may sit on a gentle slope
+  const free = (i, j) => { const c0 = I(i, j); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = I(i + di, j + dj); if (!ok[c] || solid[c] || Math.abs(top[c] - top[c0]) > flatTol || kind[c] === K.ROAD) return false; }
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = obs.get(I(i + di, j + dj)); if (a && a.some(o => Math.hypot(o[0] - i - .5, o[1] - j - .5) < o[2] + .9)) return false; } return true; };
   const clear = (x, z, hd) => { for (let d = 1; d <= 5; d++) { const px = x + Math.cos(hd) * d, pz = z + Math.sin(hd) * d, c = I(Math.floor(px), Math.floor(pz)); if (!ok[c] || solid[c] || Math.abs(top[c] - top[I(Math.floor(x), Math.floor(z))]) > 1) return false; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = obs.get(I(Math.floor(px) + di, Math.floor(pz) + dj)); if (a && a.some(o => Math.hypot(o[0] - px, o[1] - pz) < o[2] + .6)) return false; } } return true; };   // and the way ahead of it open, so a ride starts on a clear road
   RM.corrals = CORRALS.map(([x, z, hd]) => { let best = null, bd = 1e9; for (let dj = -5; dj <= 5; dj++) for (let di = -5; di <= 5; di++) { const i = Math.floor(x) + di, j = Math.floor(z) + dj; if (i < 3 || j < 3 || i > N - 4 || j > N - 4 || !free(i, j) || !clear(i + .5, j + .5, hd)) continue; const d = di * di + dj * dj; if (d < bd) { bd = d; best = [i + .5, j + .5]; } }
@@ -8761,352 +8875,480 @@ LF.runAct = function () { A = LF.act; st = A.st; GS = LF.g; TAP = GS.tap; REL = 
 
 // ======== (round 8) second games, one per month that has one; each registers itself in LF.actKinds ========
 // ---------- 四月 赛车: Purdue Grand Prix three-lap sprint on the small oval
-function kartRace() {
+// zero-allocation scratch points for kartRace
+const _kMe = [0, 0, 0], _kAh = [0, 0, 0], _kPt = [0, 0, 0], _kPt2 = [0, 0, 0];
+
+function kartRace() {   // (2 Dec, Gemini Neon) a race: grid start, eight rivals that race and bump, drafting, a track you can leave, a finishing place
   const kt = LF.kart || { x0: 51, x1: 57, z: 53, y: 24 };
   const y = kt.y, t = A.t, dt = A.dt;
   const Lk = Math.max(1, kt.x1 - kt.x0);
   const TR = 2.65, arcTurn = Math.PI * TR;
   const per = 2 * Lk + 2 * arcTurn;
   const LAPS = 3;
+  const ROAD_IN = -0.95, ROAD_OUT = 0.85, OFF_MIN = -2.0, OFF_MAX = 1.3;
 
-  // Parameterize distance s along a closed oval loop at lateral offset off (positive = outward)
-  const loopPt = (sMod, off) => {
+  // distance s along the oval and lateral offset off → out = [x, z, heading]
+  const loopPt = (sMod, off, out) => {
     let s = ((sMod % per) + per) % per;
-    if (s < Lk) {
-      const x = kt.x0 + s, z = kt.z + TR + off;
-      return [x, z, 0];
-    }
+    if (s < Lk) { out[0] = kt.x0 + s; out[1] = kt.z + TR + off; out[2] = 0; return out; }
     s -= Lk;
-    if (s < arcTurn) {
-      const an = s / TR, r = TR + off;
-      const x = kt.x1 + Math.sin(an) * r, z = kt.z + Math.cos(an) * r;
-      return [x, z, -an];
-    }
+    if (s < arcTurn) { const an = s / TR, r = TR + off; out[0] = kt.x1 + Math.sin(an) * r; out[1] = kt.z + Math.cos(an) * r; out[2] = -an; return out; }
     s -= arcTurn;
-    if (s < Lk) {
-      const x = kt.x1 - s, z = kt.z - TR - off;
-      return [x, z, Math.PI];
-    }
+    if (s < Lk) { out[0] = kt.x1 - s; out[1] = kt.z - TR - off; out[2] = Math.PI; return out; }
     s -= Lk;
     const an = s / TR, r = TR + off;
-    const x = kt.x0 - Math.sin(an) * r, z = kt.z - Math.cos(an) * r;
-    return [x, z, Math.PI - an];
+    out[0] = kt.x0 - Math.sin(an) * r; out[1] = kt.z - Math.cos(an) * r; out[2] = Math.PI - an; return out;
   };
 
-  // --- 1. State & three-lap race progression
+  // --- 1. Grid start & race init
   if (first('i')) {
-    A.hint = '左右拖：转向'; A.look = false; A.clock = 14;
-    A.sPos = 1.2; A.off = 0; A.vOff = 0; A.spd = 5.4;
-    A.lap = 1; A.dist = 0; A.steer = 0; A.boost = 0; A.hud = '春阳试轮，三匝争先。';
-    end(28);
+    A.hint = '左右拖：转向 · 点一下：加速'; A.look = false; A.clock = 14;
+    A.ezk = LF.gameKit ? LF.gameKit.ease('kart') : 1;
+    A.cd = 1.8; A.cdBeat = 4; A.go = false;
+    A.sPos = 0.0; A.dist = 0.0; A.off = 0.0; A.vOff = 0; A.spd = 0;
+    A.lap = 1; A.place = 6; A.prevPlace = 6; A.finPlace = 6;
+    A.steer = 0; A.boost = 0; A.boostCD = 0; A.draft = 0;
+    A.kerbT = 0; A.passCue = 0; A.passes = 0; A.bumps = 0;
+    A.hud = '发车 · 三';
+    // eight rivals on a staggered two-by-two grid: five ahead (P1..P5), three behind (P7..P9)
+    const gridS = [4.7, 3.8, 2.9, 2.0, 1.1, -0.9, -1.8, -2.7];
+    const gridO = [-0.46, 0.36, -0.42, 0.38, -0.36, 0.34, -0.44, 0.36];
+    const baseS = [6.08, 5.96, 5.86, 5.76, 5.66, 5.56, 5.44, 5.34];   // (2 Dec, tuning) faster leaders, so an idle player falls back
+    const easeMul = A.ezk > 1 ? 0.985 : 1.0;
+    A.riv = [];
+    for (let k = 0; k < 8; k++) A.riv.push({ s: gridS[k], off: gridO[k], tOff: gridO[k], vOff: 0, spd: 0, base: baseS[k] * easeMul, col: SHIRT[k % 8], laneT: 0.7 + k * 0.25, bumpCD: 0, x: 0, z: 0, hd: 0 });
+    end(34);
   }
 
+  const ezk = A.ezk || 1;
   const sx = GS.down ? cl(GS.dx * 3.8, -1, 1) : 0;
-  const tapBoost = TAP ? 1 : 0;
-  if (tapBoost) A.boost = Math.min(1, A.boost + .55);
-  A.boost = Math.max(0, A.boost - dt * .45);
+  A.boostCD = Math.max(0, A.boostCD - dt);
+  if (A.go && A.s === 0 && TAP && A.boostCD <= 0) { A.boost = 1.0; A.boostCD = 1.8; sfx('whoosh', .45); }
+  A.boost = Math.max(0, A.boost - dt * 1.4);
+  A.passCue = Math.max(0, A.passCue - dt);
 
-  if (A.s === 0) {
-    // Steer laterally across the track line; idle gently holds a racing line
-    const targetVOff = GS.down ? sx * 2.4 : Math.sin(t * .9) * .35;
-    A.vOff += (targetVOff - A.vOff) * Math.min(1, dt * 6);
-    A.off = cl(A.off + A.vOff * dt, -.65, .75);
-    A.steer += ((GS.down ? -sx * .48 : Math.sin(t * .9) * .08) - A.steer) * Math.min(1, dt * 8);
+  let offTrack = false, onKerb = false;
 
-    // Slight slipstream/boost near rivals on turns & straights
-    const targetSpd = 5.6 + A.boost * 1.9 + (GS.down && GS.dy < -.04 ? 1.1 : 0);
-    A.spd += (targetSpd - A.spd) * Math.min(1, dt * 3.2);
-
-    const ds = A.spd * dt;
-    A.sPos += ds;
-    A.dist += ds;
-    const curLap = Math.min(LAPS, Math.floor(A.dist / per) + 1);
-    if (curLap > A.lap) {
-      A.lap = curLap;
-      sfx('tick', .5);
-      A.hud = A.lap === LAPS ? '最后一匝，切弯反超。' : `第${A.lap}匝，稳线加速。`;
+  // --- 2. Countdown & racing physics
+  if (A.s === 0 && !A.go) {
+    A.cd -= dt;
+    const beat = Math.ceil(A.cd / 0.6);
+    if (beat < A.cdBeat && beat > 0) { A.cdBeat = beat; sfx('tick', .65); A.hud = '发车 · ' + (beat === 3 ? '三' : beat === 2 ? '二' : '一'); }
+    A.steer += ((GS.down ? sx * 0.42 : 0) - A.steer) * Math.min(1, dt * 8);
+    if (A.cd <= 0) {
+      A.go = true; A.spd = 2.6;
+      for (let k = 0; k < 8; k++) A.riv[k].spd = 2.4 + (k % 3) * 0.12;
+      sfx('whistle', .7);
+      A.hud = '第1/3圈 第6/9名';
     }
+  } else if (A.s === 0) {
+    // the player's steering and lateral bounds
+    const targetVOff = GS.down ? sx * 2.6 : 0;
+    A.vOff += (targetVOff - A.vOff) * Math.min(1, dt * 7.5);
+    A.off = cl(A.off + A.vOff * dt, OFF_MIN, OFF_MAX);
+    A.steer += ((GS.down ? sx * 0.48 : 0) - A.steer) * Math.min(1, dt * 10);
+
+    offTrack = A.off < ROAD_IN || A.off > ROAD_OUT;
+    onKerb = Math.abs(A.off - (-0.98)) < 0.16 || Math.abs(A.off - 0.88) < 0.16;
+    if (onKerb && A.spd > 2.2) { A.kerbT += dt; if (A.kerbT >= 0.09) { A.kerbT = 0; sfx('tick', .32); } }
+    else A.kerbT = 0;
+
+    // a tow behind any rival 0.68..1.85 ahead in the same line
+    let drafting = false;
+    if (!offTrack) {
+      for (let k = 0; k < 8; k++) { const r = A.riv[k], gap = r.s - A.dist; if (gap > 0.68 && gap < 1.85 && Math.abs(r.off - A.off) < 0.52) { drafting = true; break; } }
+    }
+    A.draft = drafting ? Math.min(1, A.draft + dt * 1.8) : Math.max(0, A.draft - dt * 0.85);
+
+    const towBonus = 1 + (ezk > 1 ? 0.22 : 0.18) * A.draft;   // (tuning) the player's own pace is below the field's; the tow is what wins
+    const surfMul = offTrack ? 0.62 : 1.0;
+    const targetSpd = (5.48 * towBonus + A.boost * 1.15) * surfMul;
+    A.spd += (targetSpd - A.spd) * Math.min(1, dt * (offTrack ? 5.5 : 3.2));
+
+    // arc length: the inside line is shorter in the turns
+    const sModP = ((A.sPos % per) + per) % per;
+    const inTurn = (sModP >= Lk && sModP < Lk + arcTurn) || sModP >= 2 * Lk + arcTurn;
+    const pathScale = inTurn ? 1 + (TR / Math.max(1.2, TR + A.off) - 1) * 0.35 : 1.0;   // (tuning) a modest inside-line edge (~8%, was 28%)
+    const ds = A.spd * pathScale * dt;
+    A.sPos += ds; A.dist += ds;
+
+    // the rivals: rubber band, lane choice, passing
+    for (let k = 0; k < 8; k++) {
+      const r = A.riv[k];
+      r.bumpCD = Math.max(0, r.bumpCD - dt);
+      r.laneT -= dt;
+      const gap = r.s - A.dist;   // the rubber band keeps the pack racing near the player
+      let rb = 0;   // (tuning) a loose band: the leaders can pull away from an idle player
+      if (gap < -2.4) rb = cl((-gap - 2.4) * 0.12, 0, 0.55);
+      else if (gap > 7.5) rb = -cl((gap - 7.5) * 0.10, 0, 0.45);
+      const rOffTrack = r.off < ROAD_IN || r.off > ROAD_OUT;
+      const rTarget = (r.base + rb) * (rOffTrack ? 0.68 : 1.0);
+      r.spd += (rTarget - r.spd) * Math.min(1, dt * 3.0);
+      if (r.laneT <= 0) {   // look ahead for a slower kart in the same lane, and pull out to pass it
+        r.laneT = 0.55 + hash2(k, Math.floor(t * 2)) * 0.7;
+        let blocked = false, blkOff = 0;
+        if (A.dist > r.s && A.dist - r.s < 1.9 && Math.abs(A.off - r.off) < 0.55) { blocked = true; blkOff = A.off; }
+        else {
+          for (let j = 0; j < 8; j++) { if (j === k) continue; const o = A.riv[j]; if (o.s > r.s && o.s - r.s < 1.9 && Math.abs(o.off - r.off) < 0.52) { blocked = true; blkOff = o.off; break; } }
+        }
+        if (blocked) r.tOff = blkOff > -0.05 ? -0.58 : 0.48;
+        else {
+          const rsMod = ((r.s % per) + per) % per;
+          const rTurn = (rsMod >= Lk && rsMod < Lk + arcTurn) || rsMod >= 2 * Lk + arcTurn;
+          r.tOff = rTurn ? -0.52 + (k % 3) * 0.28 : -0.45 + (k % 4) * 0.30;
+        }
+      }
+      r.vOff += (cl((r.tOff - r.off) * 3.2, -1.8, 1.8) - r.vOff) * Math.min(1, dt * 5.0);
+      r.off = cl(r.off + r.vOff * dt, ROAD_IN - 0.18, ROAD_OUT + 0.18);
+      const rsMod = ((r.s % per) + per) % per;
+      const rTurn = (rsMod >= Lk && rsMod < Lk + arcTurn) || rsMod >= 2 * Lk + arcTurn;
+      r.s += r.spd * (rTurn ? TR / Math.max(1.2, TR + r.off) : 1.0) * dt;
+    }
+
+    // world positions for the collision checks
+    loopPt(A.sPos, A.off, _kMe);
+    for (let k = 0; k < 8; k++) { const r = A.riv[k]; loopPt(r.s, r.off, _kPt); r.x = _kPt[0]; r.z = _kPt[1]; r.hd = _kPt[2]; }
+
+    // the player against the rivals, radius 0.65
+    for (let k = 0; k < 8; k++) {
+      const r = A.riv[k];
+      if (r.bumpCD > 0) continue;
+      // (integration) contact by the karts' shape, not a .65 circle: a kart is .54 long and .36 wide, and with the rivals' lanes .3 apart
+      // a circle kept the whole pack touching (14 to 26 bumps a race); now an ellipse .58 along the track and .40 across it
+      let dS = r.s - A.dist; dS -= Math.round(dS / per) * per;
+      const dO = r.off - A.off, q = Math.hypot(dS / 0.58, dO / 0.40), d = 0.65 * q;
+      if (q < 1) {
+        r.bumpCD = 0.28; A.bumps++;
+        if (Math.abs(dS) > Math.abs(dO) * 1.15) {   // a bump from behind
+          if (dS > 0) {   // the player runs into a rival
+            A.spd *= 0.80; r.spd = Math.min(r.spd + 0.65, 7.2);
+            A.shk = Math.max(A.shk || 0, 0.045); sfx('thud', .75);
+          } else {   // a rival punts the player
+            r.spd *= 0.80; A.spd *= 0.94; A.vOff += (dO >= 0 ? -1.1 : 1.1);   // (tuning) no free speed from a punt
+            A.shk = Math.max(A.shk || 0, 0.06);
+            if (LF.gameKit) LF.gameKit.miss('thud'); else sfx('thud', .8);
+          }
+        } else {   // side by side: push both apart, the outer kart wide
+          const push = (0.65 - d) * 0.65 + 0.10;
+          const pOut = A.off >= r.off;
+          if (pOut) {
+            A.off = cl(A.off + push * 0.85, OFF_MIN, OFF_MAX); A.vOff += 1.55;
+            r.off = cl(r.off - push * 0.4, ROAD_IN - 0.15, ROAD_OUT + 0.15); r.vOff -= 0.9;
+            if (LF.gameKit) LF.gameKit.miss('thud'); else sfx('thud', .75);
+          } else {
+            A.off = cl(A.off - push * 0.45, OFF_MIN, OFF_MAX); A.vOff -= 0.95;
+            r.off = cl(r.off + push * 0.85, ROAD_IN - 0.15, ROAD_OUT + 0.25); r.vOff += 1.5;
+            A.shk = Math.max(A.shk || 0, 0.04); sfx('thud', .65);
+          }
+          A.spd *= 0.93; r.spd *= 0.93;
+        }
+      }
+    }
+
+    // a light separation between rivals so the pack doesn't stack
+    for (let i = 0; i < 8; i++) {
+      const a = A.riv[i];
+      for (let j = i + 1; j < 8; j++) {
+        const b = A.riv[j];
+        let gS = a.s - b.s; gS -= Math.round(gS / per) * per;   // (integration) the same shape as the player's contact
+        if (Math.hypot(gS / 0.56, (a.off - b.off) / 0.38) < 1) {
+          const sgn = a.off >= b.off ? 1 : -1;
+          a.off = cl(a.off + sgn * 0.08, ROAD_IN - 0.15, ROAD_OUT + 0.15);
+          b.off = cl(b.off - sgn * 0.08, ROAD_IN - 0.15, ROAD_OUT + 0.15);
+          if (a.s < b.s) a.spd *= 0.95; else b.spd *= 0.95;
+        }
+      }
+    }
+
+    // place and lap
+    let pl = 1;
+    for (let k = 0; k < 8; k++) if (A.riv[k].s > A.dist) pl++;
+    A.place = pl;
+    if (pl < A.prevPlace && st > 2.0) { A.passes++; A.passCue = 0.85; sfx('whoosh', .55); }
+    A.prevPlace = pl;
+    const curLap = Math.min(LAPS, Math.floor(A.dist / per) + 1);
+    if (curLap > A.lap) { A.lap = curLap; sfx('tick', .6); }
+
+    // the live HUD: lap, place and one short cue
+    const tag = A.passCue > 0 ? ' · 超车' : (A.draft > 0.35 ? ' · 尾流' : (offTrack ? ' · 偏出' : ''));
+    A.hud = `第${A.lap}/${LAPS}圈 第${A.place}/9名${tag}`;
+
+    // the finish after three laps
     if (A.dist >= per * LAPS) {
+      A.finPlace = A.place;
       go(1); A.hint = ''; A.look = true;
-      A.hud = '轮驰春郊，风逐电掣，争先于曲直之间。';
-      sfx('cheer', .6);
+      const line = '轮驰春郊，风逐电掣，争先于曲直之间。';
+      A.hud = `第${cn(A.finPlace)}名 · ${line}`;
+      sfx('cheer', .7);
+      end(5.5);
+      if (LF.gameKit) {
+        if (A.finPlace <= 3) LF.gameKit.hit(1.1, 'cheer');
+        LF.gameKit.result({ key: 'kart', score: A.finPlace, unit: '名', better: 'low', ok: A.finPlace <= 3, line: line });
+        A.hud = `第${cn(A.finPlace)}名 · ${line}`;   // (integration) result() puts the bare line on the HUD; keep the place, which the 看一遍 has no card for
+      }
     }
   } else {
-    // Cool-down roll after crossing the finish line
-    A.spd = Math.max(0, A.spd - dt * 2.2);
+    // the cool-down roll after the finish
+    A.spd = Math.max(0, A.spd - dt * 2.4);
     A.sPos += A.spd * dt;
     A.steer *= Math.exp(-dt * 5);
+    for (let k = 0; k < 8; k++) { const r = A.riv[k]; r.spd = Math.max(0, r.spd - dt * 1.8); r.s += r.spd * dt; }
   }
 
-  // --- 2. Low cockpit camera, speed FOV & compact wheel/hands for 390px phone
-  const me = loopPt(A.sPos, A.off);
-  const ahead = loopPt(A.sPos + 3.2, A.off * .85);
-  const hd = Math.atan2(ahead[1] - me[1], ahead[0] - me[0]);
-  const spdNorm = cl((A.spd - 4) / 4.5, 0, 1);
-  LF.fpFov = 8 * spdNorm;
-  LF.fpRoll = -A.steer * .12 * spdNorm;
+  // --- 3. The raised seat eye, the kart's nose, the turning front wheels and the hands
+  loopPt(A.sPos, A.off, _kMe);
+  loopPt(A.sPos + 3.8, A.off * 0.88, _kAh);
+  const hd = Math.atan2(_kAh[1] - _kMe[1], _kAh[0] - _kMe[0]);
+  const ch = Math.cos(hd), sh = Math.sin(hd);
+  const spdNorm = cl((A.spd - 3.0) / 4.2, 0, 1);
+  LF.fpFov = 9 * spdNorm + A.draft * 3.5;
+  LF.fpRoll = A.steer * 0.09 * spdNorm;
+  const kerbBob = onKerb && A.spd > 2 ? Math.sin(t * 58) * 0.016 : 0;
+  const grassBob = offTrack && A.spd > 1.5 ? Math.sin(t * 42) * 0.018 : 0;
+  const camBob = Math.sin(t * 26) * 0.008 * spdNorm + kerbBob + grassBob;
+  eye(_kMe[0] - ch * 0.14, y + 0.76 + camBob, _kMe[1] - sh * 0.14, _kAh[0], y + 0.34, _kAh[1]);
 
-  const camBob = Math.sin(t * 26) * .01 * spdNorm;
-  eye(me[0], y + .44 + camBob, me[1], ahead[0], y + .42, ahead[1]);
-
-  // Compact steering wheel & small gloved hands in lower view
-  const wh = vs(0, -.25, .46);
-  const yaw = -Math.atan2(F[2], F[0]);
-  M.box(wh[0], wh[1], wh[2], .14, .025, .14, [.16, .16, .18], yaw, .35, A.steer);
-  for (const d of [-1, 1]) {
-    const hp = vs(d * .075, -.25 + d * A.steer * .03, .47);
-    M.box(hp[0], hp[1], hp[2], .042, .036, .048, [.24, .26, .32], yaw, .2, A.steer);
+  // the kart's own nose, front axle and two front wheels, at the bottom of a phone screen
+  const kYaw = -hd;
+  const nx = _kMe[0] + ch * 0.62, nz = _kMe[1] + sh * 0.62;
+  M.box(nx, y + 0.16, nz, 0.44, 0.12, 0.24, [.76, .2, .16], kYaw);
+  M.box(nx + ch * 0.22, y + 0.13, nz + sh * 0.22, 0.12, 0.09, 0.20, [.92, .9, .84], kYaw);
+  M.box(nx - ch * 0.02, y + 0.11, nz - sh * 0.02, 0.06, 0.05, 0.56, [.2, .22, .24], kYaw);
+  const wYaw = kYaw - A.steer * 0.75;
+  for (const side of [-1, 1]) {
+    const wx = nx - sh * (side * 0.30), wz = nz + ch * (side * 0.30);
+    M.box(wx, y + 0.10, wz, 0.21, 0.18, 0.12, [.1, .1, .12], wYaw);
+    M.box(wx, y + 0.10, wz, 0.09, 0.09, 0.13, [.68, .66, .62], wYaw);
   }
 
-  // Subtle corner/acceleration dust puffs
-  if (A.spd > 4.5 && (Math.abs(A.steer) > .14 || A.boost > .2)) {
+  // (tuning) no steering wheel or hands: the dark plate hid the nose; the nose and the front wheels show the steer
+
+  // wind streaks while in a tow
+  if (A.draft > 0.25 && A.s === 0) {
+    for (let k = 0; k < 4; k++) {
+      const side = k % 2 ? 1 : -1, ph = fr(t * 3.8 + k * 0.25);
+      const sp = vs(side * (0.38 + (k >> 1) * 0.14), -0.08 + (k >> 1) * 0.16, 2.2 - ph * 1.7);
+      G.pt(sp[0], sp[1], sp[2], 0.07, 0.94, 0.96, 1.0, A.draft * (1 - ph) * 0.75);
+    }
+  }
+
+  // dust and grass when off the road or cornering hard
+  if (A.spd > 2.0 && (offTrack || Math.abs(A.steer) > 0.18 || A.boost > 0.25)) {
     for (let k = 0; k < 2; k++) {
       const side = k ? 1 : -1;
-      Sm.pt(
-        me[0] - Math.cos(hd) * .45 + side * .25,
-        y + .06,
-        me[1] - Math.sin(hd) * .45 + side * .25,
-        .24 + spdNorm * .22, .85, .83, .78, .25 * spdNorm
-      );
+      Sm.pt(_kMe[0] - ch * 0.35 - sh * side * 0.26, y + 0.06, _kMe[1] - sh * 0.35 + ch * side * 0.26,
+        offTrack ? 0.34 : 0.22 + spdNorm * 0.18,
+        offTrack ? 0.46 : 0.85, offTrack ? 0.56 : 0.83, offTrack ? 0.34 : 0.78,
+        offTrack ? 0.42 : 0.24 * spdNorm);
     }
   }
 
-// --- 3. Track kerbs, rival karts lapping & cheering spectators around the oval
-  for (let k = 0; k < 16; k++) {
-    const s = (k / 16) * per;
-    const inPt = loopPt(s, -1.65), outPt = loopPt(s, 1.65);
-    const col = k % 2 ? [.82, .18, .15] : [.92, .92, .94];
-    M.box(inPt[0], y + .02, inPt[1], .24, .04, .24, col, -inPt[2]);
-    M.box(outPt[0], y + .02, outPt[1], .24, .04, .24, col, -outPt[2]);
+  // --- 4. The start/finish line, the gantry lights, the kerbs on the road edges, the rivals and the crowd
+  for (let k = 0; k < 6; k++) {   // the chequered line at s = 1.0
+    const o = ROAD_IN + 0.15 + k * 0.3;
+    loopPt(1.0, o, _kPt);
+    M.box(_kPt[0], y + 0.012, _kPt[1], 0.22, 0.02, 0.28, k % 2 ? [.94, .94, .92] : [.12, .12, .14], -_kPt[2]);
   }
-
-  // Eight rival karts lapping at staggered speeds & lines so you can draft and pass
-  for (let k = 0; k < 8; k++) {
-    const rOff = -0.45 + (k % 4) * .35;
-    const rSpd = .185 + (k % 5) * .014;
-    const rs = (t * per * rSpd + (k / 8) * per) % per;
-    const rp = loopPt(rs, rOff);
-    const rp2 = loopPt(rs + 1.2, rOff);
-    const rYaw = -Math.atan2(rp2[1] - rp[1], rp2[0] - rp[0]);
-    const bodyCol = SHIRT[k % 8];
-    M.box(rp[0], y + .13, rp[1], .54, .15, .36, bodyCol, rYaw);
-    M.box(rp[0] - Math.cos(rYaw) * .12, y + .24, rp[1] + Math.sin(rYaw) * .12, .24, .12, .34, [.15, .15, .17], rYaw);
-    M.box(rp[0] + Math.cos(rYaw) * .04, y + .31, rp[1] - Math.sin(rYaw) * .04, .16, .16, .16, [.95, .95, .95], rYaw);
-    for (const wx of [-.2, .2]) for (const wz of [-.21, .21]) {   // (integration) wheel offsets turned with the kart
-      M.box(rp[0] + Math.cos(rYaw) * wx + Math.sin(rYaw) * wz, y + .07, rp[1] - Math.sin(rYaw) * wx + Math.cos(rYaw) * wz, .12, .14, .12, [.08, .08, .09], rYaw);
-    }
+  loopPt(1.0, ROAD_IN - 0.22, _kPt);   // the gantry and its 3-2-1 lights over the line
+  loopPt(1.0, ROAD_OUT + 0.22, _kPt2);
+  M.box(_kPt[0], y + 0.85, _kPt[1], 0.10, 1.7, 0.10, [.3, .3, .34]);
+  M.box(_kPt2[0], y + 0.85, _kPt2[1], 0.10, 1.7, 0.10, [.3, .3, .34]);
+  const gx = (_kPt[0] + _kPt2[0]) * 0.5, gz = (_kPt[1] + _kPt2[1]) * 0.5;
+  M.box(gx, y + 1.66, gz, 0.14, 0.14, ROAD_OUT - ROAD_IN + 0.54, [.22, .22, .26]);
+  for (let l = 0; l < 3; l++) {
+    const lz = gz + (l - 1) * 0.42;
+    const lit = A.go ? [0.22, 0.88, 0.32] : (A.cd <= (3 - l) * 0.6 ? [0.92, 0.18, 0.14] : [0.22, 0.14, 0.14]);
+    M.box(gx - 0.08, y + 1.66, lz, 0.06, 0.12, 0.12, lit);
+    if (A.go || A.cd <= (3 - l) * 0.6) G.pt(gx - 0.12, y + 1.66, lz, 0.22, lit[0], lit[1], lit[2], 0.85);
   }
-
-  // Spectators cheering along the outside edge of the oval
-  for (let k = 0; k < 18; k++) {
-    const sx = kt.x0 - 1 + k * .55;
-    const sz = kt.z + 4.25 + (k % 2) * .42;
-    const dist = Math.hypot(me[0] - sx, me[1] - sz);
-    if (dist < 4.5 && A.s === 0) {
-      cheerer(sx, sz, SHIRT[(k * 3) % 8], .9, y, Math.atan2(me[1] - sz, me[0] - sx), k);
-    } else {
-      person(sx, sz, SHIRT[(k * 3) % 8], .9, y, -Math.PI / 2);
-    }
+  for (let k = 0; k < 36; k++) {   // the kerbs, 36 segments on the asphalt's edges at off −0.98 and +0.88
+    const s = (k / 36) * per, col = k % 2 ? [.82, .18, .15] : [.92, .92, .94];
+    loopPt(s, -0.98, _kPt); M.box(_kPt[0], y + 0.02, _kPt[1], 0.46, 0.04, 0.20, col, -_kPt[2]);
+    loopPt(s, 0.88, _kPt); M.box(_kPt[0], y + 0.02, _kPt[1], 0.56, 0.04, 0.20, col, -_kPt[2]);
+  }
+  for (let k = 0; k < 8; k++) {   // the eight rivals
+    const r = A.riv[k];
+    loopPt(r.s, r.off, _kPt);
+    loopPt(r.s + 1.2, r.off, _kPt2);
+    const rYaw = -Math.atan2(_kPt2[1] - _kPt[1], _kPt2[0] - _kPt[0]);
+    const cr = Math.cos(rYaw), sr = Math.sin(rYaw);
+    M.box(_kPt[0], y + 0.13, _kPt[1], 0.54, 0.15, 0.36, r.col, rYaw);
+    M.box(_kPt[0] - cr * 0.12, y + 0.24, _kPt[1] + sr * 0.12, 0.24, 0.12, 0.34, [.15, .15, .17], rYaw);
+    M.box(_kPt[0] + cr * 0.04, y + 0.31, _kPt[1] - sr * 0.04, 0.16, 0.16, 0.16, [.95, .95, .95], rYaw);
+    for (const wx of [-0.2, 0.2]) for (const wz of [-0.21, 0.21]) M.box(_kPt[0] + cr * wx + sr * wz, y + 0.07, _kPt[1] - sr * wx + cr * wz, 0.12, 0.14, 0.12, [.08, .08, .09], rYaw);
+  }
+  for (let k = 0; k < 18; k++) {   // the crowd along the outside of the first straight
+    const sx2 = kt.x0 - 1 + k * 0.55, sz2 = kt.z + 4.25 + (k % 2) * 0.42;
+    const dist = Math.hypot(_kMe[0] - sx2, _kMe[1] - sz2);
+    if (dist < 4.5 && A.s === 0) cheerer(sx2, sz2, SHIRT[(k * 3) % 8], 0.9, y, Math.atan2(_kMe[1] - sz2, _kMe[0] - sx2), k);
+    else person(sx2, sz2, SHIRT[(k * 3) % 8], 0.9, y, -Math.PI / 2);
   }
 }
 
 LF.actKinds.kart = kartRace;
 
 // ---------- 六月 猎鸽: barn-ridge pigeons & protected barn swallows beneath a building June storm
-function huntPigeons() {
-  const bx = 166.5, bz = 136, y = gy(163, 130), t = A.t, dt = A.dt;
+function huntPigeons() {   // (2 Dec, Gemini Neon) readable pale pigeons, a 4.5° spread, a gold bead on a lock, feathers on a hit, swallows low and spared
+  const y = gy(163, 130), t = A.t, dt = A.dt;
   const ex = 161.2, ez = 126.8, ey = gy(ex, ez) + 1.15;
 
   // --- 1. State & beats (0: active barn volleys, 1: storm breaks & closing fu line)
   if (first('i')) {
     A.hint = '拖瞄准，点一下：击发'; A.look = false; A.clock = 15.5;
-    A.yaw = .66; A.pit = .26; A.vyaw = 0; A.vpit = 0;
+    A.yaw = .92; A.pit = .34; A.vyaw = 0; A.vpit = 0;
     A.recoil = 0; A.shotT = -9; A.hits = 0; A.swallowCue = 0;
-    A.flashT = -9; A.hud = '野鸽起于红脊，掠燕低翔于檐。';
+    A.spareT = -9; A.hadSwallow = false; A.lock = 0;
+    A.hitstop = 0; A.simT = 0; A.missT = -9;
+    A.flashT = -9; A.ez = LF.gameKit ? LF.gameKit.ease('hunt') : 1;
+    A.hud = '野鸽起于红脊，掠燕低翔于檐。';
     end(26);
   }
+  const ezk = A.ez || 1;   // (integration) ez is the eye's z here
+  const coneCos = Math.cos((4.5 * Math.PI / 180) * ezk);   // the shotgun's spread, about 28 px on a 390 px phone; wider on the first tries
 
-  // Drag to aim across barn ridge & silo; tap (or quick release) to fire
+  if (A.hitstop > 0) A.hitstop = Math.max(0, A.hitstop - dt);
+  else A.simT += dt;
+  const mt = A.simT;
+
+  // drag to aim across the barn ridge and the silo; tap (or a quick release) to fire
+  let justShot = false;
   if (A.s === 0) {
-    if (GS.down && GS.moved) {
-      A.vyaw = -GS.dx * 2.4;
-      A.vpit = -GS.dy * 1.9;
-    } else {
-      A.vyaw *= Math.exp(-dt * 6.5);
-      A.vpit *= Math.exp(-dt * 6.5);
-    }
-    A.yaw = cl(A.yaw + A.vyaw * dt, .1, 1.25);
-    A.pit = cl(A.pit + A.vpit * dt, -.08, .72);
-
+    if (GS.down && GS.moved) { A.vyaw = -GS.dx * 2.4; A.vpit = -GS.dy * 1.9; }
+    else { A.vyaw *= Math.exp(-dt * 6.5); A.vpit *= Math.exp(-dt * 6.5); }
+    A.yaw = cl(A.yaw + A.vyaw * dt, .18, 1.35);
+    A.pit = cl(A.pit + A.vpit * dt, -.06, .74);
     const fired = TAP || (REL && REL.len < .14 && REL.t < .25);
-    if (fired && t - A.shotT > .32) {
-      A.shotT = t;
-      A.recoil = 1;
-      sfx('crack', .65);
-    }
+    if (fired && t - A.shotT > .32) { A.shotT = t; A.recoil = 1; justShot = true; sfx('crack', .65); }
     if (A.hits >= 6 || st > 19.5) {
       go(1); A.hint = ''; A.look = true;
-      A.hud = '或有雹云列阵而横，雷自西原殷殷而至。';
-      sfx('thunder', .55);
+      const line = '或有雹云列阵而横，雷自西原殷殷而至。';
+      A.hud = line; sfx('thunder', .55); end(5.5);
+      if (LF.gameKit) LF.gameKit.result({ key: 'hunt', score: A.hits, unit: '只', better: 'high', ok: A.hits >= 1, line: line });
     }
   } else {
-    A.yaw += (.66 - A.yaw) * Math.min(1, dt * 1.5);
-    A.pit += (.22 - A.pit) * Math.min(1, dt * 1.5);
+    A.yaw += (.82 - A.yaw) * Math.min(1, dt * 1.5);
+    A.pit += (.24 - A.pit) * Math.min(1, dt * 1.5);
   }
-
-  A.recoil = Math.max(0, A.recoil - dt * 4.5);
+  A.recoil = Math.max(0, A.recoil - dt * 5.2);
   A.swallowCue = Math.max(0, A.swallowCue - dt * 1.4);
 
-  // --- 2. First-person eye & compact small gun/hand for 390px phone
-  const lx = ex + Math.cos(A.pit) * Math.cos(A.yaw) * 12;
-  const ly = ey + Math.sin(A.pit) * 12;
-  const lz = ez + Math.cos(A.pit) * Math.sin(A.yaw) * 12;
+  // --- 2. First-person eye & compact gun/hand for 390px phone
+  const fx = Math.cos(A.pit) * Math.cos(A.yaw), fy = Math.sin(A.pit), fz = Math.cos(A.pit) * Math.sin(A.yaw);
+  const lx = ex + fx * 12, ly = ey + fy * 12, lz = ez + fz * 12;
   eye(ex, ey, ez, lx, ly, lz);
-  // (integration) a small bead at the centre of the view, where the shot goes
-  if (A.s === 0) { const bdx = lx - ex, bdy = ly - ey, bdz = lz - ez, bl = Math.hypot(bdx, bdy, bdz) || 1; G.pt(ex + bdx / bl * 3, ey + bdy / bl * 3, ez + bdz / bl * 3, .05, 1, .95, .8, .85); }
-
   const recBack = A.recoil * .06, recUp = A.recoil * .035;
   const gp = vs(.16, -.24 + recUp, .52 - recBack);
   const gYaw = -Math.atan2(F[2], F[0]);
-  // Compact stock, receiver & small hand (kept small for 390px viewport)
   M.box(gp[0], gp[1], gp[2], .055, .045, .18, [.24, .16, .1], gYaw, -A.pit - A.recoil * .2);
   M.box(gp[0], gp[1] + .02, gp[2] + .11, .024, .026, .16, [.22, .24, .28], gYaw, -A.pit - A.recoil * .2);
   M.box(gp[0] - .01, gp[1] - .035, gp[2] - .02, .042, .042, .048, SKIN, gYaw, -A.pit);
-  if (A.recoil > .45) {
-    const mz = vs(.16, -.22 + recUp, .72);
-    G.pt(mz[0], mz[1], mz[2], .28, 1, .84, .45, A.recoil * .75);
-  }
+  if (A.recoil > .45) { const mz = vs(.16, -.22 + recUp, .72); G.pt(mz[0], mz[1], mz[2], .28, 1, .84, .45, A.recoil * .75); }
+  if (t - A.missT < .28) { const mu = (t - A.missT) / .28, mp = vs(0, 0, 2.8 + mu * 1.4); Sm.pt(mp[0], mp[1], mp[2], .42 + mu * .5, .78, .82, .88, (1 - mu) * .42); }   // rain mist on a miss
 
-  // --- 3. Barn, silo, farmhouse & western June storm (builds in A.s===0, breaks in A.s===1)
+  // --- 3. Barn, silo, farmhouse & western June storm
   const storm = A.s === 0 ? cl(st / 8, .25, 1) : Math.max(0, 1 - st / 6);
-  // Red barn (x 164..169, z 134..138) & silo (x 171..173, z 134..136)
   M.box(166.5, y + 1.5, 136, 5, 3, 4, [.68, .18, .15]);
   M.box(166.5, y + 3.55, 136, 5.3, 1.15, 4.3, [.24, .25, .28]);
   M.box(172, y + 3.5, 135, 1.6, 7, 1.6, [.72, .73, .76]);
   M.box(172, y + 7.15, 135, 1.7, .35, 1.7, [.52, .54, .58]);
-  // Farmhouse reference mass at (164, 141)
   M.box(164, y + 1.2, 141, 3.2, 2.4, 2.8, [.84, .82, .76]);
-
-  // Western storm cloud bank & distant flash
   if (fr(t * .23) < dt * .23 && storm > .35) { A.flashT = t; sfx('thunder', .35 * storm); }
   const flash = t - A.flashT < .28 ? (1 - (t - A.flashT) / .28) * storm : 0;
   for (let k = 0; k < 14; k++) {
-    const cx = 132 + hash2(k, 371) * 18 + Math.sin(t * .25 + k) * .6 * storm;
-    const cy = y + 9 + hash2(k, 372) * 5;
-    const cz = 116 + hash2(k, 373) * 28;
+    const cx = 132 + hash2(k, 371) * 18 + Math.sin(t * .25 + k) * .6 * storm, cy = y + 9 + hash2(k, 372) * 5, cz = 116 + hash2(k, 373) * 28;
     Sm.pt(cx, cy, cz, 4.5 + hash2(k, 374) * 3, .28 + flash * .4, .3 + flash * .42, .36 + flash * .48, (.22 + .36 * storm) + flash * .25);
   }
   if (flash > .02) G.pt(136, y + 11, 130, 18, .75, .82, 1, flash * .35);
-
-  // Wind-bent stalks/grass along the west edge of the paddock
   const gust = (.12 + .36 * storm) * (.6 + .4 * Math.sin(t * 4.5));
-  for (let k = 0; k < 18; k++) {
-    const gx = 158.5 + hash2(k, 375) * 4.5, gz = 124 + hash2(k, 376) * 11;
-    M.box(gx, gy(gx, gz) + .22, gz, .05, .44, .12, [.24, .48, .18], k, 0, gust);
-  }
+  for (let k = 0; k < 18; k++) { const gx = 158.5 + hash2(k, 375) * 4.5, gz = 124 + hash2(k, 376) * 11; M.box(gx, gy(gx, gz) + .22, gz, .05, .44, .12, [.24, .48, .18], k, 0, gust); }
 
-// --- 4. Feral pigeons (burst from barn ridge, fold & drop on hit with feathers; no blood)
+  // --- 4. Feral pigeons: pale blue-grey with bright white wing bars, high band (y + 4.5 .. 7.2)
   if (first('pgInit')) {
-    A.pigs = [];
+    A.pigs = []; A.pgPool = []; A.pg = [];
     for (let k = 0; k < 10; k++) {
-      A.pigs.push({
-        ox: 164.5 + hash2(k, 381) * 4,
-        oy: y + 4.35 + hash2(k, 382) * .45,
-        oz: 134.4 + hash2(k, 383) * 3.2,
-        phase: k * .75,
-        hitT: -9,
-        scored: false
-      });
+      A.pigs.push({ ox: 164.5 + hash2(k, 381) * 4, oy: y + 5.15 + hash2(k, 382) * 1.15, oz: 134.4 + hash2(k, 383) * 3.0, phase: k * .75, hitT: -9, hitX: 0, hitY: 0, hitZ: 0, scored: false });
+      A.pgPool.push([0, 0, 0]); A.pg.push(null);
     }
   }
-
-  // (integration) the recoil has already decayed by this point in the frame, below .82 whenever a frame is longer than 1/25 s, so a shot
-  // never counted on a slow phone (or in the headless test); a shot is now this very frame's
-  const justShot = A.shotT === t;
+  const PG_BODY = [.76, .82, .88], PG_HEAD = [.62, .68, .76], PG_BAR = [.96, .98, 1];
+  let pigInCone = false, bestHitIdx = -1, bestHitDot = coneCos;
   for (let k = 0; k < 10; k++) {
     const p = A.pigs[k];
-    const age = Math.max(0, t - p.phase * .55);
+    const age = Math.max(0, mt - p.phase * .55);
     const hitAge = p.hitT > 0 ? t - p.hitT : -1;
-
-    if (hitAge >= 0) {
-      // Fold & drop cleanly to the yard with a few light feathers (no blood)
+    if (hitAge >= 0) {   // fold and drop with nine tumbling feathers (no blood)
       const fall = Math.min(1, hitAge / 1.15);
-      const fx = p.hitX - hitAge * .45;
-      const fz = p.hitZ + hitAge * .35;
-      const fy = lerp(p.hitY, y + .08, fall * fall);
-      M.box(fx, fy, fz, .11, .07, .15, [.56, .58, .62], .4, .9 * fall, .5);
-      for (let f = 0; f < 4; f++) {
-        const fa = (hitAge + f * .18) * .85;
-        Sm.pt(
-          fx + Math.sin(fa * 2.1 + f) * .35,
-          Math.max(y + .06, fy + .25 - hitAge * .22 + Math.cos(fa) * .15),
-          fz + Math.cos(fa * 1.7 + f) * .35,
-          .09, .9, .92, .96, Math.max(0, .65 * (1 - hitAge / 1.4))
-        );
+      const px = p.hitX - hitAge * .42, pz = p.hitZ + hitAge * .32, py = lerp(p.hitY, y + .08, fall * fall);
+      M.box(px, py, pz, .16, .09, .2, PG_BODY, .4, 1.1 * fall, .5);
+      if (hitAge < 1.35) {
+        const sFade = 1 - hitAge / 1.35;
+        for (let f = 0; f < 9; f++) {
+          const ang = f * .7 + hash2(k * 9 + f, 391) * .5, spd = .55 + hash2(k * 9 + f, 392) * .95;
+          const fpx = p.hitX + Math.cos(ang) * spd * hitAge + Math.sin(hitAge * 5 + f) * .12;
+          const fpz = p.hitZ + Math.sin(ang) * spd * hitAge + Math.cos(hitAge * 4 + f) * .12;
+          const fpy = Math.max(y + .06, p.hitY + .35 * hitAge - .55 * hitAge * hitAge + (hash2(k * 9 + f, 393) - .4) * .45);
+          M.box(fpx, fpy, fpz, .09 * sFade, .025 * sFade, .06 * sFade, f % 2 ? PG_BAR : PG_BODY, hitAge * 4 + f, hitAge * 3);
+        }
       }
-      if (A.pg) A.pg[k] = null;
+      A.pg[k] = null;
       continue;
     }
-
-    // Burst off the red barn ridge & wheel over the yard/paddock
-    // (integration) the wheel was centred about (160, 130.5), close beside the shooter at (161.2, 126.8), so the flock spent most of its
-    // time behind or beside the gun; it now wheels over the yard between the shooter and the barn
-    const bx0 = p.ox - 2.2 + Math.sin(age * 1.15 + p.phase) * 3.4;
-    const bz0 = p.oz - 2.6 + Math.cos(age * .92 + p.phase) * 2.4;
-    const by0 = p.oy + Math.sin(age * 1.9 + p.phase) * .75;
-    const hd = Math.atan2(
-      Math.cos(age * .92 + p.phase) * 2.4 * .92,
-      Math.cos(age * 1.15 + p.phase) * 3.4 * 1.15
-    );
-
-    bird(bx0, by0, bz0, hd, t * 19 + k, 1.15, 0);
-    M.box(bx0, by0 + .02, bz0, .14, .08, .12, [.55, .58, .63], -hd);
-    (A.pg || (A.pg = []))[k] = [bx0, by0, bz0];   // (integration) where each live pigeon is, for the 看一遍 fingertip
-
-    // Check shot near aim ray / screen projection
-    if (justShot && A.s === 0 && !p.scored) {
-      const q = ndc(bx0, by0, bz0);
-      const aimNdc = ndc(lx, ly, lz);
-      const hitByAim = Math.hypot(bx0 - ex, by0 - ey, bz0 - ez) > 1 &&
-        ((q && aimNdc && Math.hypot(q[0] - aimNdc[0], q[1] - aimNdc[1]) < .16) ||
-         (q && Math.hypot(q[0], q[1]) < .16));
-      if (hitByAim) {
-        p.hitT = t; p.hitX = bx0; p.hitY = by0; p.hitZ = bz0;
-        p.scored = true; A.hits++;
-        sfx('plop', .55);
-      }
+    const bx0 = p.ox - 2.0 + Math.sin(age * 1.05 + p.phase) * 3.1;
+    const bz0 = p.oz - 2.4 + Math.cos(age * .85 + p.phase) * 2.2;
+    const by0 = p.oy + Math.sin(age * 1.65 + p.phase) * .65;
+    const hd = Math.atan2(-Math.sin(age * .85 + p.phase) * 2.2 * .85, Math.cos(age * 1.05 + p.phase) * 3.1 * 1.05);
+    const c = Math.cos(hd), n = Math.sin(hd), w = Math.sin(mt * 18 + k) * .85;
+    M.box(bx0, by0, bz0, .34, .14, .16, PG_BODY, -hd);
+    M.box(bx0 + c * .2, by0 + .06, bz0 + n * .2, .11, .11, .11, PG_HEAD, -hd);
+    M.box(bx0 - c * .23, by0 - .02, bz0 - n * .23, .16, .04, .12, PG_HEAD, -hd);
+    for (const d of [-1, 1]) {
+      const ox = -n * d, oz = c * d;
+      M.box(bx0 + ox * .21, by0 + .04 + w * .08, bz0 + oz * .21, .18, .03, .34, PG_BODY, -hd, d * w);
+      M.box(bx0 + ox * .22 + c * .03, by0 + .055 + w * .08, bz0 + oz * .22 + n * .03, .08, .034, .32, PG_BAR, -hd, d * w);
     }
+    const slot = A.pgPool[k]; slot[0] = bx0; slot[1] = by0; slot[2] = bz0; A.pg[k] = slot;   // where each live pigeon is, for the 看一遍 fingertip
+    const dx = bx0 - ex, dy = by0 - ey, dz = bz0 - ez, dist = Math.hypot(dx, dy, dz) || 1;   // the spread cone round the aim ray
+    if (dist > 1) { const dot = (dx * fx + dy * fy + dz * fz) / dist; if (dot >= coneCos) { pigInCone = true; if (justShot && !p.scored && dot > bestHitDot) { bestHitDot = dot; bestHitIdx = k; } } }
   }
 
-  // --- 5. Protected barn swallows: blue-black back, rust throat, deep fork tail, fast & low (hold fire)
+  // --- 5. Protected barn swallows: deep indigo with forked tail, strictly low along eaves (y + 1.1 .. 2.4)
+  let swallowInCone = false;
   for (let s = 0; s < 4; s++) {
-    const u = fr(t * (.42 + s * .06) + s * .27);
-    const sx = lerp(159.5, 169.5, u);
-    const sz = lerp(126, 135.5, Math.sin(u * Math.PI));
-    const sy = y + 1.35 + Math.sin(u * Math.PI * 3 + s) * .35;
-    const shd = Math.atan2(135.5 - 126, 169.5 - 159.5);
-    const flap = Math.sin(t * 26 + s * 2) * .12;
-
-    // Blue-black back, rust throat & deep fork tail
-    M.box(sx, sy, sz, .18, .05, .09, [.1, .14, .26], -shd);
+    const u = fr(mt * (.42 + s * .06) + s * .27);
+    const sx = lerp(159.5, 169.5, u), sz = lerp(126.5, 135.2, Math.sin(u * Math.PI)), sy = y + 1.45 + Math.sin(u * Math.PI * 3 + s) * .45;
+    const shd = Math.atan2(135.2 - 126.5, 169.5 - 159.5), flap = Math.sin(mt * 26 + s * 2) * .12;
+    M.box(sx, sy, sz, .18, .05, .09, [.08, .11, .30], -shd);
     M.box(sx + Math.cos(shd) * .08, sy - .01, sz + Math.sin(shd) * .08, .07, .04, .06, [.82, .28, .14], -shd);
     for (const d of [-1, 1]) {
-      M.box(sx - Math.cos(shd) * .12, sy + flap * d * .4, sz - Math.sin(shd) * .12 + d * .035, .11, .02, .035, [.1, .14, .26], -shd);
-      M.box(sx + d * .02, sy + flap, sz + d * .09, .14, .02, .07, [.12, .16, .3], -shd, d * flap);
+      M.box(sx - Math.cos(shd) * .13, sy + flap * d * .35, sz - Math.sin(shd) * .13 + d * .045, .14, .02, .03, [.08, .11, .30], -shd, d * .22);
+      M.box(sx + d * .02, sy + flap, sz + d * .1, .14, .02, .08, [.1, .14, .34], -shd, d * flap);
     }
+    const dx = sx - ex, dy = sy - ey, dz = sz - ez, dist = Math.hypot(dx, dy, dz) || 1;
+    if ((dx * fx + dy * fy + dz * fz) / dist >= coneCos) swallowInCone = true;
+  }
 
-    // If shot near a swallow, spare it & show a gentle reminder rather than scoring
-    if (justShot && A.s === 0) {
-      const q = ndc(sx, sy, sz);
-      if (q && Math.hypot(q[0], q[1]) < .14) {
-        A.swallowCue = 1;
-        A.hud = '家燕掠檐，受律见护，且止干戈。';
-      }
+  // --- 6. Resolve the shot, the swallow-spare cue, and the colour-coded sight bead
+  A.lock = swallowInCone ? -1 : (pigInCone ? 1 : 0);
+  if (A.s === 0) {
+    if (justShot) {
+      if (swallowInCone) { A.swallowCue = 1; A.hadSwallow = false; A.hud = '家燕掠檐，受律见护，且止干戈。'; if (LF.gameKit) LF.gameKit.miss('thud'); }
+      else if (bestHitIdx >= 0) {
+        const p = A.pigs[bestHitIdx];
+        p.hitT = t; p.hitX = A.pgPool[bestHitIdx][0]; p.hitY = A.pgPool[bestHitIdx][1]; p.hitZ = A.pgPool[bestHitIdx][2];
+        p.scored = true; A.hits++; A.hitstop = 0.06; A.hud = '中鸽 ' + cn(A.hits) + ' 只。';
+        if (LF.gameKit) LF.gameKit.hit(1.0, 'plop'); else sfx('plop', .55);
+      } else { A.pit = cl(A.pit + .044, -.06, .74); A.missT = t; if (LF.gameKit) LF.gameKit.miss('whoosh'); }
+    } else {
+      if (swallowInCone) A.hadSwallow = true;
+      else if (A.hadSwallow) { A.hadSwallow = false; A.spareT = t; A.hud = '掠燕不惊。'; sfx('tick', .45); }
     }
+    // the bead: gold on a pigeon, muted red on a swallow, paper white otherwise
+    const bR = A.lock === 1 ? 1 : (A.lock === -1 ? .94 : 1), bG = A.lock === 1 ? .84 : (A.lock === -1 ? .32 : .95), bB = A.lock === 1 ? .22 : (A.lock === -1 ? .26 : .82);
+    const bSz = A.lock === 1 ? .075 : (A.lock === -1 ? .068 : .05);
+    G.pt(ex + fx * 3, ey + fy * 3, ez + fz * 3, bSz, bR, bG, bB, .95);
   }
-  if (A.swallowCue > .1) {
-    G.pt(ex + F[0] * 3, ey + F[1] * 3, ez + F[2] * 3, .35, .45, .75, 1, A.swallowCue * .4);
-  }
+  if (A.swallowCue > .1) G.pt(ex + fx * 3, ey + fy * 3, ez + fz * 3, .35, .45, .75, 1, A.swallowCue * .4);
+  if (t - A.spareT < .65) G.pt(ex + fx * 3, ey + fy * 3, ez + fz * 3, .24, .95, .92, .68, (1 - (t - A.spareT) / .65) * .45);
 }
 
 LF.actKinds.hunt = huntPigeons;
@@ -9115,32 +9357,29 @@ LF.actKinds.hunt = huntPigeons;
 function barrelRace() {
   const wy = gy(144.5, 106.5), t = A.t, dt = A.dt;
   const FX = 146.5, FZ = 108.5; // Ferris wheel center in July fairground turf (x 141..151, z 104..113)
-  const gx = 141.6, gz = 105.2; // Gate & short run-in on open turf beside the wheel
+  const gx = 141.9, gz = 106.2; // (2 Dec, Gemini Neon) the gate and run-in on open turf clear of the trees and the wheel
 
-  // Three cloverleaf barrels positioned cleanly in open turf clear of the wheel hub
-  // (integration) the pattern was too tight for a horse at 3.6 units/s turning at most 2.5 rad/s (a 1.4-unit circle), so with nobody
-  // steering it circled the first barrel for ever; then, spread out, the third barrel's loop ran through the Ferris wheel's legs
-  // (x 145.6-147.4 at z ~108) and its low cabins. The pattern now runs west to east along the south of the turf: two barrels side by
-  // side near the gate, the third out east past the wheel, each with a loop about 1.05 out
+  // three cloverleaf barrels in the clear corridor of open turf (x 142.2..149.1, z 105.3..107.2): the camera probe found the old pattern
+  // ran through the crowns of a spruce (147.5, 103.5) and an oak (152.5, 107.5) and grazed the wheel's lowest cabin and its leg
   const B = [
-    [143.7, 105.6], // Barrel 1 (right-hand turn)
-    [146.9, 105.6], // Barrel 2 (left-hand turn)
-    [149.3, 107.0]  // Barrel 3 (right-hand turn, then home)
+    [143.8, 106.2], // Barrel 1 (right-hand turn)
+    [146.2, 106.2], // Barrel 2 (left-hand turn)
+    [148.3, 106.2]  // Barrel 3 (right-hand turn, then home)
   ];
 
   // Cloverleaf waypoints: gate -> barrel 1 -> barrel 2 -> barrel 3 -> home finish
   const WAY = [
     [gx, gz],
-    [143.7, 104.55], [144.75, 105.6], [143.7, 106.65],
-    [146.9, 106.65], [147.95, 105.6], [146.9, 104.55], [145.85, 105.6], [146.9, 106.75],   // all the way round the second barrel before leaving for the third
-    [149.3, 105.95], [150.35, 107.0], [149.3, 108.05],
-    [142.4, 105.5]
+    [143.8, 105.38], [144.62, 106.2], [143.8, 107.02],
+    [146.2, 107.02], [147.02, 106.2], [146.2, 105.38], [145.38, 106.2], [146.2, 107.04],
+    [148.3, 105.42], [149.05, 106.2], [148.3, 106.98],
+    [142.5, 106.95]   // (integration) home along z ~107, clear of the barrels: with all three on z 106.2 the straight run home went over barrel 1 (+5 s every run)
   ];
 
   // --- 1. State & cloverleaf run progression
   if (first('i')) {
     A.hint = '左右拖：控缰绕桶'; A.look = false; A.clock = 18.5;
-    A.hx = gx; A.hz = gz; A.hhd = .15; A.spd = 3.2;
+    A.hx = gx; A.hz = gz; A.hhd = 0; A.spd = 3.2;
     A.wp = 1; A.elapsed = 0; A.pen = 0;
     A.knocked = [false, false, false];
     A.hud = '夏市高轮初动，策马入场绕三桶。';
@@ -9156,47 +9395,44 @@ function barrelRace() {
     const dx = target[0] - A.hx, dz = target[1] - A.hz;
     const dist = Math.hypot(dx, dz);
     const desiredHd = Math.atan2(dz, dx);
-
-    // Blend player steering with gentle course guidance so idle / 看一遍 completes cleanly
     const steerInput = GS.down ? sx * 2.4 : 0;
     let diff = desiredHd - A.hhd;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    const autoTurn = cl(diff * 4, -3.6, 3.6);   // (integration) a quicker rein, so the guide can make the turns
+    const autoTurn = cl(diff * 4.2, -3.8, 3.8);
     A.hhd += (GS.down ? steerInput + autoTurn * .45 : autoTurn) * dt;
-
     const wantSpd = GS.down && GS.dy < -.04 ? 4.8 : 3.6;
-    // (integration) a horse checks its pace to turn: with the target off to the side it slows, so it can cut inside a waypoint instead of orbiting it
-    A.spd += (wantSpd * (.38 + .62 * Math.max(0, Math.cos(diff))) - A.spd) * Math.min(1, dt * 3.5);
-    A.hx = cl(A.hx + Math.cos(A.hhd) * A.spd * dt, 141.3, 150.5);
-    A.hz = cl(A.hz + Math.sin(A.hhd) * A.spd * dt, 104.3, 112.5);
+    A.spd += (wantSpd * (.38 + .62 * Math.max(0, Math.cos(diff))) - A.spd) * Math.min(1, dt * 3.5);   // a horse checks its pace to turn
+    A.hx = cl(A.hx + Math.cos(A.hhd) * A.spd * dt, 141.8, 149.1);
+    A.hz = cl(A.hz + Math.sin(A.hhd) * A.spd * dt, 105.3, 107.2);
+    if (dist < .62 && A.wp < WAY.length - 1) { A.wp++; sfx('tick', .45); }
 
-    if (dist < .62 && A.wp < WAY.length - 1) {
-      A.wp++;
-      sfx('tick', .45);
+    // barrel knocks (+5 s each)
+    for (let k = 0; k < 3; k++) {
+      if (!A.knocked[k] && Math.hypot(A.hx - B[k][0], A.hz - B[k][1]) < .40) { A.knocked[k] = true; A.pen += 5; A.shk = .045; sfx('thud', .7); }
     }
 
-    // Check barrel knocks (+5s penalty each)
-    for (let k = 0; k < 3; k++) {
-      if (!A.knocked[k] && Math.hypot(A.hx - B[k][0], A.hz - B[k][1]) < .42) {
-        A.knocked[k] = true;
-        A.pen += 5;
-        A.shk = .045;
-        sfx('thud', .7);
+    if (A.wp >= WAY.length - 1 && Math.hypot(WAY[WAY.length - 1][0] - A.hx, WAY[WAY.length - 1][1] - A.hz) < .7) {   // the finish at home itself
+      go(1); A.hint = ''; A.look = true;
+      const tot = +(A.elapsed + A.pen).toFixed(1);
+      const penTxt = A.pen > 0 ? `（含碰桶+${A.pen}秒）` : '';
+      const line = '夏市高轮转，蹄旋三桶疾，争秒于尘影之间。';
+      A.hud = `${line} · ${tot}s${penTxt}`;
+      sfx('cheer', .55);
+      end(5.5);
+      if (LF.gameKit) {
+        LF.gameKit.result({ key: 'barrel', score: tot, unit: '秒', better: 'low', ok: A.pen === 0, line: line });
+        A.hud = `${line} · ${tot}s${penTxt}`;
       }
     }
-
-    // (integration) finish on reaching home itself; `dist` was still the distance to the waypoint just passed, so the run ended at the third barrel
-    if (A.wp >= WAY.length - 1 && Math.hypot(WAY[WAY.length - 1][0] - A.hx, WAY[WAY.length - 1][1] - A.hz) < .7) {
-      go(1); A.hint = ''; A.look = true;
-      const tot = (A.elapsed + A.pen).toFixed(1);
-      const penTxt = A.pen > 0 ? `（含碰桶+${A.pen}秒）` : '';
-      A.hud = `夏市高轮转，蹄旋三桶疾，争秒于尘影之间。 · ${tot}s${penTxt}`;
-      sfx('cheer', .55);
-    }
   } else {
-    A.spd = Math.max(0, A.spd - dt * 2.5);
-    A.hx += Math.cos(A.hhd) * A.spd * dt;
-    A.hz += Math.sin(A.hhd) * A.spd * dt;
+    // stop on open turf inside the gate and turn to face the ring
+    A.spd = Math.max(0, A.spd - dt * 3.8);
+    A.hx = cl(A.hx + Math.cos(A.hhd) * A.spd * dt, 142.0, 149.0);
+    A.hz = cl(A.hz + Math.sin(A.hhd) * A.spd * dt, 105.4, 107.1);
+    const faceRing = Math.atan2(106.2 - A.hz, 146.2 - A.hx);
+    let dHd = faceRing - A.hhd;
+    dHd = Math.atan2(Math.sin(dHd), Math.cos(dHd));
+    A.hhd += dHd * Math.min(1, dt * 2.5);
   }
 
   // --- 2. Saddle camera (leads into the active barrel/next waypoint), compact chestnut horse & thin reins
@@ -9249,8 +9485,8 @@ function barrelRace() {
     M.box(bx, by + (hit ? .12 : .36), bz, .54, .05, .54, bodyCol, k * .4, tilt, hit ? .35 : 0);
   }
 
-  // Low white arena rail framing the spread course (x 141.2..150.6, z 103.6..109.8) & timer gate
-  const R_X0 = 141.4, R_X1 = 150.4, R_Z0 = 103.6, R_Z1 = 109.7;
+  // Low white arena rail framing the clear corridor (x 141.6..149.4, z 104.9..107.5) & timer gate
+  const R_X0 = 141.6, R_X1 = 149.4, R_Z0 = 104.9, R_Z1 = 107.5;
   const RAIL_W = [.95, .95, .97];
   for (let x = R_X0; x <= R_X1 + .01; x += 1.8) {
     M.box(x, wy + .28, R_Z0, .09, .56, .09, RAIL_W);
@@ -9319,7 +9555,7 @@ function outdoorBarrel(E, time, target) {
   const h = E.clock !== undefined ? E.clock : 18.5;
   if (h < 16 || h > 22) return; // fair evening
   const wy = gy(145.4, 106.6);
-  const B = [[143.7, 105.6], [146.9, 105.6], [149.3, 107.0]];   // (integration) the same pattern the game uses
+  const B = [[143.8, 106.2], [146.2, 106.2], [148.3, 106.2]];   // (integration) the same pattern the game uses (moved into the clear corridor, 2 Dec)
 
   // Three bright drums in the ring
   for (let k = 0; k < 3; k++) {
@@ -9330,9 +9566,9 @@ function outdoorBarrel(E, time, target) {
 
   // One rider looping a continuous cloverleaf figure-8 around the barrels
   const a = time * .85;
-  const rx = 146.5 + Math.sin(a) * 3.1;
-  const rz = 106.1 + Math.sin(a * 2) * .95;
-  const rhd = Math.atan2(Math.cos(a * 2) * 1.9, Math.cos(a) * 3.1);
+  const rx = 146.05 + Math.sin(a) * 2.85;   // (integration) the figure-8 follows the barrels into the corridor
+  const rz = 106.2 + Math.sin(a * 2) * .85;
+  const rhd = Math.atan2(Math.cos(a * 2) * 1.7, Math.cos(a) * 2.85);
   M.box(rx, wy + .44, rz, .68, .32, .26, [.52, .26, .13], -rhd);
   M.box(rx + Math.cos(rhd) * .36, wy + .64, rz + Math.sin(rhd) * .36, .18, .26, .16, [.52, .26, .13], -rhd);
   person(rx, rz, [.85, .24, .2], .82, wy + .46, rhd);

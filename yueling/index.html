@@ -63,7 +63,28 @@ button:focus-visible,#bar:focus-visible{outline:2px solid var(--paper);outline-o
 .who small{display:block;color:#6a5f52}
 #load{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:#101318;font:28px "Ma Shan Zheng","Noto Serif SC",serif;z-index:9;transition:opacity .8s}
 #load.gone{opacity:0;pointer-events:none}
-.top,#bar,.row>*{transition:opacity .4s}body.fp .top,body.fp #bar,body.fp .row>:not(#act){opacity:0;pointer-events:none}body.fp .bottom{background:none;pointer-events:none}body.fp #act{pointer-events:auto}body.fp #act{position:fixed;left:max(12px,3vw);top:max(12px,env(safe-area-inset-top));z-index:3}
+/* (2 Dec, gamekit) a game's screen is clean from its first frame: no fade on the way out, the month card and caption hidden too */
+.top,#bar,.row>*{transition:opacity .35s}
+body.fp .top,body.fp #bar,body.fp .row>:not(#act){opacity:0;visibility:hidden;pointer-events:none;transition:none}
+body.fp #cap{opacity:0;visibility:hidden;transition:none}
+body.fp .bottom{background:none;pointer-events:none}
+body.fp #act{pointer-events:auto;position:fixed;left:max(12px,3vw);top:max(12px,env(safe-area-inset-top));z-index:25}
+body.fp #hud{top:calc(max(12px,env(safe-area-inset-top)) + 52px);z-index:20}
+/* LF.gameKit: screen-space marker canvas, hit/miss flash, and the result card */
+#gk-cv,#gk-flash{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#gk-cv{z-index:16;display:none}
+body.fp #gk-cv{display:block}
+#gk-flash{z-index:17;opacity:0}
+#gk-res{position:fixed;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 16px);transform:translateX(-50%);width:min(344px,calc(100vw - 24px));padding:14px 16px 13px;border-radius:12px;background:rgba(244,239,228,.95);color:var(--ink);box-shadow:0 10px 36px rgba(0,0,0,.48),inset 0 0 0 1px rgba(29,26,22,.16);z-index:30;text-align:center}
+#gk-res[hidden]{display:none}
+#gk-res .gk-top{display:flex;align-items:baseline;justify-content:center;gap:10px;margin-bottom:4px}
+#gk-res .gk-sc{font:400 28px/1.1 "Ma Shan Zheng","Noto Serif SC",serif;color:var(--ink)}
+#gk-res .gk-best{font-size:13px;color:#6a5f52}
+#gk-res .gk-new{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:4px;background:var(--seal);color:var(--paper);font-size:11px;vertical-align:1px}
+#gk-res .gk-line{margin:4px 0 12px;font-size:15px;line-height:1.55;color:#2c261f;text-wrap:balance}
+#gk-res .gk-btns{display:flex;gap:8px;justify-content:center}
+#gk-res .gk-btns button{flex:1;height:38px;border-radius:19px;font-size:14px;border:1px solid rgba(29,26,22,.22);background:rgba(29,26,22,.06);color:var(--ink)}
+#gk-res .gk-btns button.pri{background:var(--seal);border-color:var(--seal);color:var(--paper)}
 #pad{position:fixed;left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 24px);transform:translateX(-50%);display:grid;gap:12px;justify-items:center;pointer-events:none;z-index:2}#pad[hidden]{display:none}
 #padball{position:relative;width:min(104px,26vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 38% 32%,#fff 0 30%,#ecece7 60%,#bdbdb6 100%);box-shadow:0 2px 10px rgba(0,0,0,.45),inset 0 0 0 2px rgba(0,0,0,.22)}
 #padball::before{content:"";position:absolute;top:39%;right:39%;bottom:39%;left:39%;background:#4a4e55;clip-path:polygon(50% 0,100% 38%,81% 100%,19% 100%,0 38%)}
@@ -130,6 +151,13 @@ body.sit .top,body.sit #bar,body.sit .row{opacity:0;pointer-events:none}body.sit
 <div style="display:none"><img src="cover.jpg" alt=""></div>
 <canvas id="world" aria-label="拉法叶一年十二个月的方块世界"></canvas>
 <div id="hud" aria-live="polite"></div>
+<canvas id="gk-cv" aria-hidden="true"></canvas>
+<div id="gk-flash" aria-hidden="true"></div>
+<div id="gk-res" hidden role="dialog" aria-label="本局成绩">
+  <div class="gk-top"><span class="gk-sc" id="gk-sc"></span><span class="gk-best" id="gk-best"></span></div>
+  <p class="gk-line" id="gk-line"></p>
+  <div class="gk-btns"><button type="button" class="pri" id="gk-again">再来一次</button><button type="button" id="gk-back">回到月令</button></div>
+</div>
 <div id="pad" hidden><div id="padball"><i id="paddot"></i></div><span id="padtip">按在球上定触球点，向球门拖定方向与力量；球到脚下，松手</span></div>
 <div id="gauge" hidden><b id="gv">0</b><i>km/h</i></div><canvas id="mini" hidden aria-hidden="true"></canvas><div id="stick" hidden><i id="knob"></i></div>
 <div id="load">拉法叶月令　载入中……</div>
@@ -150,6 +178,7 @@ body.sit .top,body.sit #bar,body.sit .row{opacity:0;pointer-events:none}body.sit
     <button class="btn" id="gymBtn" hidden aria-label="进攀岩馆">进馆</button>
     <button class="btn" id="wind" aria-label="引路风：风吹向这个月该去的地方">风</button>
     <button class="btn" id="sty" aria-pressed="true">画风</button>
+    <button class="btn" id="gnd" aria-pressed="true" aria-label="切换地形：顺滑或方块">地形：顺</button>
     <span id="help">拖动转视角，滚轮或双指缩放</span>
     <button id="chip" hidden><img alt=""><span></span></button>
   </div>
@@ -160,21 +189,22 @@ body.sit .top,body.sit #bar,body.sit .row{opacity:0;pointer-events:none}body.sit
 <script src="three.min.js"></script>
 <script>if(!window.THREE)document.getElementById("load").textContent="图形库没有加载出来，请刷新再试。";</script>
 <script src="data.js?v=d08a8b97"></script>
-<script src="core.js?v=dd0726fd"></script>
+<script src="core.js?v=0d57acf0"></script>
 <script src="art_data.js?v=fa8d087d"></script>
-<script src="scene.js?v=1d249b98"></script>
+<script src="scene.js?v=5b9fc57d"></script>
 <script src="sky.js?v=58552695"></script>
 <script src="feijing.js?v=44283ede"></script>
-<script src="people_vox.js?v=f864aa13" defer></script>
-<script src="people_rig.js?v=e38b0398"></script>
-<script src="life.js?v=983fb281"></script>
-<script src="acts.js?v=bda51b64"></script>
-<script src="ui.js?v=566209d1"></script>
+<script src="people_vox.js?v=be7ac69a" defer></script>
+<script src="people_rig.js?v=2010ff9f"></script>
+<script src="life.js?v=e507b608"></script>
+<script src="acts.js?v=1da3d456"></script>
+<script src="ui.js?v=a0d7fbf7"></script>
+<script src="gamekit.js?v=fbd91900"></script>
 <script src="fudian.js?v=863d2eec"></script>
 <script src="windguide.js?v=76d6763d"></script>
 <script src="speakers.js?v=f43d7370"></script>
-<script src="watch.js?v=5ea071e0"></script>
-<script src="watch_scripts.js?v=cad75b89"></script>
+<script src="watch.js?v=29dae923"></script>
+<script src="watch_scripts.js?v=fe85f41f"></script>
 <script>LF.ART_BASE = location.pathname.indexOf("/yueling/") >= 0 ? "../img/" : "img/art/";</script>
 <script src="art_core.js?v=d2437e1f"></script>
 <script src="art_ui.js?v=cc8b2b14"></script>
