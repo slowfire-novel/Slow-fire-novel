@@ -1,10 +1,10 @@
-// feijing.js — Calloway's 飞镜 (programmable metasurface flying mirror), designed and written by Gemini Neon (sky round 1).
-// Autumn nights (October, November): the folded sail drifts in, unfolds panel by panel and shows the town below, live, in a small mirror render.
+// feijing.js — Calloway's 飞镜 (programmable metasurface flying mirror), designed and written by Gemini Neon (sky round 1; 调镜 round, 3 Dec 2026).
+// Autumn nights (October, November): unfolds panel by panel, steers its telephoto reflection to the town near the viewer
+// (or to LF.feijing.aim during 观星), and boosts night lights so the reflection reads through the painting styles.
 (function () {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4;
 
-  // Build 6-sector, 2-ring foldable hexagonal sail (center + inner ring + outer Z-fold ring)
-  // Per-vertex attributes: aSec (sector 0..5), aRing (0, 1, 2), aST (radial s, tangent t), aCrease (edge weight)
+  // 6-sector, 2-ring foldable hexagonal sail (center + inner ring + outer Z-fold ring)
   function buildSailGeo(R) {
     const r0 = R * 0.38, r1 = R * 0.72, r2 = R;
     const pos = [], sec = [], ring = [], st = [], crease = [];
@@ -31,61 +31,51 @@
     const tan30 = Math.tan(Math.PI / 6);
     const w0 = r0 * tan30, w1 = r1 * tan30, w2 = r2 * tan30;
     for (let k = 0; k < 6; k++) {
-      // Center hex triangle
       pushTri(k, 0, [0, 0, 0], [r0, -w0, 1], [r0, w0, 1]);
-      // Inner foldable trapezoid (hinged at s = r0)
-      pushQuad(k, 1,
-        [r0, -w0, 1], [r1, -w1, 1],
-        [r1,  w1, 1], [r0,  w0, 1]
-      );
-      // Outer Z-foldable trapezoid (hinged at s = r1)
-      pushQuad(k, 2,
-        [r1, -w1, 1], [r2, -w2, 0.7],
-        [r2,  w2, 0.7], [r1,  w1, 1]
-      );
+      pushQuad(k, 1, [r0, -w0, 1], [r1, -w1, 1], [r1, w1, 1], [r0, w0, 1]);
+      pushQuad(k, 2, [r1, -w1, 1], [r2, -w2, 0.75], [r2, w2, 0.75], [r1, w1, 1]);
     }
 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aSec',     new THREE.Float32BufferAttribute(sec, 1));
-    g.setAttribute('aRing',    new THREE.Float32BufferAttribute(ring, 1));
-    g.setAttribute('aST',      new THREE.Float32BufferAttribute(st, 2));
-    g.setAttribute('aCrease',  new THREE.Float32BufferAttribute(crease, 1));
-    g.boundingSphere = new THREE.Sphere(new V3(), R * 1.15);
+    g.setAttribute('aSec', new THREE.Float32BufferAttribute(sec, 1));
+    g.setAttribute('aRing', new THREE.Float32BufferAttribute(ring, 1));
+    g.setAttribute('aST', new THREE.Float32BufferAttribute(st, 2));
+    g.setAttribute('aCrease', new THREE.Float32BufferAttribute(crease, 1));
+    g.boundingSphere = new THREE.Sphere(new V3(), R * 1.2);
     return g;
   }
 
   const DIST = 260;
-  const RADIUS = 14.0; // diameter 28 at d=260 => ~2 moon-widths (moon dia 54 at d=1000)
-  const RT_SIZE = (typeof window !== 'undefined' && window.innerWidth < 600) ? 192 : 256;
+  const RADIUS = 18.0; // free sky: ~4.5–5° apparent width on a phone; scaled down in the eyepiece to fill ~65% of the mask
 
-  const rt = new THREE.WebGLRenderTarget(RT_SIZE, RT_SIZE, {
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-    format: THREE.RGBFormat,
-    stencilBuffer: false,
-    depthBuffer: true
-  });
-  rt.texture.generateMipmaps = false;
+  function makeRT(size) {
+    const t = new THREE.WebGLRenderTarget(size, size, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBFormat,
+      stencilBuffer: false,
+      depthBuffer: true
+    });
+    t.texture.generateMipmaps = false;
+    return t;
+  }
 
-  const mirrorCam = new THREE.PerspectiveCamera(16, 1, 20, 720);
-  const texMat = new M4();
-  const biasMat = new M4().set(
-    0.5, 0, 0, 0.5,
-    0, 0.5, 0, 0.5,
-    0, 0, 0.5, 0.5,
-    0, 0, 0, 1
-  );
+  const rtSky = makeRT(256);    // 256² in the free sky (phone-friendly)
+  const rtScope = makeRT(384);  // 384² in the 观星 eyepiece
+
+  const mirrorCam = new THREE.PerspectiveCamera(9, 1, 20, 760);
 
   const u = {
-    uMirrorMap: { value: rt.texture },
-    uTexMat:    { value: texMat },
-    uOpen:      { value: 0 },
-    uAlpha:     { value: 0 },
-    uTime:      { value: 0 },
-    uR0:        { value: RADIUS * 0.38 },
-    uR1:        { value: RADIUS * 0.72 },
-    uR:         { value: RADIUS }
+    uMirrorMap: { value: rtSky.texture },
+    uOpen: { value: 0 },
+    uAlpha: { value: 0 },
+    uTime: { value: 0 },
+    uR0: { value: RADIUS * 0.38 },
+    uR1: { value: RADIUS * 0.72 },
+    uR: { value: RADIUS },
+    uScope: { value: 0 },
+    uFlash: { value: 0 }
   };
 
   const mat = new THREE.ShaderMaterial({
@@ -97,12 +87,10 @@
     vertexShader: `
       attribute float aSec, aRing, aCrease;
       attribute vec2 aST;
-      uniform mat4 uTexMat;
-      uniform float uOpen, uR0, uR1;
-      varying vec4 vMirrorCoord;
+      uniform float uOpen, uR0, uR1, uR;
+      varying vec2 vMirrorUV, vST;
       varying vec3 vWorldPos, vWorldN;
-      varying vec2 vST;
-      varying float vCrease, vOpenLocal;
+      varying float vCrease, vOpenLocal, vRadNorm;
 
       void main() {
         float ang = aSec * 1.04719755; // pi/3
@@ -111,9 +99,9 @@
 
         // Staggered panel-by-panel unfold
         float o = clamp((uOpen - aSec * 0.035) / 0.79, 0.0, 1.0);
-        float f1 = 1.0 - smoothstep(0.0, 0.68, o);   // inner ring fold
-        float f2 = 1.0 - smoothstep(0.30, 1.0, o);   // outer Z-fold
-        float a1 = f1 * 2.55;                        // ~146 deg folded
+        float f1 = 1.0 - smoothstep(0.0, 0.68, o);
+        float f2 = 1.0 - smoothstep(0.30, 1.0, o);
+        float a1 = f1 * 2.55;
         float a2 = f2 * 2.50;
 
         float s = aST.x, t = aST.y;
@@ -139,21 +127,23 @@
         vec4 wp = modelMatrix * vec4(locP, 1.0);
         vWorldPos = wp.xyz;
         vWorldN = normalize(mat3(modelMatrix) * locN);
-        vMirrorCoord = uTexMat * wp;
+
+        // Metasurface phase-steered UV: maps the telephoto camera cleanly across all 6 hex panels (mirrored in X)
+        vMirrorUV = vec2(0.5 - locP.x / (uR * 2.02), 0.5 + locP.y / (uR * 2.02));
         vST = aST;
         vCrease = aCrease;
         vOpenLocal = o;
+        vRadNorm = s / max(uR, 0.001);
 
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
     fragmentShader: `
       uniform sampler2D uMirrorMap;
-      uniform float uOpen, uAlpha, uTime, uR;
-      varying vec4 vMirrorCoord;
+      uniform float uOpen, uAlpha, uTime, uR, uScope, uFlash;
+      varying vec2 vMirrorUV, vST;
       varying vec3 vWorldPos, vWorldN;
-      varying vec2 vST;
-      varying float vCrease, vOpenLocal;
+      varying float vCrease, vOpenLocal, vRadNorm;
 
       vec3 thinFilm(float phase) {
         return 0.5 + 0.5 * cos(6.28318 * (phase + vec3(0.00, 0.33, 0.67)));
@@ -164,34 +154,36 @@
         vec3 V = normalize(cameraPosition - vWorldPos);
         float ndv = abs(dot(N, V));
 
-        // Ultra-thin: vanishes when seen edge-on
         float edgeFade = smoothstep(0.02, 0.14, ndv);
         if (edgeFade < 0.01) discard;
 
-        // Projective reflection from the ground
-        vec2 uv = vMirrorCoord.xy / max(vMirrorCoord.w, 0.0001);
-        float inBounds = step(0.002, uv.x) * step(uv.x, 0.998) * step(0.002, uv.y) * step(uv.y, 0.998);
-        vec3 refl = texture2D(uMirrorMap, clamp(uv, 0.002, 0.998)).rgb * inBounds;
-        // Boost night lights slightly while keeping dark ground deep
-        refl = mix(refl * 0.92, pow(refl, vec3(0.85)) * 1.25, smoothstep(0.18, 0.65, max(refl.r, max(refl.g, refl.b))));
-        refl *= vec3(0.95, 0.98, 1.04);
+        // Live telephoto reflection with a strong night-light boost so windows and lamps survive the painting styles
+        vec2 uv = clamp(vMirrorUV, 0.003, 0.997);
+        vec3 raw = texture2D(uMirrorMap, uv).rgb;
+        float lum = max(raw.r, max(raw.g, raw.b));
+        vec3 baseRefl = pow(max(raw, vec3(0.0)), vec3(0.76)) * mix(1.38, 1.55, uScope);
+        float hi = smoothstep(0.16, 0.58, lum);
+        vec3 refl = mix(baseRefl, baseRefl * 1.65 + vec3(0.12, 0.09, 0.04), hi);
+        refl *= vec3(0.98, 1.00, 1.05);
 
-        // Metasurface nanopillar tile grid + thin-film diffraction sheen
-        vec2 gUV = abs(fract(vST / (uR * 0.14)) - 0.5);
-        float grid = 1.0 - smoothstep(0.45, 0.495, max(gUV.x, gUV.y));
-        float gridLine = 1.0 - grid;
-        float fresnel = pow(1.0 - ndv, 3.0);
-        float creaseLine = smoothstep(0.92, 1.0, vCrease);
-        vec3 irid = thinFilm(ndv * 1.9 + (vST.x + vST.y) * 0.04 + uTime * 0.03);
+        // Metasurface tile grid, creases, and a crisp silver-gold hex rim
+        vec2 gUV = abs(fract(vST / (uR * 0.16)) - 0.5);
+        float gridLine = smoothstep(0.45, 0.495, max(gUV.x, gUV.y));
+        float fresnel = pow(1.0 - ndv, 2.6);
+        float creaseLine = smoothstep(0.91, 1.0, vCrease);
+        float rim = smoothstep(0.92, 0.985, vRadNorm);
+        vec3 rimCol = mix(vec3(0.84, 0.87, 0.94), vec3(0.98, 0.86, 0.58), 0.5 + 0.5 * sin(uTime * 0.6 + vST.y * 0.12));
+        vec3 irid = thinFilm(ndv * 1.8 + (vST.x + vST.y) * 0.035 + uTime * 0.03);
 
-        // Folded glint vs open dark mirror
-        float mirrorMix = smoothstep(0.45, 0.95, vOpenLocal);
-        vec3 foldedCol = mix(vec3(0.14, 0.17, 0.24), irid * 0.55 + vec3(0.35), fresnel * 0.7 + 0.25);
-        vec3 openCol = mix(vec3(0.02, 0.03, 0.055), refl, 0.92);
-        openCol += irid * (fresnel * 0.24 + creaseLine * 0.16 + gridLine * 0.05);
+        float mirrorMix = smoothstep(0.42, 0.94, vOpenLocal);
+        vec3 foldedCol = mix(vec3(0.18, 0.21, 0.28), irid * 0.55 + vec3(0.40), fresnel * 0.7 + 0.28);
+        vec3 openCol = mix(vec3(0.03, 0.04, 0.07), refl, 0.94);
+        openCol += irid * (fresnel * 0.22 + creaseLine * 0.03 + gridLine * 0.04);   // (integration) the crease term is 1 across the inner panels, so at 0.14 it washed the reflection in rainbow wedges
+        openCol = mix(openCol, rimCol, rim * 0.85);
+        openCol += vec3(0.95, 0.88, 0.68) * uFlash * (0.28 + rim * 0.65);
 
         vec3 col = mix(foldedCol, openCol, mirrorMix);
-        float a = uAlpha * edgeFade * mix(0.75, 0.94, mirrorMix);
+        float a = uAlpha * edgeFade * mix(0.80, 0.97, mirrorMix);
         gl_FragColor = vec4(col, a);
       }
     `
@@ -202,14 +194,20 @@
   mesh.renderOrder = 2;
   mesh.visible = false;
 
-  // Scratch vectors/objects (zero per-frame allocations)
-  const _pos = new V3(), _dir = new V3(), _toEye = new V3(), _toTown = new V3();
-  const _norm = new V3(), _up = new V3(), _vEye = new V3(), _vUp = new V3();
-  const _town = new V3(80, 25, 80);
-  const _frust = new THREE.Frustum(), _pv = new M4(), _sph = new THREE.Sphere(new V3(), RADIUS * 1.2);
-  const _oldBg = { had: false, val: null };
+  const _pos = new V3(), _dir = new V3(), _norm = new V3(), _aim = new V3();
+  const _frust = new THREE.Frustum(), _pv = new M4(), _sph = new THREE.Sphere(new V3(), RADIUS * 1.25);
+  const _oldBg = { val: null };
 
-  let _inited = false, _wasAct = false, _frame = 0;
+  let _inited = false, _frame = 0;
+
+  const API = LF.feijing = {
+    mesh,
+    rt: rtSky,
+    aim: null,         // { x, z, y?, fov? } set by 观星; null in the free sky = steer to the town near the viewer
+    scopeMode: false,  // true while looking at the mirror inside 观星's eyepiece
+    lockFlash: 0,      // a brief silver-gold rim flash when a landmark locks
+    update
+  };
 
   function ensureInit() {
     if (_inited || !LF.scene) return;
@@ -223,37 +221,29 @@
     return t * t * (3 - 2 * t);
   }
 
-  // Call every frame BEFORE the main scene render.
-  // skyHide: optional array of sky objects to hide during the mirror pass (e.g. [stars, sats, moon, skyDome])
+  // Call every frame BEFORE the main scene render. skyHide: sky objects to hide during the mirror pass
   function update(E, skyHide) {
     ensureInit();
     if (!_inited || !LF.camera || !LF.renderer) return;
 
-    const mIdx = Math.floor(((E.T % 12) + 12) % 12); // 0=Mar .. 7=Oct, 8=Nov
-    const inAct = !!(LF.act && LF.act.m === 8 && !LF.act.ride && LF.act.s >= 1);   // the 观星 act, once the car lights go out
+    const mIdx = Math.floor(((E.T % 12) + 12) % 12);
+    const inAct = !!(LF.act && LF.act.m === 8 && !LF.act.ride && LF.act.s >= 1);
     const autumn = mIdx === 7 || mIdx === 8;
     const indoors = !!(LF.inRoom || LF.gym);
     const skyVis = E.night * (1 - E.oc * 0.95) * (1 - E.fog) * (1 - E.haze * 0.35);
 
     if ((!autumn && !inAct) || indoors || skyVis < 0.03) {
       mesh.visible = false;
-      _wasAct = false;
       return;
     }
 
     const now = performance.now() * 0.001;
-    _wasAct = inAct;
-
-    // Compute unfold factor (0..1) and presence fade (0..1)
     let open = 0, presence = 1;
     if (inAct) {
-      // act time, which runs with the world, not the wall clock. Since the telescope beat (2 Dec) the act goes on after the sky lines,
-      // so the mirror stays up and open; in the eyepiece state (s 2) its own timer restarts, so hold it at the open phase
       const dt = LF.act.s >= 2 ? 12 : LF.act.st;
       presence = smooth(0.0, 2.2, dt);
       open = smooth(3.0, 11.0, dt);
     } else {
-      // Other clear Oct-Nov nights: open from dusk (~19.5) to dawn (~5.0)
       const h = ((E.clock % 24) + 24) % 24;
       if (h >= 18.5) {
         presence = smooth(18.5, 19.5, h);
@@ -262,85 +252,87 @@
         presence = 1.0 - smooth(5.2, 6.0, h);
         open = 1.0 - smooth(4.3, 5.3, h);
       } else {
-        presence = 0;
-        open = 0;
+        presence = 0; open = 0;
       }
     }
 
-    const alpha = skyVis * presence * (0.85 + 0.15 * (LF.dark || 0));
+    const alpha = skyVis * presence * (0.88 + 0.12 * (LF.dark || 0));
     if (alpha < 0.01) {
       mesh.visible = false;
       return;
     }
 
-    // Direction in the sky: high south (~52 deg elevation), shifted if near moon
-    // +Z is south and +X east in this world. In the act the eye sits at the car looking east and tilts up from 38 to 56 degrees, so the mirror hangs there.
+    // Sky direction: high south in the free sky (~50° up), or east-southeast in 观星 (game az 6.9°, alt 47°)
     let az = inAct ? Math.PI / 2 - 0.12 : 0.0;
-    const el = inAct ? 0.82 : 0.88;
+    const el = inAct ? 0.82 : 0.87;
     _dir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
-    if (E.moonDir && E.moonUp > 0.05 && _dir.dot(E.moonDir) > 0.95) {
-      az += 0.38; // ~22 deg dodge away from moon
+    if (!inAct && E.moonDir && E.moonUp > 0.05 && _dir.dot(E.moonDir) > 0.95) {
+      az += 0.38;
       _dir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
     }
 
-    // Position relative to camera; gentle drift in/out when folded
     const cam = LF.camera;
+    const inScope = !!(inAct && API.scopeMode);
     const drift = (1.0 - open) * 28.0;
     _pos.copy(cam.position).addScaledVector(_dir, DIST + drift);
     mesh.position.copy(_pos);
 
-    // Orient normal to reflect the town (and car during November act) straight into the eye
-    if (inAct) _town.set(108, 25, 108); else _town.set(80, 25, 80);
-    _toEye.subVectors(cam.position, _pos).normalize();
-    _toTown.subVectors(_town, _pos).normalize();
-    _norm.addVectors(_toEye, _toTown).normalize();
+    // Context-aware scale: ~4.5–5° in the free sky, ~65% of the circular eyepiece in 观星
+    const sc = inScope ? 0.42 : 1.0;
+    mesh.scale.setScalar(sc);
 
-    // Slightly edge-tilted while folded, turning squarely to face us as it opens ("我把船掉了个头")
+    // Face the viewer cleanly (a slight tilt only while folded) so the hex never foreshortens into a sliver
+    _norm.subVectors(cam.position, _pos).normalize();
     const tilt = (1.0 - open) * 0.45;
     _norm.x += tilt;
     _norm.normalize();
-
     mesh.lookAt(_pos.x + _norm.x, _pos.y + _norm.y, _pos.z + _norm.z);
     mesh.updateMatrixWorld();
 
+    if (API.lockFlash > 0) API.lockFlash = Math.max(0, API.lockFlash - 0.045);
+    const activeRT = inScope ? rtScope : rtSky;
+    API.rt = activeRT;
+
+    u.uMirrorMap.value = activeRT.texture;
     u.uOpen.value = open;
     u.uAlpha.value = alpha;
     u.uTime.value = now;
+    u.uScope.value = inScope ? 1.0 : 0.0;
+    u.uFlash.value = API.lockFlash;
     mesh.visible = true;
 
-    // --- Planar convex mirror render pass (throttled + frustum culled) ---
+    // --- Steered telephoto mirror render pass (throttled + frustum culled) ---
     _frame++;
-    if (open < 0.12 || (_frame % 3 !== 0 && _frame > 3)) return;
+    const stride = inScope ? 2 : 4;
+    if (open < 0.12 || (_frame % stride !== 0 && _frame > stride)) return;
 
     cam.updateMatrixWorld();
     _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     _frust.setFromProjectionMatrix(_pv);
     _sph.center.copy(_pos);
+    _sph.radius = RADIUS * sc * 1.25;
     if (!_frust.intersectsSphere(_sph)) return;
 
-    // Exact plane reflection of camera position, compressed by k=0.34 for shallow convex wide-angle look
-    const dPlane = _vEye.subVectors(cam.position, _pos).dot(_norm);
-    if (dPlane <= 1.0) return;
-    _vEye.copy(cam.position).addScaledVector(_norm, -2.0 * dPlane); // true flat reflection
-    _vEye.sub(_pos).multiplyScalar(0.34).add(_pos);                 // shallow convex virtual eye
+    // Aim point: the act's override when set, otherwise the town block near the viewer
+    if (API.aim) {
+      const ay = API.aim.y !== undefined ? API.aim.y : (LF.gy ? LF.gy(API.aim.x, API.aim.z) + 2 : 4);
+      _aim.set(API.aim.x, ay, API.aim.z);
+    } else {
+      const ax = Math.max(24, Math.min(168, cam.position.x));
+      const az0 = Math.max(30, Math.min(156, cam.position.z));
+      const ay = LF.gy ? LF.gy(ax, az0) + 3 : 5;
+      _aim.set(ax, ay, az0);
+    }
 
-    // Reflect camera's up vector across the mirror plane
-    _up.set(0, 1, 0).applyQuaternion(cam.quaternion);
-    _vUp.copy(_up).addScaledVector(_norm, -2.0 * _up.dot(_norm)).normalize();
-
-    const distV = _vEye.distanceTo(_pos);
-    mirrorCam.position.copy(_vEye);
-    mirrorCam.up.copy(_vUp);
-    mirrorCam.lookAt(_pos);
-    mirrorCam.fov = 2.0 * Math.atan((RADIUS * 1.12) / distV) * (180 / Math.PI);
-    mirrorCam.near = Math.max(1.0, distV * 0.88);
-    mirrorCam.far = distV + 540; // covers whole 160x160 town, clips 1000-unit sky dome
+    mirrorCam.position.copy(_pos);
+    mirrorCam.up.set(0, 1, 0);
+    mirrorCam.lookAt(_aim);
+    mirrorCam.fov = (API.aim && API.aim.fov) ? API.aim.fov : (inScope ? 6.5 : 9.0);
+    mirrorCam.near = 20;
+    mirrorCam.far = _pos.distanceTo(_aim) + 220;
     mirrorCam.updateProjectionMatrix();
     mirrorCam.updateMatrixWorld();
 
-    texMat.copy(biasMat).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
-
-    // Render scene into offscreen RT (hide mirror & sky dome objects; skip shadow re-render)
     const renderer = LF.renderer;
     const prevRT = renderer.getRenderTarget();
     const prevShadowAuto = renderer.shadowMap.autoUpdate;
@@ -358,12 +350,11 @@
     _oldBg.val = LF.scene.background;
     LF.scene.background = null;
     renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(rt);
+    renderer.setRenderTarget(activeRT);
     renderer.setClearColor(0x040710, 1);
     renderer.clear(true, true, false);
     renderer.render(LF.scene, mirrorCam);
 
-    // Restore state cleanly for main pass
     renderer.setRenderTarget(prevRT);
     renderer.shadowMap.autoUpdate = prevShadowAuto;
     LF.scene.background = _oldBg.val;
@@ -374,6 +365,4 @@
       }
     }
   }
-
-  LF.feijing = { mesh, update, rt };
 })();

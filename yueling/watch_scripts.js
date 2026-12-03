@@ -272,19 +272,40 @@
     const fine = { dur: 3.2 }, g = scopeTo(taz, talt); fine.drag = A => { const p = g(A); fine.dur = scopeTo.dur; return p; };
     const still = { until: A => Math.abs(A.vaz) + Math.abs(A.valt) < .6, timeout: 2.5 };
     return [st, still, fine, Object.assign({}, still), { wait: 2.6 }]; };   // a long swing, then a short one to settle on the target
-  S['8'] = [   // (Wave 3) the four swings, then wait for the result (M31 is found as the eyepiece opens on it)
+  const steerTo = (tx, tz) => [   // (调镜 round, Gemini Neon) drag the mirror's reflection toward a landmark until it is close, then tap to lock
+    {
+      loop: [
+        {
+          drag: A => {
+            const dx = tx - (A.aimX || 90), dz = tz - (A.aimZ || 128);
+            const d = Math.hypot(dx, dz) || 1;
+            const step = Math.min(0.32, Math.max(0.08, d / 70));   // (integration) a little longer, and more drags allowed: 14 ran out crossing the town to the pitch
+            return [[.5, .52], [.5 + (dx / d) * step, .52 + (dz / d) * step]];
+          },
+          dur: 0.45
+        }
+      ],
+      while: A => A.phase === 'mirror' && Math.hypot(tx - A.aimX, tz - A.aimZ) > 6.5,
+      max: 30
+    },
+    { tap: [.5, .52] },
+    { wait: 0.45 }
+  ];
+  S['8'] = [   // 调镜: headlights out, the naked-eye lines, into the eyepiece, lock all five landmarks, then a short look at the unscored coda
     { wait: 1.4 },
     { tap: [.5, .56] },
     { until: A => A.s === 2, timeout: 32 },
     { wait: 1.2 },
     { tap: [.5, .56] },
     { until: A => A.inScope, timeout: 3 },
-    { wait: 2.2 },
-    ...swing(108, 70.5),     // 昴宿
-    ...swing(156, 26),       // Saturn
-    ...swing(-7, 13.5),      // Jupiter, Mars and Regulus in 轩辕
-    ...swing(6.9, 47),       // the 飞镜
-    { until: A => A.gkDone, timeout: 5 }
+    { wait: 0.8 },
+    ...steerTo(105, 89),    // 长桥 (the Wabash bridge)
+    ...steerTo(79, 86),     // 钟楼 (the bell tower)
+    ...steerTo(166, 140),   // 农舍 (the farmhouse and the red barn)
+    ...steerTo(45, 69),     // 球场 (the soccer pitch)
+    ...steerTo(142, 142),   // 吾车 (your own car)
+    { until: A => A.gkDone, timeout: 5 },
+    { wait: 4.0 }
   ];
 
   // 二月 滑橇 (Wave 4): push off, lean into the three snow-bank speed strips, then glide out across the bog ice

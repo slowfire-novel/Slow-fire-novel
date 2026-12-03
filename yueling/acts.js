@@ -2346,42 +2346,47 @@ function campfire() {   // (Wave 3, Gemini Neon) three strikes; then pulse-blow 
   }
 }
 
-// ---------- 十一月 观星: drive south, put the lights out, lean on the car, look up, then aim the scope
-function stargaze() {   // (Wave 3, Gemini Neon) the eyepiece: an edge glint toward the next target, a gentle snap within 8°, found targets x / 5
+// ---------- 十一月 观星: drive south, put the lights out, lean on the car, look up, then steer the 飞镜's reflection (调镜) and a four-target coda
+function stargaze() {   // (调镜 round, Gemini Neon, 3 Dec) the eyepiece: drag steers the mirror's reflection onto five lit landmarks; a steady hold or a tap locks; 景 x / 5; then an unscored look at four sky targets
   const ex = 142, ez = 142, y = gy(ex, ez), t = A.t, dt = A.dt, RR = 420;
   const cam = LF.cam || LF.camera;
   const GK = LF.gameKit, ezk = GK ? GK.ease('stargaze') : 1;
-  // (integration) the first-person camera sets its fov every frame from LF.fpFov, so the eyepiece narrows it through LF.fpFov;
-  // only the mask needs taking down, and an LF.onFrame hook below also takes it down if the act ends early
-  const cleanupScope = () => { if (A._eyeEl) { A._eyeEl.remove(); A._eyeEl = null; } };
+  const cleanupScope = () => {
+    if (A._eyeEl) { A._eyeEl.remove(); A._eyeEl = null; }
+    if (LF.feijing) { LF.feijing.aim = null; LF.feijing.scopeMode = false; }
+  };
   if (!LF.act) { cleanupScope(); return; }
 
-  // --- 1. State & beats (0: lights on -> tap/idle; 1: naked-eye fu sequence; 2: wave over + eyepiece)
+  // --- 1. State and beats (0: lights on -> tap or idle; 1: the naked-eye 赋 sequence; 2: waved over -> mirror game -> four-target coda)
   if (first('i')) {
     A.hint = '点一下：熄灯'; A.look = true;
     A.on = 1; A.on2 = 1; A.d = -.6; A.pit = -.13;
     A.az = 199; A.alt = 51; A.vaz = 0; A.valt = 0;
-    A.found = {}; A.foundCount = 0; A.label = ''; A.inScope = false;
+    A.aimX = 90; A.aimZ = 128; A.vAimX = 0; A.vAimZ = 0;
+    A.locked = {}; A.lockedCount = 0; A.holdT = 0; A.mirrorT = 0;
+    A.phase = 'mirror'; A.codaT = 0; A.label = ''; A.inScope = false;
   }
   if (A.s === 0 && (TAP || st > 5.5)) {
     go(1); A.hint = ''; sfx('click');
     A.hud = '熄其灯，倚车而仰星辰。';
-    end(95);
+    end(105);
   }
   if (A.s === 1 && st > 25.5) {
     go(2); A.hud = '邻车客立小镜，招手相唤。';
     A.hint = '点一下：就镜';
   }
   if (A.s === 2 && !A.inScope && (TAP || st > 4.5)) {
-    A.inScope = true; A.hint = '拖曳：寻星（0/5）'; A.hud = '移镜窥天，各得其象。';
-    A.az = 199; A.alt = 51; A.vaz = 0; A.valt = 0;
+    A.inScope = true; A.phase = 'mirror'; A.mirrorT = 0; A.look = false;   // (integration) the finger steers the mirror now, not the head: with look on, the view turned away from the 飞镜
+    A.aimX = 90; A.aimZ = 128; A.vAimX = 0; A.vAimZ = 0; A.holdT = 0;
+    A.hint = '拖曳调镜 · 点或停稳定影（0/5）';
+    A.hud = '飞镜悬空，拨镜寻邑中五景。';
   }
 
   A.on += ((A.s === 0 ? 1 : 0) - A.on) * Math.min(1, dt * 9);
   if (A.s === 1) A.d = lerp(-.6, 1, ease(cl(st / 5.5, 0, 1)));
   LF.dark = A.d;
 
-  // --- 2. Car you lean on, stubble in beams, and second car + waving observer (ex+4, ez+12)
+  // --- 2. The car you lean on, stubble in the beams, and the second car with the waving observer (ex+4, ez+12)
   M.box(ex + .75, y + .8, ez, 1.3, .1, 1.6, [.1, .11, .14]);
   M.box(ex + 1.38, y + .86, ez, .05, .03, 1.6, [.34, .4, .52]);
   for (const d of [-1, 1]) M.box(ex + .75, y + .86, ez + d * .79, 1.3, .03, .04, [.26, .31, .42]);
@@ -2390,6 +2395,9 @@ function stargaze() {   // (Wave 3, Gemini Neon) the eyepiece: an edge glint tow
 
   for (const d of [-1, 1]) {
     G.pt(ex + 1.46, y + .62, ez + d * .6, 2.4, 1, .97, .88, A.on);
+    // parking lights stay on softly when the headlights are out, so your own car reads in the mirror
+    G.pt(ex + 1.44, y + .60, ez + d * .68, 1.3, 1, .68, .22, .85);
+    G.pt(ex - 1.92, y + .62, ez + d * .64, 1.4, 1, .16, .12, .9);
     for (let k = 1; k < 8; k++) {
       G.pt(ex + 1.6 + k * 1.5, y + .2, ez + d * (.6 + k * .14), 2.6 + k * .7, 1, .95, .8, .55 * A.on / (1 + k * .3));
     }
@@ -2400,23 +2408,24 @@ function stargaze() {   // (Wave 3, Gemini Neon) the eyepiece: an edge glint tow
     M.box(x, y + .13, z, .06, .26, .06, [lerp(.05, .85, lit), lerp(.05, .74, lit), lerp(.04, .48, lit)], k, 0, .2);
   }
 
-  // Second car & observer at (ex+4, ez+12) with small tripod scope
+  // the second car and the observer at (ex+4, ez+12) with a small tripod scope
   const ox = ex + 4, oz = ez + 12, oy = gy(ox, oz);
   const on2 = A.s === 0 || (A.s === 1 && st < 2.3) ? 1 : 0;
   if (A.s === 1 && st >= 2.3 && first('c2')) sfx('click', .4);
   A.on2 += (on2 - A.on2) * Math.min(1, dt * 9);
   M.box(ox, oy + .6, oz, 2.6, 1, 1.5, [.07, .08, .1]);
-  for (const d of [-1, 1]) G.pt(ox + 1.35, oy + .6, oz + d * .5, 2.2, 1, .97, .88, A.on2);
+  for (const d of [-1, 1]) {
+    G.pt(ox + 1.35, oy + .6, oz + d * .5, 2.2, 1, .97, .88, A.on2);
+    G.pt(ox + 1.32, oy + .58, oz + d * .58, 1.1, 1, .68, .22, .75);
+  }
 
   if (A.s >= 1) {
     const sx = ox - 1.4, sz = oz - 1.2, sy = gy(sx, sz);
-    // Compact tripod + tube
     for (let k = 0; k < 3; k++) {
       const a = k * 2.094 + .4;
       stick([sx + Math.cos(a) * .26, sy, sz + Math.sin(a) * .26], [sx, sy + .68, sz], .022, [.22, .22, .25]);
     }
     stick([sx - .18, sy + .64, sz - .14], [sx + .28, sy + .82, sz + .2], .038, [.78, .82, .88]);
-    // Observer standing beside scope, waving toward you during s === 2 before entering eyepiece
     const px = sx + .65, pz = sz - .35, py = gy(px, pz);
     person(px, pz, COAT[1] || [.25, .28, .35], .9, py, Math.atan2(ez - pz, ex - px));
     if (A.s === 2 && !A.inScope) {
@@ -2425,14 +2434,34 @@ function stargaze() {   // (Wave 3, Gemini Neon) the eyepiece: an edge glint tow
     }
   }
 
-  // --- 3. Camera, FOV & circular eyepiece DOM mask
+  // night landmark lights, so all five read brightly inside the 飞镜's telephoto reflection
+  if (A.inScope && A.phase === 'mirror') {
+    // 1. the Wabash bridge (105, 89): warm deck lamps
+    const by = gy(105, 89) + 2.4;
+    for (let k = -3; k <= 3; k++) G.pt(105 + k * 2.6, by, 89 + (k % 2 ? 1.4 : -1.4), 2.4, 1, .84, .48, .92);
+    // 2. the bell tower (79, 86): a lit belfry (~10 up) and lamps at its foot
+    const ty = gy(79, 86);
+    G.pt(79, ty + 10.2, 86, 4.2, 1, .88, .55, .95);
+    G.pt(79, ty + 1.8, 86, 2.8, 1, .82, .48, .8);
+    // 3. the farmhouse (165.5, 142.5) and the red barn (166.5, 136): lit windows and a yard lamp
+    const fy = gy(165.5, 142.5);
+    G.pt(164.5, fy + 2.2, 141.0, 2.6, 1, .84, .45, .95);
+    G.pt(166.6, fy + 2.2, 142.5, 2.6, 1, .84, .45, .95);
+    G.pt(166.5, gy(166.5, 136) + 3.2, 136.0, 3.2, 1, .58, .28, .88);
+    // 4. the soccer pitch (36..54, 62..76): four corner floodlights
+    for (const px of [36.5, 53.5]) for (const pz of [62.5, 75.5]) G.pt(px, gy(px, pz) + 4.8, pz, 4.6, .92, .96, 1, .92);
+  }
+
+  // --- 3. Camera, fov and the circular eyepiece mask
   if (A.inScope && cam) {
     LF.fpFov = 11 - (innerWidth < innerHeight ? 80 : 64);
     if (!A._eyeEl && typeof document !== 'undefined') {
       const el = document.createElement('div'); el.id = 'lfScope';
       el.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 34%,rgba(4,6,10,.88) 38%,#030407 41%);';
-      // (integration) right after the canvas, so the HUD line, the hint and the act pill stay on top of the mask
-      const cvEl = LF.renderer && LF.renderer.domElement; if (cvEl && cvEl.parentNode) cvEl.parentNode.insertBefore(el, cvEl.nextSibling); else document.body.appendChild(el); A._eyeEl = el;
+      const cvEl = LF.renderer && LF.renderer.domElement;
+      if (cvEl && cvEl.parentNode) cvEl.parentNode.insertBefore(el, cvEl.nextSibling);
+      else document.body.appendChild(el);
+      A._eyeEl = el;
     }
   } else {
     cleanupScope();
@@ -2444,7 +2473,7 @@ function stargaze() {   // (Wave 3, Gemini Neon) the eyepiece: an edge glint tow
     eye(ex, y + 1.28, ez, ex + Math.cos(A.pit) * 10, y + 1.28 + Math.sin(A.pit) * 10, ez);
   }
 
-  // --- 4. Naked-eye fu sequence (A.s === 1)
+  // --- 4. The naked-eye 赋 sequence (A.s === 1, unchanged)
   if (A.s === 1) {
     const tw = k => .75 + .25 * Math.sin(t * 3 + k * 2.3);
     {
@@ -2491,193 +2520,197 @@ function stargaze() {   // (Wave 3, Gemini Neon) the eyepiece: an edge glint tow
     }
   }
 
-// --- 5. Eyepiece drag-to-aim, gentle mount/seeing drift, five targets & quiet fu-style labels
+  // --- 5. The eyepiece: phase A = 调镜 (steer the 飞镜's reflection onto five landmarks); phase B = the unscored four-target coda
   if (A.inScope) {
-    const TARGETS = [
-      { id: 'm31', az: 199.5, alt: 51, line: '河汉之侧，星云如卵。' },
-      { id: 'pleiades', az: 108, alt: 70.5, line: '昴宿如未化之霜数粒。' },
-      { id: 'jupmars', az: -7.0, alt: 13.5, line: '岁星荧惑，并照轩辕。' },
-      { id: 'saturn', az: 156, alt: 26, line: '镇星贯环，其倾微侧。' },
-      { id: 'feijing', az: 6.9, alt: 47, line: '飞镜悬空，宝鉴分明。' }
-    ];
-    // Angular separation helper in degrees on the sky sphere
-    const angSep = (az1, alt1, az2, alt2) => {
-      const r1 = az1 * Math.PI / 180, p1 = alt1 * Math.PI / 180;
-      const r2 = az2 * Math.PI / 180, p2 = alt2 * Math.PI / 180;
-      const c1 = Math.cos(p1), c2 = Math.cos(p2);
-      const dot = c1 * Math.cos(r1) * c2 * Math.cos(r2)
-                + c1 * Math.sin(r1) * c2 * Math.sin(r2)
-                + Math.sin(p1) * Math.sin(p2);
-      return Math.acos(cl(dot, -1, 1)) * 180 / Math.PI;
-    };
-
-    // Drag to pan azimuth & altitude (drag left/right -> sweep az, drag up/down -> tilt alt)
-    if (GS.down && GS.moved) {
-      A.vaz = -GS.dx * 78;
-      A.valt = -GS.dy * 62;
-    } else {
-      A.vaz *= Math.exp(-dt * 5.5);
-      A.valt *= Math.exp(-dt * 5.5);
-    }
-    A.az += A.vaz * dt;
-    A.alt = cl(A.alt + A.valt * dt, 4, 84);
-
-    // A gentle snap within 8° of a target (a tap there settles it at once) so the aim feels crisp
-    const snapR = 8 * ezk;
-    let snapTg = null, snapD = 1e9;
-    for (const tg of TARGETS) {
-      const d = angSep(A.az, A.alt, tg.az, tg.alt);
-      if (d < snapD) { snapD = d; snapTg = tg; }
-    }
-    if (snapTg && snapD < snapR) {
-      if (TAP) {
-        A.az = snapTg.az; A.alt = snapTg.alt; A.vaz = 0; A.valt = 0;
-      } else if (!(GS.down && GS.moved) && Math.hypot(A.vaz, A.valt) < 14) {
-        const daz = ((snapTg.az - A.az + 540) % 360) - 180;
-        const k = Math.min(1, dt * 3.8);
-        A.az += daz * k;
-        A.alt += (snapTg.alt - A.alt) * k;
-      }
-    }
-
-    // Subtle atmospheric/mount drift while looking through the scope
-    const driftAz = Math.sin(t * .7) * .28 + Math.cos(t * 1.15) * .14;
-    const driftAlt = Math.cos(t * .62) * .22 + Math.sin(t * 1.05) * .12;
-    const caz = A.az + driftAz, calt = A.alt + driftAlt;
-
-    // Aim camera along (caz, calt) on the sky dome (az 0 = east, 90 = south)
-    const aimPt = sky(caz, calt, RR);
-    // (integration) the eye is at the telescope by the other car, where the player was waved over to
     const sx0 = ex + 4 - 1.4 - .22, sz0 = ez + 12 - 1.2 - .17, sy0 = gy(sx0, sz0) + .86;
-    eye(sx0, sy0, sz0, aimPt[0], aimPt[1], aimPt[2]);
 
-    // A faint glint toward the nearest target not yet found (the kit puts it at the screen's edge when it is off screen)
-    let nextTg = null, nextD = 1e9;
-    for (const tg of TARGETS) {
-      if (A.found[tg.id]) continue;
-      const d = angSep(caz, calt, tg.az, tg.alt);
-      if (d < nextD) { nextD = d; nextTg = tg; }
-    }
-    if (nextTg && nextD > 4.2 && GK) {
-      const nq = sky(nextTg.az, nextTg.alt, RR);
-      GK.marker(nq[0], nq[1], nq[2], '', 'rgba(205,226,255,.55)');
-    }
+    if (A.phase === 'mirror') {
+      const LANDMARKS = [
+        { id: 'bridge', x: 105, z: 89, y: gy(105, 89) + 2, name: '长桥', line: '镜中长桥灯火，横跨大河。' },
+        { id: 'tower', x: 79, z: 86, y: gy(79, 86) + 8, name: '钟楼', line: '镜中钟楼孤耸，檐灯微明。' },
+        { id: 'farm', x: 166, z: 140, y: gy(166, 140) + 2, name: '农舍', line: '镜中红仓农舍，窗灯未熄。' },
+        { id: 'pitch', x: 45, z: 69, y: gy(45, 69) + 1, name: '球场', line: '镜中球场四灯，照彻青茵。' },
+        { id: 'car', x: 142, z: 142, y: gy(142, 142) + 1, name: '吾车', line: '镜中双车倚野，灯影正是吾辈。' }
+      ];
 
-    // Target 1: Andromeda (M31) ~ az 199, alt 51 — soft oval + bright core only, no spiral arms
-    {
-      const tAz = 199.5, tAlt = 51;
-      if (angSep(caz, calt, tAz, tAlt) < 9) {
-        const q = sky(tAz, tAlt, RR);
-        const qL = sky(tAz - 1.3, tAlt - .35, RR);
-        const qR = sky(tAz + 1.3, tAlt + .35, RR);
+      A.mirrorT += dt;
+      // hold the scope on the 飞镜 (az 6.9, alt 47) so the hex fills ~65% of the eyepiece
+      const fAz = 6.9, fAlt = 47;
+      const driftAz = Math.sin(t * .7) * .12, driftAlt = Math.cos(t * .6) * .10;
+      const aimPt = sky(fAz + driftAz, fAlt + driftAlt, RR);
+      eye(sx0, sy0, sz0, aimPt[0], aimPt[1], aimPt[2]);
+
+      // one-finger drag steers the metasurface's reflection across the town
+      if (GS.down && GS.moved) {
+        A.vAimX = GS.dx * 95;
+        A.vAimZ = GS.dy * 95;
+      } else {
+        A.vAimX *= Math.exp(-dt * 6.5);
+        A.vAimZ *= Math.exp(-dt * 6.5);
+      }
+      A.aimX = cl(A.aimX + A.vAimX * dt, 24, 180);
+      A.aimZ = cl(A.aimZ + A.vAimZ * dt, 48, 165);
+
+      if (LF.feijing) {
+        LF.feijing.scopeMode = true;
+        LF.feijing.aim = { x: A.aimX, z: A.aimZ, y: gy(A.aimX, A.aimZ) + 2.5, fov: 6.5 };
+      }
+
+      // the nearest landmark not yet locked
+      let nextLm = null, nextD = 1e9;
+      for (const lm of LANDMARKS) {
+        if (A.locked[lm.id]) continue;
+        const d = Math.hypot(lm.x - A.aimX, lm.z - A.aimZ);
+        if (d < nextD) { nextD = d; nextLm = lm; }
+      }
+
+      // an edge glint toward the next landmark, on a ring around the eyepiece's centre
+      if (nextLm && GK) {
+        const ang = Math.atan2(nextLm.z - A.aimZ, nextLm.x - A.aimX);
+        const glintPt = sky(fAz + Math.cos(ang) * 4.5, fAlt - Math.sin(ang) * 4.5, RR);
+        GK.marker(glintPt[0], glintPt[1], glintPt[2], nextLm.name, nextD < 10 * ezk ? '#8ff5b0' : '#ffd95e');
+      }
+
+      // a steady 0.35 s hold close enough (or a tap within range) locks the landmark
+      const lockR = 9.5 * ezk;
+      if (nextLm && nextD < lockR) {
+        if (!(GS.down && GS.moved)) {
+          A.aimX += (nextLm.x - A.aimX) * Math.min(1, dt * 4.5);
+          A.aimZ += (nextLm.z - A.aimZ) * Math.min(1, dt * 4.5);
+          A.holdT += dt;
+        } else {
+          A.holdT = 0;
+        }
+        if (TAP || A.holdT >= 0.35) {
+          A.locked[nextLm.id] = true;
+          A.lockedCount++;
+          A.holdT = 0;
+          A.aimX = nextLm.x; A.aimZ = nextLm.z; A.vAimX = 0; A.vAimZ = 0;
+          A.label = nextLm.line;
+          A.hud = nextLm.line;
+          A.hint = '拖曳调镜 · 点或停稳定影（' + A.lockedCount + '/5）';
+          if (LF.feijing) LF.feijing.lockFlash = 1.0;
+          if (GK) GK.hit(A.lockedCount >= 5 ? 1.25 : 0.95, 'ting'); else sfx('ting', 0.75);
+        }
+      } else {
+        A.holdT = 0;
+        if (TAP) {
+          if (GK) GK.miss('thud'); else sfx('thud', 0.55);
+        }
+      }
+
+      // the mirror game ends when all five are locked or after 34 s -> the result, then the unscored coda
+      if ((A.lockedCount >= 5 || A.mirrorT >= 34.0) && first('fin')) {
+        const ok = A.lockedCount >= 4;
+        const finLine = '飞镜悬空，宝鉴分明。';
+        if (GK) {
+          if (ok) GK.hit(1.15, 'cheer');
+          GK.result({ key: 'stargaze', score: A.lockedCount, unit: '景', better: 'high', ok, line: finLine });
+        }
+        A.hud = `定影 ${A.lockedCount}/5 景 · ${finLine}`;
+        A.phase = 'coda';
+        A.codaT = 0;
+        A.az = 199.5; A.alt = 51; A.vaz = 0; A.valt = 0;
+        A.hint = '拖曳：再观四象（余韵）';
+        if (LF.feijing) { LF.feijing.scopeMode = false; LF.feijing.aim = null; }
+        A.dur = Math.max(A.dur || 0, t + 16.0);
+      }
+    } else {
+      // --- phase B: the unscored four-target sky coda (M31, Pleiades, Jupiter and Mars in 轩辕, Saturn)
+      A.codaT += dt;
+      const CODA = [
+        { id: 'm31', az: 199.5, alt: 51, line: '河汉之侧，星云如卵。' },
+        { id: 'pleiades', az: 108, alt: 70.5, line: '昴宿如未化之霜数粒。' },
+        { id: 'jupmars', az: -7.0, alt: 13.5, line: '岁星荧惑，并照轩辕。' },
+        { id: 'saturn', az: 156, alt: 26, line: '镇星贯环，其倾微侧。' }
+      ];
+      const angSep = (az1, alt1, az2, alt2) => {
+        const r1 = az1 * Math.PI / 180, p1 = alt1 * Math.PI / 180;
+        const r2 = az2 * Math.PI / 180, p2 = alt2 * Math.PI / 180;
+        const c1 = Math.cos(p1), c2 = Math.cos(p2);
+        const dot = c1 * Math.cos(r1) * c2 * Math.cos(r2) + c1 * Math.sin(r1) * c2 * Math.sin(r2) + Math.sin(p1) * Math.sin(p2);
+        return Math.acos(cl(dot, -1, 1)) * 180 / Math.PI;
+      };
+
+      if (GS.down && GS.moved) {
+        A.vaz = -GS.dx * 78;
+        A.valt = -GS.dy * 62;
+      } else {
+        A.vaz *= Math.exp(-dt * 5.5);
+        A.valt *= Math.exp(-dt * 5.5);
+      }
+      A.az += A.vaz * dt;
+      A.alt = cl(A.alt + A.valt * dt, 4, 84);
+
+      let snapTg = null, snapD = 1e9;
+      for (const tg of CODA) {
+        const d = angSep(A.az, A.alt, tg.az, tg.alt);
+        if (d < snapD) { snapD = d; snapTg = tg; }
+      }
+      if (snapTg && snapD < 8) {
+        if (TAP) { A.az = snapTg.az; A.alt = snapTg.alt; A.vaz = 0; A.valt = 0; }
+        else if (!(GS.down && GS.moved) && Math.hypot(A.vaz, A.valt) < 14) {
+          const daz = ((snapTg.az - A.az + 540) % 360) - 180;
+          const k = Math.min(1, dt * 3.8);
+          A.az += daz * k; A.alt += (snapTg.alt - A.alt) * k;
+        }
+      }
+
+      const caz = A.az + Math.sin(t * .7) * .25, calt = A.alt + Math.cos(t * .62) * .20;
+      const aimPt = sky(caz, calt, RR);
+      eye(sx0, sy0, sz0, aimPt[0], aimPt[1], aimPt[2]);
+
+      if (angSep(caz, calt, 199.5, 51) < 9) {
+        const q = sky(199.5, 51, RR), qL = sky(198.2, 50.65, RR), qR = sky(200.8, 51.35, RR);
         G.pt(qL[0], qL[1], qL[2], 14, .82, .8, .66, .28);
         G.pt(qR[0], qR[1], qR[2], 14, .82, .8, .66, .28);
         G.pt(q[0], q[1], q[2], 18, .9, .86, .72, .42);
         G.pt(q[0], q[1], q[2], 7.5, 1, .94, .82, .85);
       }
-    }
-
-    // Target 2: 昴宿 (Pleiades) ~ az 108, alt 70.5 — dozens of blue-white stars
-    {
-      const cAz = 108, cAlt = 70.5;
-      if (angSep(caz, calt, cAz, cAlt) < 10) {
-        const haze = sky(cAz, cAlt, RR);
+      if (angSep(caz, calt, 108, 70.5) < 10) {
+        const haze = sky(108, 70.5, RR);
         G.pt(haze[0], haze[1], haze[2], 24, .52, .68, 1, .16);
         for (let k = 0; k < 38; k++) {
-          const da = (hash2(k, 341) - .5) * 3.4;
-          const dl = (hash2(k, 342) - .5) * 2.8;
-          const q = sky(cAz + da, cAlt + dl, RR);
-          const bright = k < 7 ? 1 : .55;
-          const tw = .78 + .22 * Math.sin(t * 3.4 + k * 1.9);
-          G.pt(q[0], q[1], q[2], k < 7 ? 6.2 : 3.8, .74, .86, 1, bright * tw);
+          const q = sky(108 + (hash2(k, 341) - .5) * 3.4, 70.5 + (hash2(k, 342) - .5) * 2.8, RR);
+          G.pt(q[0], q[1], q[2], k < 7 ? 6.2 : 3.8, .74, .86, 1, (k < 7 ? 1 : .55) * (.78 + .22 * Math.sin(t * 3.4 + k * 1.9)));
         }
       }
-    }
-
-    // Target 3: Jupiter (-2.0, striped disc + 4 moons), Mars (+0.7, orange) & Regulus in Leo (az ~ -7, alt ~ 13.5)
-    {
-      const jAz = -7.0, jAlt = 13.5;
-      if (angSep(caz, calt, jAz, jAlt) < 9) {
-        const jq = sky(jAz, jAlt, RR);
-        // Jupiter disc + equator & subtle dark belts
+      if (angSep(caz, calt, -7.0, 13.5) < 9) {
+        const jq = sky(-7.0, 13.5, RR);
         G.pt(jq[0], jq[1], jq[2], 12, 1, .9, .72, .95);
-        const qN = sky(jAz, jAlt + .14, RR), qS = sky(jAz, jAlt - .14, RR);
-        G.pt(qN[0], qN[1], qN[2], 7, .82, .56, .36, .65);
-        G.pt(qS[0], qS[1], qS[2], 7, .82, .56, .36, .65);
-        // Four Galilean moons in a line (Europa -7.9, Io +2.7, Ganymede +5.1, Callisto +13.2 J-radii)
-        const moons = [
-          [-7.9, .86, .88, .95, 3.3],
-          [2.7, 1, .86, .48, 3.6],
-          [5.1, .84, .82, .74, 3.8],
-          [13.2, .72, .7, .68, 3.2]
-        ];
-        for (const [mr, r, g, b, sz] of moons) {
-          const mq = sky(jAz + mr * .11, jAlt - mr * .02, RR);
+        for (const [mr, r, g, b, sz] of [[-7.9, .86, .88, .95, 3.3], [2.7, 1, .86, .48, 3.6], [5.1, .84, .82, .74, 3.8], [13.2, .72, .7, .68, 3.2]]) {
+          const mq = sky(-7.0 + mr * .11, 13.5 - mr * .02, RR);
           G.pt(mq[0], mq[1], mq[2], sz, r, g, b, .88);
         }
-        // Mars (+0.7, 1.4 deg away, small orange disc) & Regulus (轩辕十四) nearby
-        const maq = sky(jAz - 1.35, jAlt - .35, RR);
+        const maq = sky(-8.35, 13.15, RR), rq = sky(-4.6, 14.6, RR);
         G.pt(maq[0], maq[1], maq[2], 6.2, 1, .46, .24, .88);
-        const rq = sky(jAz + 2.4, jAlt + 1.1, RR);
         G.pt(rq[0], rq[1], rq[2], 7.5, .76, .86, 1, .85);
       }
-    }
-
-    // Target 4: Saturn (+0.6, az ~ 156, alt ~ 26) — ~6 deg ring tilt: thin bright line through the ball
-    {
-      const sAz = 156, sAlt = 26;
-      if (angSep(caz, calt, sAz, sAlt) < 9) {
-        const sq = sky(sAz, sAlt, RR);
+      if (angSep(caz, calt, 156, 26) < 9) {
+        const sq = sky(156, 26, RR);
         G.pt(sq[0], sq[1], sq[2], 9.5, .98, .88, .64, .92);
         for (let k = -4; k <= 4; k++) {
           if (k === 0) continue;
-          const tilt = k * .105; // ~6 deg tilt
-          const rq = sky(sAz + k * .24, sAlt + tilt, RR);
+          const rq = sky(156 + k * .24, 26 + k * .105, RR);
           G.pt(rq[0], rq[1], rq[2], 4.2, 1, .95, .78, .78);
         }
       }
-    }
-
-    // Target 5: 飞镜 (feijing.js) panels: feijing's az pi/2 - 0.12 points east and a little south, i.e. game az +6.9, alt 47 (el .82)
-    {
-      const fAz = 6.9, fAlt = 47;
-      if (angSep(caz, calt, fAz, fAlt) < 10) {
-        const fq = sky(fAz, fAlt, RR);
-        G.pt(fq[0], fq[1], fq[2], 14, .65, .92, 1, .55);
-        for (let k = -1; k <= 1; k++) {
-          const pq = sky(fAz + k * 1.1, fAlt + (k % 2) * .45, RR);
-          G.pt(pq[0], pq[1], pq[2], 8.5, .78, .96, 1, .82);
-        }
+      for (const tg of CODA) {
+        if (angSep(caz, calt, tg.az, tg.alt) < 4.0) { A.hud = tg.line; break; }
       }
-    }
-
-    // Quiet fu-style label and the found count (x / 5)
-    let hitLine = '';
-    for (const tg of TARGETS) {
-      if (angSep(caz, calt, tg.az, tg.alt) < 3.8) {
-        if (!A.found[tg.id]) {
-          A.found[tg.id] = true;
-          A.foundCount = Object.keys(A.found).length;
-          if (GK) GK.hit(A.foundCount >= 5 ? 1.25 : .9, 'ting');
-          else sfx('ting', .7);
-          A.hint = '拖曳：寻星（' + A.foundCount + '/5）';
-        }
-        hitLine = tg.line;
-        break;
-      }
-    }
-    if (hitLine) A.label = hitLine;
-    if (A.label) A.hud = A.label;
-
-    if ((A.foundCount >= 5 || (A.dur && t >= A.dur - 3.0)) && first('fin')) {
-      if (GK) GK.result({ key: 'stargaze', score: A.foundCount, unit: '/ 5 处', better: 'high', ok: A.foundCount >= 3, line: '移镜窥天，各得其象。' });
-      if (A.label) A.hud = A.label;
-      A.dur = t + 4.5;
     }
   }
 }
-// (integration) the eyepiece mask comes down whenever the 观星 act is not in the eyepiece, including when the player ends the act early
-(LF.onFrame = LF.onFrame || []).push(() => { const el = document.getElementById('lfScope'); if (el && !(LF.act && LF.act.m === 8 && LF.act.inScope)) el.remove(); });
+// (integration) the eyepiece mask and the 飞镜's scope state clear whenever 观星 leaves the eyepiece or ends early
+(LF.onFrame = LF.onFrame || []).push(() => {
+  const active = !!(LF.act && LF.act.m === 8 && LF.act.inScope);
+  const el = document.getElementById('lfScope');
+  if (el && !active) el.remove();
+  if (!active && LF.feijing && (LF.feijing.scopeMode || LF.feijing.aim)) {
+    LF.feijing.scopeMode = false;
+    LF.feijing.aim = null;
+  }
+});
 
 // ---------- 十二月 呵气: outside the old depot. The play is still on; then the doors open, and nobody goes home
 function breath() {   // (Wave 4, Gemini Neon) two phases: wave in three guests as the doors open, then hold to fog the air under the lamp into a plume that brings the line
