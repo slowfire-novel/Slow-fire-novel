@@ -6451,8 +6451,12 @@ function faceNormal(face) {
   return [-1, 0, Math.PI];
 }
 
+var _artRay = null, _artNdc = null;
 LF.registerRoom = function (def) {
-  { const own = def.onTap; def.onTap = function (nx, ny, rs) { if (LF.art && LF.art.tapRoom && LF.art.tapRoom(nx, ny, rs)) return true; return own ? own(nx, ny, rs) : false; }; }   // (round 8) a framed picture takes the tap first
+  { const own = def.onTap; def.onTap = function (nx, ny, rs) {   // (round 8) a framed picture takes the tap first
+      // (fix, 2 Dec) tapRoom wants a raycaster, not the room state: passing rs threw 'intersectObjects is not a function' on every tap in a room and stopped the page
+      if (LF.art && LF.art.tapRoom && LF.camera) { try { const rc = _artRay || (_artRay = new THREE.Raycaster()); (_artNdc || (_artNdc = new THREE.Vector2())).set(nx, ny); rc.setFromCamera(_artNdc, LF.camera); if (LF.art.tapRoom(nx, ny, rc)) return true; } catch (e) { console.warn('room picture tap', e); } }
+      return own ? own(nx, ny, rs) : false; }; }
   ROOMS[def.id] = def;
   ROOM_LIST.push(def);
   if (def.personKey) ROOM_BY_PERSON[def.personKey] = def;

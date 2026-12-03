@@ -161,7 +161,8 @@ function step(dt) {
   g.rel = g.tap = null; draw(); frame++; if (frame % 10 === 0) hud();
 }
 function loop(now) {
-  const dt = Math.min(.1, (now - last) / 1000); last = now; step(dt);
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  try { step(dt); } catch (e) { if (!loop.errs) loop.errs = {}; const k = String(e && e.message); if (!loop.errs[k]) { loop.errs[k] = 1; console.error('frame error (the world keeps running)', e); } }   // (fix, 2 Dec) one bad frame must not stop the page: before this, any throw ended the loop and the world froze
   if (stage < 2 && !document.hidden) { acc += dt; cnt++; if (cnt === 100) { const avg = acc / cnt; if (avg > .036) { if (stage === 0) { LF.setShadows(false); px = Math.min(px, 1.25); styleOn = false; LF.paintOn = false; press('sty', false); styLabel(); } else px = 1; resize(); } stage++; acc = 0; cnt = 0; } }
   requestAnimationFrame(loop);
 }

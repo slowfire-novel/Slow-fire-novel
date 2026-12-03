@@ -971,7 +971,7 @@ function fireEnv(env, str, t, dt) {   // (damage pass, Gemini Neon) heavier smok
   env.hor[2] = lerp(env.hor[2], 0.10, str * 0.90);
 }
 
-function fireWorld(env, str, t, time) {   // (damage pass, Gemini Neon) the fire runs east along the north strip; (integration) it starts at x 29, since in October x 10–29 is the corn maze, which hid the flames and the burn
+function fireWorld(env, str, t, time) {   // (damage pass, Gemini Neon) the fire runs east along the north strip; (integration) it starts at x 29, since in October x 10–29, z 2–12 is filled 4–6 high by something seasonal, which hid the flames and the burn
   tintPaint(0.76, 0.30, 0.14, str * 0.76);
   const prog = cl(t / D.dur, 0, 1);
   const fx = lerp(29, 56, prog);
