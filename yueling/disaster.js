@@ -179,22 +179,116 @@ function drawFunnel(fx, fz, str, time, scale, lowCloud) {   // lowCloud: in the 
     const col = k % 3 === 0 ? [.76, .75, .72] : (k % 3 === 1 ? [.58, .22, .18] : [.34, .24, .16]);
     M.box(fx + Math.cos(a) * rad, py, fz + Math.sin(a) * rad, .85 * sc, .10, .55 * sc, col, a, time * 3 + k);
   }
+  for (let k = 0; k < 10; k++) {   // (damage pass, Gemini Neon) larger lifted boards, roof panels and branches circling higher
+    const u = hash2(k, 415);
+    const a = time * (3.8 - u * 1.4) + k * (TAU / 10);
+    const rad = (3.4 + u * 6.8) * sc;
+    const py = fy + (2.0 + u * (lowCloud ? 9.5 : 17.5)) * sc;
+    const kind = k % 3;
+    const sx = (kind === 0 ? 1.8 : (kind === 1 ? 1.45 : 1.3)) * sc;
+    const sy = (kind === 2 ? 0.22 : 0.11) * sc;
+    const sz = (kind === 0 ? 0.28 : (kind === 1 ? 1.05 : 0.42)) * sc;
+    const col = kind === 0 ? [.62, .48, .32] : (kind === 1 ? [.78, .77, .74] : [.22, .34, .16]);
+    M.box(fx + Math.cos(a) * rad, py, fz + Math.sin(a) * rad, sx, sy, sz, col, a + 0.6, time * 2.6 + k, Math.sin(time * 2 + k) * 0.7);
+  }
 }
 
-function tornadoWorld(env, str, t, time) {
+function tornadoWorld(env, str, t, time) {   // (damage pass, Gemini Neon) a damage path that stays behind the funnel
   tintPaint(0.30, 0.44, 0.35, str * 0.82);
   const prog = cl(t / D.dur, 0, 1);
   const fx = lerp(16, 88, prog), fz = 68 + Math.sin(prog * 5) * 4.5;
   drawFunnel(fx, fz, str, time, 1.0);
-  for (let k = 0; k < 11; k++) {   // trees down, scarred ground and torn roof sheets along the track
-    const tx = 18 + k * 6.8, tz = 63 + (hash2(k, 421) - 0.5) * 12;
-    if (tx > fx - 2.5) continue;
-    const ty = gy(tx, tz), ang = k * 1.15;
-    M.box(tx, ty + 0.06, tz, 3.8, 0.08, 2.2, [.28, .24, .17], ang);
-    M.box(tx, ty + 0.36, tz, 4.2, 0.42, 0.42, [.34, .23, .14], ang);
-    M.box(tx + Math.cos(ang) * 1.9, ty + 0.72, tz + Math.sin(ang) * 1.9, 2.2, 1.15, 1.9, [.20, .34, .16], ang);
-    M.box(tx + 1.8, ty + 0.12, tz + 1.5, 1.7, 0.08, 1.2, k % 2 ? [.76, .75, .72] : [.62, .24, .20], ang + 0.5);
+
+  // (integration) the scoured track: a band of torn turf and mud behind the funnel, so the path reads from the overview
+  for (let x = 17; x < fx - 2.5; x += 1.6) {
+    const p = (x - 16) / 72, cz = 68 + Math.sin(p * 5) * 4.5, w = 5.2 + hash2(Math.floor(x * 3), 441) * 2.4;
+    for (let h = -1; h <= 1; h += 2) {
+      const z = cz + h * w * 0.25, j = hash2(Math.floor(x * 3) + h, 442);
+      M.box(x, gy(x, z) + 0.05, z, 1.7, 0.1, w * 0.5, j < 0.55 ? [.31, .24, .16] : (j < 0.8 ? [.42, .37, .23] : [.24, .19, .13]), (j - 0.5) * 0.3);
+    }
   }
+
+  // snapped and leaning trees and ground scars along the track behind the funnel
+  for (let k = 0; k < 9; k++) {
+    const tx = 18 + k * 7.6, tz = 64 + (hash2(k, 421) - 0.5) * 11;
+    if (tx > fx - 1.5) continue;
+    const ty = gy(tx, tz), ang = (hash2(k, 422) - 0.5) * 2.4 + 0.7;
+    M.box(tx, ty + 0.05, tz, 4.2, 0.08, 2.4, [.24, .20, .14], ang);
+    if (k % 3 === 0) {   // a leaning tree, half uprooted
+      M.box(tx, ty + 0.45, tz, 1.2, 0.8, 1.2, [.26, .20, .14], ang);
+      M.box(tx + Math.cos(ang) * 1.1, ty + 1.55, tz + Math.sin(ang) * 1.1, 0.44, 3.6, 0.44, [.34, .23, .14], ang, 0, -0.78);
+      M.box(tx + Math.cos(ang) * 2.3, ty + 2.55, tz + Math.sin(ang) * 2.3, 2.2, 1.5, 2.0, [.18, .32, .15], ang, 0, -0.55);
+    } else {   // a snapped stump, the trunk and crown lying beside it
+      M.box(tx - Math.cos(ang) * 1.2, ty + 0.65, tz - Math.sin(ang) * 1.2, 0.46, 1.3, 0.46, [.36, .25, .15], ang);
+      M.box(tx + Math.cos(ang) * 0.8, ty + 0.34, tz + Math.sin(ang) * 0.8, 4.2, 0.40, 0.40, [.34, .23, .14], ang);
+      M.box(tx + Math.cos(ang) * 2.7, ty + 0.75, tz + Math.sin(ang) * 2.7, 2.3, 1.25, 2.0, [.20, .34, .16], ang);
+    }
+  }
+
+  // (integration) roofs torn open on three real buildings on the track (found by raycast: centre x, z, roof height over the ground, width, depth)
+  const roofs = [[59.5, 65.5, 6.3, 6.4, 2.6], [61.5, 74.5, 4.8, 6.0, 4.2], [77.5, 69.5, 6.3, 9.0, 2.6]];
+  for (let i = 0; i < roofs.length; i++) {
+    const [bx, bz, H, w, d] = roofs[i];
+    if (fx < bx - 1.0) continue;
+    const by = gy(bx, bz);
+    M.box(bx + w * 0.22, by + H + 0.13, bz, w * 0.5, 0.16, d * 0.86, [.11, .11, .12]);   // the dark open attic where the panels went (sits just above the roof top so it shows)
+    for (let r = 0; r < 4; r++) M.box(bx + w * 0.02 + r * w * 0.13, by + H + 0.27, bz, 0.18, 0.16, d * 0.92, [.72, .58, .38]);   // pale rafters showing
+    M.box(bx + w * 0.5 + 2.2, by + 0.10, bz + 1.6, 2.3, 0.09, 1.5, [.58, .24, .19], 0.5);   // torn roof sheets on the ground nearby
+    M.box(bx + w * 0.5 + 1.2, by + 0.10, bz - d * 0.5 - 1.4, 1.9, 0.09, 1.3, [.76, .75, .72], -0.6);
+  }
+
+  if (fx > 45.0) {   // a shed knocked flat (open ground at 46.5, 62.5)
+    const sx = 46.5, sz = 62.5, sy = gy(sx, sz);
+    M.box(sx, sy + 0.08, sz, 4.6, 0.10, 3.6, [.26, .21, .15], 0.25);
+    M.box(sx - 1.1, sy + 0.24, sz + 0.4, 2.8, 0.18, 2.2, [.60, .48, .34], 0.35, 0.12);
+    M.box(sx + 1.2, sy + 0.26, sz - 0.5, 2.6, 0.18, 2.0, [.56, .44, .30], -0.45, -0.14);
+    M.box(sx + 0.2, sy + 0.44, sz + 0.1, 3.2, 0.12, 2.4, [.74, .73, .70], 0.18, 0.22);
+    M.box(sx - 0.6, sy + 0.55, sz - 0.8, 2.8, 0.14, 0.26, [.40, .28, .17], 0.72);
+  }
+
+  const fences = [[26, 73.2, 0.08], [55, 62.2, -0.12]];   // fence lines down along the edges of the path
+  for (let i = 0; i < fences.length; i++) {
+    const [ex, ez, ry] = fences[i];
+    if (fx < ex) continue;
+    for (let k = 0; k < 4; k++) {
+      const px = ex + k * 2.8, pz = ez + (k % 2 ? 0.3 : -0.2), py = gy(px, pz);
+      if (px > fx - 1.0) continue;
+      M.box(px, py + 0.28, pz, 0.18, 1.1, 0.18, [.42, .30, .18], ry, 0.95 + (k % 2) * 0.25);
+      M.box(px + 1.3, py + 0.16, pz + 0.4, 2.6, 0.12, 0.95, [.64, .54, .38], ry + 0.1, 1.32);
+    }
+  }
+
+  if (fx > 51.0) {   // a car turned on its side
+    const cx = 52.5, cz = 72.2, cy = gy(cx, cz), ry = 0.42;
+    M.box(cx, cy + 0.92, cz, 3.8, 1.65, 1.25, [.26, .40, .58], ry);
+    M.box(cx - 0.15, cy + 0.95, cz - 0.72, 2.0, 1.40, 0.65, [.18, .25, .32], ry);
+    M.box(cx, cy + 0.92, cz + 0.66, 3.5, 1.45, 0.14, [.16, .16, .17], ry);
+    for (const dx of [-1.15, 1.15]) for (const dy of [-0.52, 0.52]) {
+      M.box(cx + dx * Math.cos(ry), cy + 0.92 + dy, cz - dx * Math.sin(ry) + 0.76, 0.56, 0.56, 0.28, [.10, .10, .11], ry);
+    }
+  }
+
+  const poles = [[38, 65.2, 0.62], [70, 71.0, -0.58]];   // two utility poles leaning, a line down
+  for (let i = 0; i < poles.length; i++) {
+    const [px, pz, tilt] = poles[i];
+    if (fx < px - 1.0) continue;
+    const py = gy(px, pz);
+    M.box(px + tilt * 1.4, py + 2.8, pz, 0.34, 6.4, 0.34, [.30, .21, .13], 0, 0, tilt);
+    M.box(px + tilt * 2.9, py + 5.3, pz, 2.2, 0.20, 0.20, [.34, .24, .15], 0, 0, tilt);
+    M.box(px + tilt * 3.1 + 1.4, py + 2.9, pz + 0.3, 3.6, 0.06, 0.06, [.12, .12, .13], 0.2, 0, -0.85);
+  }
+
+  for (let k = 0; k < 14; k++) {   // boards, sheet metal and branches scattered across the ground
+    const dx = 19 + k * 4.8, dz = 62 + hash2(k, 431) * 13;
+    if (dx > fx - 1.0) continue;
+    const dy = gy(dx, dz), ang = hash2(k, 432) * TAU;
+    const kind = k % 3;
+    const sx = kind === 0 ? 2.0 : (kind === 1 ? 1.5 : 1.6);
+    const sz = kind === 0 ? 0.32 : (kind === 1 ? 1.1 : 0.26);
+    const col = kind === 0 ? [.66, .52, .34] : (kind === 1 ? [.76, .75, .72] : [.28, .22, .14]);
+    M.box(dx, dy + 0.09, dz, sx, 0.09, sz, col, ang);
+  }
+
   const groups = [[52, 71, 64, 71], [82, 54, 92, 56], [126, 66, 136, 68]];   // people taking shelter on campus, in West Lafayette and in Lafayette
   const u = cl(str * 1.25, 0, 1);
   for (let g = 0; g < groups.length; g++) {
@@ -321,12 +415,44 @@ function tornadoGame() {
     M.box(d.x, yy, d.z, 0.68, 0.08, 0.44, k % 2 ? [.74, .73, .70] : [.36, .26, .16], t * 5 + k, t * 3);
     M.box(d.x, gy(d.x, d.z) + 0.02, d.z, 0.52, 0.02, 0.34, SHADOW);
   }
+
+  // (damage pass, Gemini Neon) things breaking loose near the pitch as the funnel passes
+  const gTip = sst(4.5, 7.5, t);   // 1) a goal frame on the north touchline tipping over
+  if (gTip > 0.15 && first('gTip')) sfx('crack', 0.55);
+  const gx = 41.2, gz = 65.6, gy0 = gy(gx, gz);
+  const gAng = gTip * 1.48;
+  const gc = Math.cos(gAng), gs = Math.sin(gAng);
+  const gCol = [.88, .88, .86];
+  M.box(gx - 1.5, gy0 + 1.05 * gc, gz + 1.05 * gs, 0.14, 2.1, 0.14, gCol, 0, gAng);
+  M.box(gx + 1.5, gy0 + 1.05 * gc, gz + 1.05 * gs, 0.14, 2.1, 0.14, gCol, 0, gAng);
+  M.box(gx, gy0 + 2.1 * gc, gz + 2.1 * gs, 3.15, 0.14, 0.14, gCol, 0, gAng);
+  M.box(gx - 1.5, gy0 + 0.5 * gc, gz - 0.6 * gc + 0.5 * gs, 0.10, 1.3, 0.10, [.72, .72, .70], 0, gAng - 0.55);
+  M.box(gx + 1.5, gy0 + 0.5 * gc, gz - 0.6 * gc + 0.5 * gs, 0.10, 1.3, 0.10, [.72, .72, .70], 0, gAng - 0.55);
+  for (let k = 0; k < 4; k++) {   // 2) boards sliding off the bleachers on the south side (outside the 67.6–72.4 lane)
+    const bU = sst(2.5 + k * 2.4, 5.2 + k * 2.4, t);
+    if (k === 0 && bU > 0.2 && first('bSlide')) sfx('wood', 0.5);
+    const bx = 49.5 - k * 2.6 - bU * 1.1;
+    const bz = lerp(75.2, 73.4 + (k % 2) * 0.45, bU);
+    const by = gy(bx, bz) + lerp(0.95 - (k % 2) * 0.35, 0.08, bU);
+    M.box(bx, by, bz, 2.4, 0.10, 0.36, [.68, .54, .36], bU * (k % 2 ? 0.55 : -0.42), bU * 0.25);
+  }
+  const trFall = sst(6.5, 9.5, t);   // 3) a tree going down at a distance, beyond the cellar
+  if (trFall > 0.85 && first('trFall')) {
+    sfx('thud', 0.65);
+    Sm.pt(28.5, gy(28.5, 65.8) + 0.8, 65.8, 4.2, 0.34, 0.32, 0.26, 0.65);
+  }
+  const trx = 29.8, trz = 65.8, try0 = gy(trx, trz);
+  const tAng = trFall * 1.42;
+  const tc = Math.cos(tAng), ts = Math.sin(tAng);
+  M.box(trx, try0 + 0.55, trz, 0.52, 1.1, 0.52, [.34, .23, .14]);
+  M.box(trx - ts * 2.2, try0 + 0.9 + tc * 2.2, trz, 0.48, 4.6, 0.48, [.34, .23, .14], 0, 0, tAng);
+  M.box(trx - ts * 4.4, try0 + 0.9 + tc * 4.4, trz, 2.8, 2.2, 2.6, [.18, .32, .15], 0.2, 0, tAng);
 }
 
 D.reg(1, {
   kind: 'tornado', label: '避风', baseLabel: '踢球', clock: 15.2, line: TOR_LINE,
   env: tornadoEnv, draw: tornadoWorld, game: tornadoGame,
-  cam: (str, t) => [lerp(24, 78, cl(t / D.dur, 0, 1)), 68, 56, 22, 58, 0.08]   // the overview follows the funnel along its track
+  cam: (str, t) => [Math.max(22, lerp(16, 88, cl(t / D.dur, 0, 1)) - 7), 68, 46, 22, 56, 0.08]   // the overview follows the funnel along its track; (integration) closer and a little behind it, so the damage path shows
 });
 
 // ============================================================================
@@ -549,20 +675,114 @@ function hailEnv(env, str, t, dt) {
   }
 }
 
-function hailWorld(env, str, t, time) {
+function hailWorld(env, str, t, time) {   // (damage pass, Gemini Neon; placements fitted to the probed walls: barn x 164–169 z 134–138, eave 2.4; farmhouse x 164–167 z 141–144, eave 2.4; both gable ends face west)
   tintPaint(0.42, 0.46, 0.54, str * 0.70);
-  const ICE = [.92, .95, .99];
+  const ICE = [.92, .96, 1.0], SHARD = [.80, .90, .96], HOLE = [.08, .09, .11];
+  const dmg = cl(t / 20, 0, 1);   // damage builds up and stays visible as the storm passes
+
   for (let k = 0; k < 28; k++) {   // hailstones falling and bouncing over the farmyard
-    const ph = fr(time * 1.9 + hash2(k, 501));
+    const ph = fr(time * 2.0 + hash2(k, 501));
     const hx = 152 + hash2(k, 502) * 20, hz = 122 + hash2(k, 503) * 20;
     const hy0 = gy(hx, hz);
-    const hy = ph < 0.78 ? lerp(hy0 + 16, hy0 + 0.1, ph / 0.78) : hy0 + 0.1 + Math.sin(((ph - 0.78) / 0.22) * Math.PI) * 0.65;
-    M.box(hx, hy, hz, 0.16, 0.16, 0.16, ICE);
+    const hy = ph < 0.78 ? lerp(hy0 + 16, hy0 + 0.1, ph / 0.78) : hy0 + 0.1 + Math.sin(((ph - 0.78) / 0.22) * Math.PI) * 0.72;
+    M.box(hx, hy, hz, 0.20, 0.20, 0.20, ICE);
   }
-  for (let k = 0; k < 10; k++) {   // white hail collecting along eaves, cars and garden beds
-    const dx = 156 + hash2(k, 511) * 14, dz = 126 + hash2(k, 512) * 14;
-    M.box(dx, gy(dx, dz) + 0.04, dz, 1.4 * str, 0.07, 1.0 * str, ICE, k * 0.5);
+
+  const drifts = [   // white hail drifts piling up along walls and in yard corners: x, z, sx, sy, sz, ry
+    [166.5, 138.6, 5.2, 0.34, 1.25, 0],     // along the barn's south wall
+    [165.5, 144.6, 3.2, 0.30, 1.10, 0],     // along the farmhouse's south wall
+    [163.4, 142.5, 1.2, 0.38, 3.2, 0],      // the farmhouse's west gable
+    [163.4, 136.0, 1.2, 0.34, 3.8, 0],      // the barn's west gable
+    [155.5, 130.5, 2.8, 0.26, 2.2, 0.4],
+    [160.5, 127.0, 2.6, 0.24, 1.9, -0.3],
+    [168.5, 133.4, 2.4, 0.28, 1.6, 0.2]
+  ];
+  const dSc = 0.35 + 0.65 * Math.max(str, dmg);
+  for (let i = 0; i < drifts.length; i++) {
+    const [dx, dz, sx, sy, sz, ry] = drifts[i];
+    M.box(dx, gy(dx, dz) + sy * dSc * 0.5, dz, sx * dSc, sy * dSc, sz * dSc, ICE, ry);
   }
+
+  if (dmg > 0.15) {   // broken windows (dark holes and glass shards): x, z on the face, height, outward normal
+    const wins = [
+      [164.75, 144.0, 1.45, 0, 1], [166.25, 144.0, 1.45, 0, 1],   // farmhouse front (south)
+      [164.0, 142.5, 1.45, -1, 0],                                // farmhouse west gable
+      [165.4, 138.0, 1.55, 0, 1], [167.6, 138.0, 1.55, 0, 1],     // barn south wall
+      [163.7, 136.0, 3.35, -1, 0]                                 // barn loft, west gable
+    ];
+    for (let i = 0; i < wins.length; i++) {
+      const [fx0, fz0, wh, nx, nz] = wins[i], ry = nx ? Math.PI / 2 : 0, tx = -nz, tz = nx;   // tangent along the wall
+      const wx = fx0 + nx * 0.05, wz = fz0 + nz * 0.05, g0 = gy(fx0 + nx * 0.6, fz0 + nz * 0.6), wy = g0 + wh;
+      M.box(wx, wy, wz, 0.82, 0.92, 0.12, HOLE, ry);
+      M.box(wx + nx * 0.06 - tx * 0.22, wy - 0.30, wz + nz * 0.06 - tz * 0.22, 0.28, 0.32, 0.05, SHARD, ry, 0.25, 0.35);
+      M.box(wx + nx * 0.06 + tx * 0.24, wy + 0.26, wz + nz * 0.06 + tz * 0.24, 0.26, 0.30, 0.05, SHARD, ry, -0.2, -0.4);
+      M.box(wx + nx * 0.55 + tx * 0.12, g0 + 0.06, wz + nz * 0.55 + tz * 0.12, 0.45, 0.05, 0.32, SHARD, ry + 0.7);
+    }
+  }
+
+  const gutters = [   // gutters packed with hail and ice spilling at the eaves: x, z, length, height, ry
+    [166.5, 138.45, 5.4, 2.42, 0],    // the barn's south eave
+    [165.5, 144.40, 3.4, 2.40, 0]     // the farmhouse's south eave
+  ];
+  for (let i = 0; i < gutters.length; i++) {
+    const [gx, gz, len, gh, ry] = gutters[i], gy0 = gy(gx, gz + 0.4);
+    M.box(gx, gy0 + gh, gz, len, 0.22, 0.28, ICE, ry);
+    for (let k = 0; k < 3; k++) {
+      const ph = fr(time * 2.5 + i * 0.4 + k * 0.33);
+      const off = (k - 1) * (len * 0.32);
+      const sx = gx + Math.cos(ry) * off, sz = gz - Math.sin(ry) * off;
+      M.box(sx, gy0 + lerp(gh - 0.1, 0.15, ph), sz, 0.22, 0.48, 0.22, ICE);
+    }
+    M.box(gx + Math.cos(ry) * (len * 0.48), gy0 + 0.22, gz + 0.35 - Math.sin(ry) * (len * 0.48), 1.15, 0.44, 1.15, ICE);
+  }
+
+  const cars = [[156.8, 134.8, 0.12, [.24, .36, .52]], [160.2, 131.6, -0.25, [.54, .24, .22]]];   // parked cars with dented roofs and cracked windscreens
+  for (let i = 0; i < cars.length; i++) {
+    const [cx, cz, ry, col] = cars[i], cy = gy(cx, cz);
+    M.box(cx, cy + 0.58, cz, 3.4, 0.92, 1.65, col, ry);
+    M.box(cx - 0.15, cy + 1.24, cz, 1.85, 0.52, 1.48, col, ry);
+    M.box(cx + 0.82, cy + 1.18, cz, 0.16, 0.46, 1.36, [.52, .62, .70], ry, 0, -0.35);
+    if (dmg > 0.2) {
+      M.box(cx - 0.3, cy + 1.51, cz + 0.25, 0.46, 0.06, 0.42, [.14, .18, .24], ry);   // roof dents
+      M.box(cx + 0.25, cy + 1.51, cz - 0.28, 0.38, 0.06, 0.36, [.14, .18, .24], ry);
+      M.box(cx + 0.86, cy + 1.20, cz - 0.15, 0.08, 0.42, 0.06, ICE, ry, 0.55, -0.35);   // windscreen cracks
+      M.box(cx + 0.86, cy + 1.16, cz + 0.20, 0.08, 0.36, 0.06, ICE, ry, -0.6, -0.35);
+    }
+  }
+
+  if (dmg > 0.2) {   // stripped bare branches, shredded leaves carpeted underneath
+    const trees = [[154.2, 129.4], [169.0, 131.2]];
+    for (let i = 0; i < trees.length; i++) {
+      const [tx, tz] = trees[i], ty = gy(tx, tz);
+      M.box(tx, ty + 1.8, tz, 0.38, 3.6, 0.38, [.30, .21, .13]);
+      M.box(tx + 0.75, ty + 3.4, tz + 0.2, 1.7, 0.16, 0.16, [.30, .21, .13], 0.3, 0, 0.52);
+      M.box(tx - 0.70, ty + 3.2, tz - 0.3, 1.6, 0.16, 0.16, [.30, .21, .13], -0.4, 0, -0.58);
+      M.box(tx + 0.1, ty + 3.6, tz - 0.7, 0.16, 0.16, 1.5, [.30, .21, .13], 0, 0.48, 0);
+      for (let k = 0; k < 4; k++) {
+        const a = k * 1.57 + i;
+        M.box(tx + Math.cos(a) * 1.4, ty + 0.06, tz + Math.sin(a) * 1.4, 1.35, 0.07, 0.95, [.20, .36, .14], a);
+      }
+    }
+  }
+
+  if (dmg > 0.15) {   // flattened and torn corn in the field west of the shed
+    for (let k = 0; k < 12; k++) {
+      const fx = 152.0 + (k % 4) * 1.65, fz = 123.0 + Math.floor(k / 4) * 1.85;
+      const fy = gy(fx, fz), ang = (hash2(k, 521) - 0.5) * 0.7 + 0.35;
+      M.box(fx, fy + 0.22, fz, 1.55, 0.14, 0.22, k % 2 ? [.56, .58, .24] : [.34, .46, .18], ang, 0, 0.18);
+      M.box(fx + 0.3, fy + 0.10, fz + 0.35, 0.95, 0.06, 0.28, [.44, .48, .20], ang + 0.8);
+    }
+  }
+
+  if (dmg > 0.2) {   // roof shingles knocked loose: in the yard west of the buildings and in the gap between them
+    for (let k = 0; k < 11; k++) {
+      const inGap = k >= 7;
+      const sx = inGap ? 164.3 + hash2(k, 525) * 4.4 : 158.5 + hash2(k, 525) * 5.0;
+      const sz = inGap ? 138.7 + hash2(k, 526) * 1.9 : 132.5 + hash2(k, 526) * 11;
+      M.box(sx, gy(sx, sz) + 0.06, sz, 0.72, 0.06, 0.46, k % 2 ? [.36, .22, .18] : [.28, .27, .28], hash2(k, 527) * TAU);
+    }
+  }
+
   for (let k = 0; k < 4; k++) {   // people under the farmhouse porch
     const px = 162.2 + k * 0.9, pz = 139.2;
     person(px, pz, SHIRT[k % 8], 0.9, gy(px, pz), -Math.PI / 2);
@@ -636,25 +856,59 @@ function hailGame() {
     }
   }
 
-  eye(PX, PY + 1.38, PZ, PX, PY + 0.72, BAY_Z + 2.5);   // under the porch awning, looking south over the three bays
+  eye(PX, PY + 1.9, PZ - 2.8, PX, PY + 0.85, BAY_Z + 1.2);   // (integration) from behind the porch awning, back far enough that all three bays fit a phone's width, so a missed bay's damage is on screen
 
   M.box(PX, PY + 2.15, PZ + 0.55, 5.2, 0.14, 1.5, [.34, .24, .16]);   // the awning's beam and posts
   for (const s of [-2.4, 2.4]) M.box(PX + s, PY + 1.05, PZ + 1.1, 0.14, 2.1, 0.14, [.34, .24, .16]);
 
-  const c0 = bX(0);   // bay 0: the parked car's hood and windshield (dented when hit)
+  const SHARD = [.84, .92, .98], CRACK = [.95, .98, 1.0], HOLE = [.08, .09, .11];   // (damage pass, Gemini Neon) an uncovered bay shows its hit at once
+
+  const c0 = bX(0);   // bay 0: the parked car's hood and windshield (windscreen cracks and hood dents when hit)
   M.box(c0, PY + 0.34, BAY_Z, 1.15, 0.44, 1.45, [.24, .34, .46]);
-  M.box(c0, PY + 0.64, BAY_Z + 0.25, 1.02, 0.28, 0.72, A.dmg[0] ? [.55, .62, .68] : [.68, .78, .86]);
-  if (A.dmg[0]) M.box(c0 + 0.15, PY + 0.58, BAY_Z - 0.25, 0.28, 0.04, 0.24, [.16, .22, .30]);
-  const c1 = bX(1);   // bay 1: the cold frame and its panes (shredded leaves and a broken pane when hit)
+  M.box(c0, PY + 0.64, BAY_Z + 0.25, 1.02, 0.28, 0.72, A.dmg[0] ? [.46, .54, .62] : [.68, .78, .86]);
+  if (A.dmg[0]) {
+    M.box(c0 + 0.06, PY + 0.66, BAY_Z - 0.12, 0.16, 0.14, 0.05, HOLE);   // impact point
+    M.box(c0 + 0.06, PY + 0.67, BAY_Z - 0.12, 0.74, 0.035, 0.04, CRACK, 0, 0, 0.32);   // spiderweb cracks
+    M.box(c0 + 0.02, PY + 0.65, BAY_Z - 0.12, 0.66, 0.035, 0.04, CRACK, 0, 0, -0.48);
+    M.box(c0 + 0.10, PY + 0.68, BAY_Z - 0.12, 0.04, 0.24, 0.04, CRACK, 0, 0, 0.15);
+    M.box(c0 + 0.22, PY + 0.57, BAY_Z - 0.36, 0.30, 0.05, 0.26, [.14, .19, .26]);   // hood dent
+    M.box(c0 - 0.24, PY + 0.57, BAY_Z - 0.22, 0.20, 0.04, 0.18, SHARD, 0.6);   // glass shards
+    if (A.dmg[0] > 1) {
+      M.box(c0 - 0.22, PY + 0.66, BAY_Z - 0.12, 0.54, 0.035, 0.04, CRACK, 0, 0, 0.65);
+      M.box(c0 - 0.18, PY + 0.57, BAY_Z - 0.45, 0.26, 0.05, 0.22, [.14, .19, .26]);
+    }
+  }
+
+  const c1 = bX(1);   // bay 1: the cold frame and its panes (the glass breaks into shards, the leaves shredded, when hit)
   M.box(c1, PY + 0.18, BAY_Z, 1.18, 0.32, 1.05, [.42, .30, .18]);
-  M.box(c1, PY + 0.34, BAY_Z, 1.02, 0.06, 0.88, A.dmg[1] ? [.28, .36, .18] : [.26, .52, .22]);
-  if (!A.dmg[1]) M.box(c1, PY + 0.42, BAY_Z, 1.08, 0.03, 0.94, [.78, .86, .90]);
-  const c2 = bX(2);   // bay 2: the porch lantern and bench (flickers when hit)
+  M.box(c1, PY + 0.34, BAY_Z, 1.02, 0.06, 0.88, A.dmg[1] ? [.24, .30, .16] : [.26, .52, .22]);
+  if (!A.dmg[1]) {
+    M.box(c1, PY + 0.42, BAY_Z, 1.08, 0.03, 0.94, [.78, .86, .90]);
+  } else {
+    M.box(c1, PY + 0.37, BAY_Z, 0.92, 0.04, 0.78, HOLE);   // dark broken interior
+    M.box(c1 - 0.34, PY + 0.43, BAY_Z - 0.26, 0.36, 0.035, 0.32, SHARD, 0.22, 0.18);   // jagged pane shards
+    M.box(c1 + 0.34, PY + 0.43, BAY_Z + 0.24, 0.34, 0.035, 0.28, SHARD, -0.35, -0.15);
+    M.box(c1 + 0.12, PY + 0.40, BAY_Z - 0.32, 0.24, 0.03, 0.18, SHARD, 0.8, 0.3);
+    M.box(c1 - 0.15, PY + 0.38, BAY_Z + 0.08, 0.38, 0.05, 0.24, [.36, .40, .18], 0.5);   // shredded leaves
+    M.box(c1 + 0.22, PY + 0.04, BAY_Z - 0.62, 0.26, 0.03, 0.18, SHARD, 0.4);   // a shard on the ground
+  }
+
+  const c2 = bX(2);   // bay 2: the porch lantern and bench (the glass shatters when hit)
   M.box(c2, PY + 0.24, BAY_Z, 1.05, 0.12, 0.48, [.44, .32, .20]);
   M.box(c2, PY + 0.72, BAY_Z, 0.12, 0.96, 0.12, [.22, .22, .24]);
-  const lit = !A.dmg[2] || Math.sin(t * 24) > 0;
-  M.box(c2, PY + 1.24, BAY_Z, 0.24, 0.28, 0.24, lit ? [.98, .86, .52] : [.32, .32, .34]);
-  if (lit) G.pt(c2, PY + 1.24, BAY_Z, 0.55, 1.0, 0.88, 0.55, 0.85);
+  if (!A.dmg[2]) {
+    M.box(c2, PY + 1.24, BAY_Z, 0.24, 0.28, 0.24, [.98, .86, .52]);
+    G.pt(c2, PY + 1.24, BAY_Z, 0.55, 1.0, 0.88, 0.55, 0.85);
+  } else {
+    const flick = A.dmg[2] === 1 && Math.sin(t * 28) > 0.35;
+    M.box(c2, PY + 1.38, BAY_Z, 0.28, 0.05, 0.28, [.22, .22, .24], 0, 0.18);   // crooked cap
+    M.box(c2, PY + 1.22, BAY_Z, 0.18, 0.22, 0.18, HOLE);   // hollow broken glass
+    M.box(c2 - 0.08, PY + 1.14, BAY_Z - 0.09, 0.10, 0.12, 0.03, SHARD, 0.3, 0.2);   // jagged rim shard
+    M.box(c2 + 0.16, PY + 0.32, BAY_Z - 0.06, 0.18, 0.03, 0.14, SHARD, 0.5);   // shards on the bench
+    M.box(c2 - 0.22, PY + 0.32, BAY_Z + 0.08, 0.16, 0.03, 0.12, SHARD, -0.7);
+    M.box(c2 + 0.06, PY + 0.04, BAY_Z - 0.35, 0.20, 0.03, 0.15, SHARD, 1.1);   // a shard on the ground
+    if (flick) G.pt(c2, PY + 1.24, BAY_Z, 0.35, 1.0, 0.78, 0.42, 0.55);
+  }
 
   M.box(A.shutterX, PY + 1.38, BAY_Z, 1.28, 0.08, 1.25, [.52, .36, .22], 0, 0.14);   // the sliding shutter
 
@@ -697,49 +951,131 @@ D.reg(3, {
 // ============================================================================
 const FIRE_LINE = '匝野之林，燃于一旦。';
 
-function fireEnv(env, str, t, dt) {
-  env.haze = Math.max(env.haze, 0.85 * str);
-  env.wind = Math.max(env.wind, 0.45 + 0.95 * str);
-  env.oc = lerp(env.oc, 0.48, str * 0.7);
-  env.fog = Math.max(env.fog, 0.30 * str);
-  env.dayl = lerp(env.dayl, 0.58, str * 0.5);
-  env.top[0] = lerp(env.top[0], 0.42, str * 0.75);
-  env.top[1] = lerp(env.top[1], 0.24, str * 0.75);
-  env.top[2] = lerp(env.top[2], 0.14, str * 0.75);
-  env.hor[0] = lerp(env.hor[0], 0.68, str * 0.82);
-  env.hor[1] = lerp(env.hor[1], 0.36, str * 0.82);
-  env.hor[2] = lerp(env.hor[2], 0.16, str * 0.82);
+function fireEnv(env, str, t, dt) {   // (damage pass, Gemini Neon) heavier smoke, and the sun goes red
+  env.haze = Math.max(env.haze, 0.96 * str);
+  env.wind = Math.max(env.wind, 0.55 + 1.15 * str);
+  env.oc = lerp(env.oc, 0.72, str * 0.85);
+  env.fog = Math.max(env.fog, 0.48 * str);
+  env.dayl = lerp(env.dayl, 0.50, str * 0.72);   // (integration) 0.42 left the overview too dark to see the front
+  if (env.sunI !== undefined) env.sunI = lerp(env.sunI, 0.30, str * 0.85);
+  if (env.sunCol) {   // (integration) the engine's field is sunCol
+    env.sunCol[0] = lerp(env.sunCol[0], 0.98, str * 0.92);
+    env.sunCol[1] = lerp(env.sunCol[1], 0.16, str * 0.92);
+    env.sunCol[2] = lerp(env.sunCol[2], 0.08, str * 0.92);
+  }
+  env.top[0] = lerp(env.top[0], 0.34, str * 0.86);
+  env.top[1] = lerp(env.top[1], 0.14, str * 0.86);
+  env.top[2] = lerp(env.top[2], 0.09, str * 0.86);
+  env.hor[0] = lerp(env.hor[0], 0.64, str * 0.90);
+  env.hor[1] = lerp(env.hor[1], 0.22, str * 0.90);
+  env.hor[2] = lerp(env.hor[2], 0.10, str * 0.90);
 }
 
-function fireWorld(env, str, t, time) {   // (revised) the fire runs east along the dry north strip of grass and prairie (x 10–60, z 4–20)
-  tintPaint(0.78, 0.44, 0.24, str * 0.68);
+function fireWorld(env, str, t, time) {   // (damage pass, Gemini Neon) the fire runs east along the north strip; (integration) it starts at x 29, since in October x 10–29 is the corn maze, which hid the flames and the burn
+  tintPaint(0.76, 0.30, 0.14, str * 0.76);
   const prog = cl(t / D.dur, 0, 1);
-  const fx = lerp(12, 54, prog);
-  for (let bx = 12; bx < fx - 1.5; bx += 4.5) {   // the burnt band growing behind the front
-    for (let bz = 6.5; bz <= 18.0; bz += 4.2) {
+  const fx = lerp(29, 56, prog);
+
+  G.pt(fx + 28, 38, 12, 11.5 * str, 1.0, 0.16, 0.08, 0.92 * str);   // red sun glowing through the smoke canopy
+  G.pt(fx + 28, 38, 12, 5.2 * str, 1.0, 0.34, 0.14, 0.96 * str);
+
+  for (let bx = 30; bx < fx - 1.5; bx += 4.8) {   // black charred ground and grey ash patches spreading behind the front (open ground z 1.5–15)
+    for (let bz = 3.8; bz <= 12.8; bz += 4.4) {
       const y0 = gy(bx, bz);
-      M.box(bx, y0 + 0.05, bz, 4.6, 0.10, 4.3, [.11, .10, .09]);
+      const ash = hash2(bx, bz) > 0.55;
+      M.box(bx, y0 + 0.05, bz, 4.9, 0.10, 4.5, ash ? [.34, .33, .32] : [.10, .09, .09]);
+      if (ash) M.box(bx + 0.8, y0 + 0.11, bz - 0.6, 2.2, 0.05, 1.9, [.46, .45, .44], 0.4);
     }
   }
-  for (let k = 0; k < 16; k++) {   // a long, tall, bright front, and a smoke plume leaning east-south-east with the wind
-    const fz = 4.5 + k * 1.0;
-    const x0 = fx + Math.sin(k * 0.85 + time * 1.6) * 1.4;
+
+  for (let k = 0; k < 18; k++) {   // a wider, taller fire front with heavy dark smoke; its north end runs into the tree line (z 15–20)
+    const fz = 3.5 + k * 1.0;
+    const x0 = fx + Math.sin(k * 0.85 + time * 1.8) * 1.7;
     const y0 = gy(x0, fz);
-    const fl = 0.72 + Math.sin(time * 12 + k * 1.7) * 0.35;
-    M.box(x0, y0 + 0.95 * fl, fz, 1.15, 2.0 * fl, 1.15, k % 2 ? [1.0, .38, .06] : [1.0, .74, .12]);
-    G.pt(x0, y0 + 1.4 * fl, fz, 2.6, 1.0, 0.48, 0.10, 0.92 * str);
+    const fl = 0.85 + Math.sin(time * 12 + k * 1.7) * 0.35;
+    M.box(x0, y0 + 1.55 * fl, fz, 1.45, 3.2 * fl, 1.35, k % 2 ? [1.0, .34, .05] : [1.0, .68, .10]);
+    if (k % 2 === 0) M.box(x0 + 0.25, y0 + 0.95 * fl, fz, 0.85, 1.8 * fl, 0.85, [1.0, .90, .35]);
+    G.pt(x0, y0 + 2.2 * fl, fz, 3.4, 1.0, 0.44, 0.08, 0.94 * str);
     for (let s = 0; s < 2; s++) {
-      const smPh = fr(time * 0.24 + k * 0.09 + s * 0.5);
-      Sm.pt(x0 + smPh * 16.0, y0 + 1.8 + smPh * 22.0, fz + smPh * 3.5 + Math.sin(time + k) * 0.9, (3.8 + smPh * 7.5) * str, 0.22, 0.20, 0.19, (1 - smPh) * 0.68 * str);
+      const smPh = fr(time * 0.22 + k * 0.09 + s * 0.5);
+      Sm.pt(x0 + smPh * 18.0, y0 + 2.4 + smPh * 26.0, fz + smPh * 3.8 + Math.sin(time + k) * 1.0, (4.8 + smPh * 9.5) * str, 0.16, 0.14, 0.13, (1 - smPh) * 0.78 * str);
     }
   }
-  const tx = Math.min(60, fx + 7.5), tz = 11.5, ty = gy(tx, tz);   // the volunteer fire truck, its light bar, and the crew cutting a break ahead
+
+  // lone trees on the open strip (integration: placed on probed open ground): flames climbing into the crowns at the front, burning branches falling, black trunks behind
+  const trees = [[32, 4.6], [38, 11.6], [40, 7.8], [45, 4.2], [49, 12.4], [51.5, 8.0]];
+  for (let i = 0; i < trees.length; i++) {
+    const [tx, tz] = trees[i], ty = gy(tx, tz);
+    const d = tx - fx;
+    if (d < -2.2) {   // behind the front: a black charred trunk and bare scorched limbs
+      M.box(tx, ty + 2.1, tz, 0.48, 4.2, 0.48, [.08, .08, .08]);
+      M.box(tx + 0.7, ty + 3.4, tz + 0.2, 1.6, 0.16, 0.16, [.10, .09, .09], 0.3, 0, 0.52);
+      M.box(tx - 0.65, ty + 3.1, tz - 0.3, 1.5, 0.16, 0.16, [.10, .09, .09], -0.4, 0, -0.58);
+      if (d > -10) Sm.pt(tx, ty + 4.0, tz, 2.0 * str, 0.24, 0.22, 0.21, 0.45 * str);
+    } else if (d < 3.8) {   // at the front: flames climbing into the crown, a burning branch falling
+      const fl = 0.85 + Math.sin(time * 13 + i * 2.1) * 0.25;
+      M.box(tx, ty + 2.1, tz, 0.50, 4.2, 0.50, [.14, .10, .08]);
+      M.box(tx, ty + 4.1, tz, 1.5, 1.2, 1.5, [.28, .14, .08]);   // (integration) a crown smaller than its flames: Gemini's 2.6 crown swallowed the 2.1 flame and read as a dark cube
+      M.box(tx, ty + 2.8 * fl, tz, 1.1, 2.8 * fl, 1.1, [1.0, .42, .06]);
+      M.box(tx + 0.3, ty + 4.7 * fl, tz - 0.2, 2.3, 2.6 * fl, 2.2, [1.0, .62, .10]);
+      M.box(tx - 0.2, ty + 5.9 * fl, tz + 0.2, 1.2, 1.6 * fl, 1.2, [1.0, .86, .30]);
+      G.pt(tx, ty + 5.2, tz, 3.8, 1.0, 0.46, 0.08, 0.95 * str);
+      const bPh = fr(time * 0.65 + i * 0.37);
+      const by = lerp(ty + 4.2, ty + 0.18, bPh * bPh);
+      M.box(tx + 1.1 + bPh * 0.9, by, tz + (i % 2 ? 0.8 : -0.8), 1.35, 0.16, 0.16, [.14, .10, .08], bPh * 4 + i, 0, bPh * 2.5);
+      G.pt(tx + 1.1 + bPh * 0.9, by + 0.15, tz + (i % 2 ? 0.8 : -0.8), 1.1, 1.0, 0.45, 0.08, 0.9 * str);
+    } else {   // still standing ahead of the fire: a green crown
+      M.box(tx, ty + 2.1, tz, 0.46, 4.2, 0.46, [.32, .22, .14]);
+      M.box(tx, ty + 4.5, tz, 2.6, 2.2, 2.5, [.42, .40, .16]);
+    }
+  }
+
+  for (let k = 0; k < 10; k++) {   // glowing embers drifting ahead of the front
+    const ph = fr(time * 0.42 + hash2(k, 611));
+    const ex = fx + 1.5 + ph * 11.5;
+    const ez = 4.5 + hash2(k, 612) * 15.0 + Math.sin(time * 2.4 + k) * 0.8;
+    const ey = gy(ex, ez) + 0.4 + Math.sin(ph * Math.PI) * (3.2 + (k % 3) * 1.4);
+    G.pt(ex, ey, ez, 0.65, 1.0, 0.56, 0.12, 0.95 * str);
+  }
+  for (let k = 0; k < 4; k++) {   // small spot fires starting where they land
+    const sx = Math.min(56, fx + 3.8 + k * 2.1);
+    const sz = 4.2 + hash2(k, 615) * 9.0;
+    const sy = gy(sx, sz), fl = 0.7 + Math.sin(time * 14 + k * 2.3) * 0.3;
+    M.box(sx, sy + 0.06, sz, 1.3, 0.08, 1.3, [.12, .10, .09]);
+    M.box(sx, sy + 0.45 * fl, sz, 0.55, 0.95 * fl, 0.55, [1.0, .48, .08]);
+    G.pt(sx, sy + 0.75 * fl, sz, 1.35, 1.0, 0.50, 0.10, 0.88 * str);
+    Sm.pt(sx + 0.8, sy + 1.6, sz, 1.6 * str, 0.24, 0.22, 0.21, 0.48 * str);
+  }
+
+  // an empty wooden shed on open ground (integration: moved to 42, 5.5, clear on the probe), burnt out with its roof fallen in once the front passes
+  const shx = 42.0, shz = 5.5, shy = gy(shx, shz);
+  const burnt = fx > shx - 1.5;
+  const wallCol = burnt ? [.12, .11, .10] : [.46, .34, .22];
+  const frameCol = burnt ? [.08, .08, .08] : [.34, .24, .15];
+  for (const dx of [-2.4, 2.4]) for (const dz of [-1.8, 1.8]) M.box(shx + dx, shy + 1.45, shz + dz, 0.24, 2.9, 0.24, frameCol);   // the corner frame
+  M.box(shx, shy + 1.25, shz - 1.8, 4.8, 2.5, 0.20, wallCol);   // four walls, burnt down unevenly
+  M.box(shx, shy + 1.05, shz + 1.8, 4.8, 2.1, 0.20, wallCol);
+  M.box(shx - 2.4, shy + 1.30, shz, 0.20, 2.6, 3.6, wallCol);
+  M.box(shx + 2.4, shy + 0.95, shz, 0.20, 1.9, 3.6, wallCol);
+  if (!burnt) {
+    M.box(shx, shy + 2.95, shz - 0.95, 5.2, 0.16, 2.3, [.38, .22, .18], 0, 0.26);
+    M.box(shx, shy + 2.95, shz + 0.95, 5.2, 0.16, 2.3, [.38, .22, .18], 0, -0.26);
+  } else {   // the roof fallen in, a charred ridge beam, embers glowing inside
+    M.box(shx - 0.5, shy + 0.95, shz - 0.65, 4.4, 0.16, 2.1, [.16, .14, .13], 0.08, -0.48, 0.18);
+    M.box(shx + 0.4, shy + 0.85, shz + 0.60, 4.2, 0.16, 2.0, [.18, .15, .14], -0.10, 0.52, -0.22);
+    M.box(shx, shy + 2.65, shz, 4.8, 0.16, 0.18, frameCol, 0, 0, -0.14);
+    M.box(shx, shy + 0.22, shz, 3.6, 0.22, 2.6, [.24, .12, .08]);
+    G.pt(shx, shy + 0.85, shz, 2.6, 1.0, 0.36, 0.06, 0.85 * str);
+    Sm.pt(shx + 1.2, shy + 2.8 + fr(time * 0.35) * 4.5, shz, 3.2 * str, 0.18, 0.16, 0.15, 0.65 * str);
+  }
+
+  const tx = Math.min(57, fx + 7.5), tz = 11.5, ty = gy(tx, tz);   // the volunteer fire truck, its light bar, and the crew cutting a break ahead
   M.box(tx, ty + 0.5, tz, 1.25, 0.8, 2.5, [.84, .16, .14]);
   M.box(tx, ty + 1.0, tz - 0.6, 1.1, 0.36, 0.9, [.94, .94, .92]);
   const blink = Math.sin(time * 14) > 0;
   G.pt(tx, ty + 1.35, tz - 0.6, 1.25, 1, blink ? 0.15 : 0.72, 0.1, 0.95);
   for (let k = 0; k < 4; k++) {
-    const px = Math.min(58, fx + 5.2), pz = 6.5 + k * 3.4;
+    const px = Math.min(56, fx + 5.2), pz = 5.0 + k * 2.8;
     person(px, pz, [.92, .76, .18], 0.95, gy(px, pz), Math.PI);
   }
 }
@@ -823,17 +1159,41 @@ function fireGame() {
     const sp = fr(t * 0.32 + k * 0.14);
     Sm.pt(bx + sp * 7.5, by + 1.4 + sp * 9.5, bz, 2.2 + sp * 3.8, 0.22, 0.20, 0.19, (1 - sp) * 0.55);
   }
-  for (let k = 0; k < 5; k++) {   // the five segments of the break, and the flames creeping at each
+  for (let k = 0; k < 5; k++) {   // (damage pass, Gemini Neon) the five segments of the break, and the flames creeping at (or burning through) each
     const sg = A.segs[k], sz = segZ(k), sel = A.s === 0 && k === A.seg;
-    M.box(LINE_X, LY + 0.02, sz, 0.78, 0.04, 0.88, sel ? [.42, .30, .18] : [.26, .20, .14]);
-    if (sg.fuel > 0.05) M.box(LINE_X, LY + 0.05 + sg.fuel * 0.16, sz, 0.68, sg.fuel * 0.34, 0.80, [.76, .62, .26]);
-    const fx = LINE_X - Math.max(0.25, sg.dist);
-    if (sg.state !== 1) {
-      const fl = 0.6 + Math.sin(t * 13 + k * 2) * 0.3;
-      M.box(fx, LY + 0.38 * fl, sz, 0.56, 0.82 * fl, 0.80, [1.0, .44, .08]);
-      G.pt(fx, LY + 0.72 * fl, sz, 1.05, 1.0, 0.52, 0.14, 0.88);
+    if (sg.state === -1) sg.burnT = (sg.burnT || 0) + dt;
+    const stripCol = sg.state === -1 ? [.10, .09, .09] : (sel ? [.42, .30, .18] : [.26, .20, .14]);   // blackened if burnt through, bare soil if raked, lit if selected
+    M.box(LINE_X, LY + 0.02, sz, 0.78, 0.04, 0.88, stripCol);
+    if (sg.fuel > 0.05 && sg.state !== -1) {
+      M.box(LINE_X, LY + 0.05 + sg.fuel * 0.16, sz, 0.68, sg.fuel * 0.34, 0.80, [.76, .62, .26]);
+    }
+    const frontX = sg.state === -1   // the scorched black trail behind the approaching front
+      ? LINE_X + lerp(0.05, 0.6, cl((sg.burnT || 0) / 2.2, 0, 1))   // (integration) 1.35 put the flames a metre from the camera, filling the screen
+      : LINE_X - Math.max(0.18, sg.dist);
+    const trailW = Math.max(0.4, (frontX - (LINE_X - 6.8)));
+    M.box(frontX - trailW * 0.5, LY + 0.015, sz, trailW, 0.03, 0.86, [.11, .10, .09]);
+    const tongues = (x, n, h0, h1, w, seed) => {   // (integration) flames as narrow flickering tongues: Gemini's full-width slabs read as orange crates and, this close to the eye, filled the screen
+      for (let q = 0; q < n; q++) {
+        const zq = sz + (q - (n - 1) / 2) * (0.84 / n), hq = h0 + (h1 - h0) * Math.abs(Math.sin(t * (8.5 + q * 2.3) + seed + q * 1.9));
+        M.box(x + (q % 2) * 0.1, LY + hq * 0.5, zq, w, hq, w, q % 2 ? [1.0, .52, .08] : [1.0, .34, .05]);
+        M.box(x + (q % 2) * 0.1 + 0.05, LY + hq * 0.3, zq, w * 0.55, hq * 0.6, w * 0.55, [1.0, .86, .30]);
+      }
+    };
+    if (sg.state === 0) {   // the fire creeping right up to the break line
+      tongues(frontX, 3, 0.35, 0.78, 0.2, k * 2);
+      const fl = 0.72 + Math.sin(t * 13 + k * 2) * 0.32;
+      G.pt(frontX, LY + 0.62 * fl, sz, 1.2, 1.0, 0.50, 0.12, 0.90);
       const sp = fr(t * 0.55 + k * 0.2);
-      Sm.pt(fx + sp * 2.2, LY + 0.9 + sp * 4.2, sz, 0.8 + sp * 1.4, 0.24, 0.21, 0.20, (1 - sp) * 0.52);
+      Sm.pt(frontX + sp * 2.4, LY + 0.95 + sp * 4.2, sz, 0.85 + sp * 1.5, 0.22, 0.20, 0.19, (1 - sp) * 0.55);
+    } else if (sg.state === 1) {   // held: a smouldering edge stopped cleanly at the cleared dirt
+      const sp = fr(t * 0.45 + k * 0.27);
+      Sm.pt(LINE_X - 0.55 + sp * 1.2, LY + 0.35 + sp * 2.2, sz, 0.55 + sp * 0.9, 0.28, 0.26, 0.25, (1 - sp) * 0.35);
+    } else {   // burnt through: flames leap the uncut stubble and push past the break line
+      tongues(LINE_X, 4, 0.5, 1.05, 0.2, k * 1.7);
+      tongues(frontX, 3, 0.3, 0.62, 0.18, k * 2.9 + 1);
+      G.pt(frontX, LY + 0.7, sz, 1.65, 1.0, 0.46, 0.10, 0.96);
+      const sp = fr(t * 0.6 + k * 0.19);
+      Sm.pt(frontX + sp * 2.2, LY + 1.2 + sp * 4.8, sz, 1.1 + sp * 1.8, 0.18, 0.16, 0.15, (1 - sp) * 0.68);
     }
   }
   if (A.s === 0) {   // the rake in your hand
@@ -845,7 +1205,7 @@ function fireGame() {
 D.reg(7, {
   kind: 'fire', label: '截火', baseLabel: '生火', clock: 15.5, line: FIRE_LINE,
   env: fireEnv, draw: fireWorld, game: fireGame,
-  cam: (str, t) => [lerp(18, 50, cl(t / D.dur, 0, 1)), 12, 44, 18, 56, 0.04]
+  cam: (str, t) => [lerp(27, 54, cl(t / D.dur, 0, 1)), 10, 44, 18, 56, 0.04]   // (integration) follows the front over the open part of the strip
 });
 
 // ============================================================================

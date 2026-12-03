@@ -4,25 +4,29 @@
 (function () {
   const S = (LF.watch = LF.watch || {}).scripts = (LF.watch.scripts || {});
 
-  // 三月 惊鸟: one clap on the deck, then watch the flock wheel and settle
+  // 三月 惊鸟 (Wave 4): three claps, each as the reed sway tightens; then the flock wheels and settles
   S['0'] = [
-    { wait: 1.4 },
-    { tap: [.5, .56] },
-    { until: A => A.s === 2, timeout: 14 }
+    { wait: .7 },
+    { loop: [
+        { until: A => A.s !== 0 || A.inWin, timeout: 3 },
+        { tap: [.5, .56] },
+        { wait: .35 }
+      ], while: A => A.s === 0, max: 4 },
+    { until: A => A.gkDone, timeout: 14 }
   ];
 
-  // 五月 抛帽: lift the cap with a quick drag upward and let go
+  // 五月 抛帽 (Wave 4): 三、二、一, then an upward swipe on the beat for height and a golden tassel burst
   S['2'] = [
-    { wait: 1.2 },
-    { drag: [[.62, .78], [.62, .62], [.6, .4]], dur: .42, ease: 'out' },
-    { until: A => A.s === 2, timeout: 10 }
+    { until: A => A.t >= 3.02, timeout: 4 },
+    { drag: [[.62, .78], [.62, .56], [.6, .34]], dur: .36, ease: 'out' },
+    { until: A => A.gkDone, timeout: 10 }
   ];
 
-  // 六月 聚萤: hold still while the fireflies come to the hands, then open them
+  // 六月 聚萤 (Wave 4): hold while the fireflies gather, then let go on the brightest pulse for the double spiral
   S['3'] = [
-    { wait: 1.0 },
-    { hold: [.5, .62], dur: 6.5 },
-    { until: A => A.s === 1, timeout: 4 }
+    { wait: .8 },
+    { hold: [.5, .58], until: A => A.held >= 2.8 && A.bright, max: 6.5 },
+    { until: A => A.gkDone, timeout: 11 }
   ];
 
   // 六月 猎鸽: hold the bead on the ridge and fire as a pigeon crosses it; turn towards the flock when it swings away.
@@ -48,16 +52,13 @@
     { wait: 2.5 }
   ];
 
-  // 七月 漂流: paddle a little on each side and let the current carry you under the bridge
+  // 七月 漂流 (Wave 3): catch chute one on the left and stay left past the eddy (it sits on the idle line), then cross right for chute two and the splash zone
   S['4'] = [
-    { wait: 1.2 },
-    { drag: [[.5, .66], [.28, .66]], dur: .5 },
-    { wait: 2.2 },
-    { drag: [[.5, .66], [.72, .66]], dur: .5 },
-    { wait: 3.0 },
-    { drag: [[.5, .66], [.32, .66]], dur: .45 },
-    { wait: 4.0 },
-    { drag: [[.5, .66], [.7, .66]], dur: .45 }
+    { wait: .8 },
+    { drag: [[.5, .66], [.17, .66], [.17, .66]], dur: 1.0 },
+    { until: A => A.p >= .52, timeout: 14 },
+    { drag: [[.5, .66], [.82, .66], [.82, .66]], dur: 1.8 },
+    { until: A => A.p >= .98, timeout: 12 }
   ];
 
   // 四月 踢球: for each ball, press on the white ball at the bottom, pull towards the goal and let go as the ball rolls in
@@ -176,11 +177,11 @@
     { wait: 3 }
   ];
 
-  // 八月 催菌: hold for the soaking rain, then watch three days pass and the six kinds come up
+  // 八月 催菌 (Wave 4): hold to rain until the moisture is in the green band, then let go
   S['5'] = [
-    { wait: 1.0 },
-    { hold: [.5, .6], dur: 3.2 },
-    { until: A => A.s === 3, timeout: 16 }
+    { wait: .9 },
+    { hold: [.5, .6], until: A => A.wet >= .81, max: 3.5 },
+    { until: A => A.gkDone, timeout: 26 }
   ];
 
   // 九月 挥杆: the closing three holes. For each shot, pull back on the lower screen as far as the distance needs and let go
@@ -210,45 +211,49 @@
     { wait: 2.5 }
   ];
 
-  // 十月 生火: three strikes of flint on steel, then blow the spark into a flame
+  // 十月 生火 (Wave 3): three strikes of flint on steel, then pulse-blow the ember into a full blaze
   S['7'] = [
-    { wait: 1.2 },
-    { tap: [.5, .6] }, { wait: .55 },
-    { tap: [.5, .6] }, { wait: .55 },
+    { wait: 1.0 },
+    { tap: [.5, .6] }, { wait: .5 },
+    { tap: [.5, .6] }, { wait: .5 },
     { tap: [.5, .6] },
     { until: A => A.s === 1, timeout: 3 },
-    { wait: .7 },
-    { hold: [.5, .62], dur: 3.1 },
+    { wait: .35 },
+    { loop: [
+        { hold: [.5, .62], until: A => A.s === 2 || A.heat >= .65, max: 1.2 },
+        { wait: .42 }
+      ], while: A => A.s === 1, max: 6 },
     { until: A => A.s === 2, timeout: 4 }
   ];
 
-  // 十二月 呵气: one long breath while the play is still on; when the doors open, greet three of the guests under the lamp
+  // 十二月 呵气 (Wave 4): a breath while the play is still on; when the doors open, wave in three guests, then fog the air under the lamp
   const guest = (n) => A => {
     const P = A.gpos || [], v = new THREE.Vector3(), ok = [];
     P.forEach((p, k) => { if (p[2] < 1 || (A.gr && A.gr[k] !== undefined)) return; v.set(p[0], A.gby + .9, p[1]).project(LF.camera); if (v.z < 1 && Math.abs(v.x) < .85 && Math.abs(v.y) < .85) ok.push([(v.x + 1) / 2, (1 - v.y) / 2]); });   // only guests on screen
     return ok.length ? ok[Math.min(n, ok.length - 1)] : [.5, .52];
   };
-  S['9'] = [
-    { wait: 1.2 },
-    { hold: [.5, .62], dur: 1.5 },
-    { until: A => A.s === 1, timeout: 7 },
-    { until: A => (A.gpos || []).filter(p => p[2] >= 1).length >= 5, timeout: 8 },
-    { tap: guest(0) }, { wait: 1.6 },
-    { tap: guest(0) }, { wait: 1.6 },
-    { hold: [.5, .62], dur: 1.4 },
+  S['9'] = [   // (Wave 4) wait for the doors, wave in three guests, then hold under the lamp until the plume brings the line
     { wait: 1.0 },
+    { hold: [.5, .62], dur: 1.4 },
+    { until: A => A.s === 1, timeout: 6 },
+    { until: A => (A.gpos || []).filter(p => p[2] >= 1).length >= 4, timeout: 8 },
+    { tap: guest(0) }, { wait: .9 },
+    { tap: guest(0) }, { wait: .9 },
     { tap: guest(0) },
-    { until: A => A.st > 8, timeout: 10 }
+    { until: A => A.s === 2, timeout: 5 },
+    { wait: .4 },
+    { hold: [.5, .62], until: A => A.s === 3, max: 4.5 },
+    { until: A => A.gkDone, timeout: 6 }
   ];
 
-  // 一月 拨烬: rake the ash off the banked coals with a few strokes, then one long breath brings the fire back
+  // 一月 拨烬 (Wave 4): rake the ash to 100% so the ember ring lights, then blow the fire back to life
   S['10'] = [
-    { wait: 1.2 },
-    { drag: [[.36, .66], [.64, .66], [.36, .67], [.64, .66], [.4, .66]], dur: 1.6 },
+    { wait: 1.0 },
+    { loop: [ { drag: [[.34, .66], [.66, .66], [.34, .67], [.66, .66], [.36, .66]], dur: 1.6 } ], while: A => A.s === 0, max: 4 },
     { until: A => A.s === 1, timeout: 4 },
-    { wait: .6 },
+    { wait: .5 },
     { hold: [.5, .62], dur: 3.1 },
-    { until: A => A.s === 2, timeout: 4 }
+    { until: A => A.gkDone, timeout: 10 }
   ];
 
   // 十一月 观星: put the lights out, watch the sky lines, go over to the neighbour's telescope, then swing it from target to target.
@@ -267,44 +272,54 @@
     const fine = { dur: 3.2 }, g = scopeTo(taz, talt); fine.drag = A => { const p = g(A); fine.dur = scopeTo.dur; return p; };
     const still = { until: A => Math.abs(A.vaz) + Math.abs(A.valt) < .6, timeout: 2.5 };
     return [st, still, fine, Object.assign({}, still), { wait: 2.6 }]; };   // a long swing, then a short one to settle on the target
-  S['8'] = [
+  S['8'] = [   // (Wave 3) the four swings, then wait for the result (M31 is found as the eyepiece opens on it)
     { wait: 1.4 },
     { tap: [.5, .56] },
     { until: A => A.s === 2, timeout: 32 },
     { wait: 1.2 },
     { tap: [.5, .56] },
     { until: A => A.inScope, timeout: 3 },
-    { wait: 2.6 },
+    { wait: 2.2 },
     ...swing(108, 70.5),     // 昴宿
     ...swing(156, 26),       // Saturn
     ...swing(-7, 13.5),      // Jupiter, Mars and Regulus in 轩辕
-    ...swing(6.9, 47)        // the 飞镜
+    ...swing(6.9, 47),       // the 飞镜
+    { until: A => A.gkDone, timeout: 5 }
   ];
 
-  // 二月 滑橇: push off down the packed run, lean a little either way on the way down, and glide out across the bog ice
+  // 二月 滑橇 (Wave 4): push off, lean into the three snow-bank speed strips, then glide out across the bog ice
   S['11:sled'] = S['11'] = [
-    { wait: 1.2 },
-    { drag: [[.5, .72], [.5, .6]], dur: .3 },
+    { wait: 1.0 },
+    { drag: [[.5, .72], [.5, .58]], dur: .3 },
     { until: A => A.s === 1, timeout: 3 },
-    { wait: 1.6 },
     { loop: [
-        { drag: [[.5, .7], [.4, .7], [.4, .7]], dur: .9 },
-        { wait: .9 },
-        { drag: [[.5, .7], [.6, .7], [.6, .7]], dur: .9 },
-        { wait: .9 }
-      ], while: A => A.s === 1, max: 8 },
-    { until: A => A.s === 2, timeout: 10 }
+        { drag: A => {
+            const sp = (A.strips || []).find((s, i) => !A.sHit[i] && A.x < s.x + .6);
+            const want = sp ? sp.z : LF.chute.z;
+            const d = Math.max(-.3, Math.min(.3, (want - A.z) * .3));
+            return [[.5, .7], [.5 + d, .7]];
+          }, dur: .36 }
+      ], while: A => A.s === 1 && A.x < LF.chute.x1, max: 20 },
+    { until: A => A.gkDone, timeout: 12 }
   ];
 
-  // 二月 滑雪: push off, carve through the gates, then kick and glide in rhythm to the overlook
+  // 二月 滑雪 (Wave 3): push off, carve through all five gates (steering for each gate's side), then tap as the beat ring closes across the bog and the fairway
   S['11:ski'] = [
-    { wait: 1.2 },
+    { wait: 1.0 },
     { tap: [.5, .6] },
     { until: A => A.s === 1, timeout: 4 },
     { loop: [
-        { drag: [[.5, .7], [.3, .7]], dur: .55 },
-        { drag: [[.5, .7], [.7, .7]], dur: .55 }
-      ], while: A => A.s === 1, max: 14 },
-    { loop: [ { tap: [.5, .6] }, { wait: .82 } ], while: A => A.s === 2, max: 90 }
+        { drag: A => {
+            const g = LF.ski && LF.ski.gates.find((_, i) => !A.gHit[i]);
+            const want = g ? g.side * 1.1 : 0;
+            const d = Math.max(-.26, Math.min(.26, (want - A.lat) * .16));
+            return [[.5, .7], [.5 + d, .7]];
+          }, dur: .42 }
+      ], while: A => A.s === 1, max: 24 },
+    { loop: [
+        { until: A => A.s !== 2 || A.beat >= .72, timeout: 1.5 },
+        { tap: [.5, .6] }
+      ], while: A => A.s === 2, max: 70 },
+    { until: A => A.gkDone, timeout: 8 }
   ];
 })();

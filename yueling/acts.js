@@ -45,20 +45,50 @@ function splash(x, y, z, a, big) { if (a < 0 || a > 1.6) return; const r = .25 +
 
 // ---------- 三月 惊鸟: walk into the pale reeds and the red-winged blackbirds go up
 // (Gemini Neon, games round 8) a clap on the bog deck flushes the blackbirds and two ducks; they wheel over the bleached reeds and settle
-function reedbirds() {
+function reedbirds() {   // (Wave 4, Gemini Neon) three claps, each on the reeds' tightening sway; the flock flushes on the third
   const ex = 28, ez = 32.4, y0 = gy(ex, ez), BY = LF.kit.bogY(), t = A.t, dt = A.dt;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('reedbirds') : 1;
 
-  // --- 1. State & beats (0: quiet + hero song, 1: clap -> flush -> wheel -> settle, 2: hero encore + hud)
+  // --- 1. State and beats (0 a three-clap crescendo as the reed sway tightens, 1 the full flush, the wheel and the settling, 2 the encore and the line)
   if (first('i')) {
-    A.hint = '点一下：拍手'; A.look = true;
+    A.hint = '苇摇将定，拍手三声（0/3）'; A.look = true;
     A.l = [28, y0 + 2.15, 37.2];
     A.bp = []; A.sing = t; A.nx = t + 2.4; A.wave = -9; A.clap = -9;
+    A.claps = 0; A.hits = 0; A.rBeat = 0; A.inWin = false; A.waveAmp = 1; A.lastAct = 0;
     sfx('conk');
   }
-  if (A.s === 0 && (TAP || st > 6.5)) {
-    go(1); A.hint = ''; A.clap = t;
+  if (A.s === 0) {
+    const period = [1.45, 1.15, .9][Math.min(2, A.claps)];
+    A.rBeat += dt / period;
+    if (A.rBeat >= 1.08) A.rBeat -= 1.08;
+    const winLo = .62 / ezk;
+    A.inWin = A.rBeat >= winLo && A.rBeat <= 1.05;
+    if (TAP) {
+      const ok = A.inWin;
+      A.claps++; A.clap = t; A.lastAct = t; A.wave = t + .14;
+      A.rBeat = 0; A.inWin = false;
+      if (ok) {
+        A.hits++;
+        if (GK) GK.hit(A.claps >= 3 ? 1.2 : .85, 'tock'); else sfx('tock');
+      } else {
+        if (GK) GK.miss('tock'); else sfx('tock', .6);
+      }
+      sfx('rustle', .45 + A.claps * .18);
+      if (A.claps < 3) {
+        A.waveAmp = .48 + A.claps * .22;
+        A.shk = .018 + A.claps * .008;
+        A.hint = '苇摇渐急，再拍（' + A.claps + '/3）';
+      } else {
+        A.waveAmp = 1;
+        go(1); A.hint = '';
+      }
+    } else if (t - A.lastAct > 6.5) {
+      A.waveAmp = .65;
+      go(1); A.hint = ''; A.clap = t;
+    }
   }
-  const cf = A.s === 1 ? st - .14 : -1; // post-impact clock (0.14s anticipation before palms meet)
+
+  const cf = A.s === 1 ? st - .14 : -1;   // the clock after the palms meet (0.14 s of anticipation)
   if (A.s === 1 && cf >= 0 && first('hit')) {
     A.wave = t; A.shk = .038;
     sfx('tock'); sfx('rustle'); sfx('flap');
@@ -66,7 +96,11 @@ function reedbirds() {
   if (A.s === 1 && st > 8.6) {
     go(2); A.hud = '枯苇犹白，赤羽已鸣。'; end(5.5);
   }
-  // Bird & duck audio cues
+  if (A.s === 2 && st > .4 && first('fin')) {
+    if (GK) GK.result({ key: 'reedbirds', score: A.hits, unit: '/ 3 拍', better: 'high', ok: A.hits >= 2, line: '枯苇犹白，赤羽已鸣。' });
+    A.hud = '枯苇犹白，赤羽已鸣。';
+  }
+  // the birds' and the ducks' sounds
   if (A.s === 0 && t > A.nx) { A.nx = t + 2.5; A.sing = t; sfx('conk'); }
   if (A.s === 1 && cf > 0) {
     for (let k = 0; k < 6; k++) if (cf > .06 + k * .26 && first('ck' + k)) sfx('check');
@@ -75,44 +109,48 @@ function reedbirds() {
   }
   if (A.s === 2 && st > .55 && first('s2')) { A.sing = t; sfx('conk'); }
 
-  // --- 2. Bleached reeds + radial shockwave from the deck
+  // --- 2. Bleached reeds, the tightening sway and each clap's ring of shock
   const perch = [], wAge = t - A.wave;
+  const syncSway = A.s === 0 ? Math.sin(cl(A.rBeat, 0, 1) * Math.PI) * (.04 + A.claps * .028) : 0;
   for (let k = 0; k < 68; k++) {
-    // Hero reed (k === 0): ~3.3 m ahead-left, framed against pale stalks & bog water, never near the eye
     const isHero = k === 0;
     const x = isHero ? ex - .95 : 23.6 + hash2(k, 201) * 8.8;
     const z = isHero ? ez + 3.25 : 34.4 + hash2(k, 202) * 3.2;
     const y = gy(x, z), h = isHero ? 2.15 : 2.1 + hash2(k, 203) * .85;
     const dx = x - ex, dz = z - (ez + 1.0), dist = Math.hypot(dx, dz) + .001;
-    // Radial wave bends reeds outward as the clap front passes at ~9 m/s
-    let bendX = Math.sin(t * 1.25 + k * .65) * .035, bendZ = Math.cos(t * 1.05 + k * .5) * .02;
+    let bendX = Math.sin(t * (1.25 + A.claps * .35) + k * .65) * .035 + syncSway;
+    let bendZ = Math.cos(t * 1.05 + k * .5) * .02 + syncSway * .6;
     if (wAge > 0 && wAge < 2.6) {
       const front = wAge * 9.0, env = Math.exp(-Math.pow((dist - front) / 1.35, 2)) * Math.exp(-wAge * .95);
       const vib = Math.sin(wAge * 16 - dist * 1.4) * .07 * Math.exp(-wAge * 1.4);
-      const push = .24 * env + vib;
+      const push = (.24 * env + vib) * A.waveAmp;
       bendX += (dx / dist) * push; bendZ += (dz / dist) * push;
     }
     const tx = x + bendX * h, tz = z + bendZ * h;
     M.box(x + bendX * h * .5, y + h * .5, z + bendZ * h * .5, .042, h, .042, STRAW, 0, bendZ, -bendX);
-    M.box(tx, y + h + .08, tz, .075, .22, .075, [.78, .72, .58], 0, bendZ, -bendX); // pale bleached plume
+    M.box(tx, y + h + .08, tz, .075, .22, .075, [.78, .72, .58], 0, bendZ, -bendX);
     if (k < 15) {
-      // 0..2 sit on reed tops in plain sight; 3..14 tuck deeper in the stalks
       const py = k < 3 ? y + h + .22 : y + h * (.62 + hash2(k, 204) * .22);
       perch.push([tx, py, tz]);
     }
   }
+  if (A.s === 0 && perch[0]) {
+    if (A.inWin) G.pt(perch[0][0], perch[0][1] + .18, perch[0][2], .48, 1, .9, .55, .75);
+    if (GK) {
+      const lbl = A.inWin ? ['一拍', '二拍', '三拍'][Math.min(2, A.claps)] : '待摇';
+      GK.marker(perch[0][0], perch[0][1] + .36, perch[0][2], lbl, A.inWin ? '#ffe28a' : '#d8cfb8');
+    }
+  }
 
-  // --- 3. Two ducks: resting on open bog water, then skittering & lifting off on the clap
+  // --- 3. Two ducks resting on open bog water, then skittering up and away on the last clap
   for (let k = 0; k < 2; k++) {
     const x0 = 26.2 + k * 1.55, z0 = 39.2 + k * 1.15;
     const u = A.s === 1 ? cf - .12 - k * .16 : -1;
     if (u < 0) {
-      // Floating quietly before the clap
       const bob = Math.sin(t * 2.4 + k * 2.1) * .03, yaw = -.35 + Math.sin(t * .7 + k) * .18;
       M.box(x0, BY + .08 + bob, z0, .42, .16, .2, [.44, .35, .26], yaw);
       M.box(x0 + Math.cos(yaw) * .2, BY + .18 + bob, z0 - Math.sin(yaw) * .2, .13, .13, .13, k ? [.4, .32, .22] : [.1, .38, .24], yaw);
     } else if (u < 4.6) {
-      // Skitter across the water in bright spray, then climb away
       const run = Math.min(u, 1.15), lift = Math.max(0, u - 1.05);
       const x = x0 + u * 3.1, z = z0 + u * 1.65;
       const y = BY + .1 + lift * 1.35 + (u < 1.1 ? Math.abs(Math.sin(u * 20)) * .08 : 0);
@@ -126,11 +164,10 @@ function reedbirds() {
     }
   }
 
-  // --- 4. Two-handed clap (called after eye() in second half)
+  // --- 4. The two-handed clap (drawn after eye(), at the end)
   const drawClap = () => {
     const ct = t - A.clap;
     if (A.clap < 0 || ct < 0 || ct > .58) return;
-    // Rise & spread (0..0.10) -> brief beat -> snap shut (0.14) -> recoil & lower (0.22..0.58)
     const rise = sst(0, .1, ct), drop = sst(.26, .58, ct);
     const snap = sst(.1, .145, ct), open = sst(.17, .36, ct);
     const sep = .19 * (1 - snap) + .11 * open;
@@ -138,13 +175,12 @@ function reedbirds() {
     const yaw = -Math.atan2(F[2], F[0]);
     const CUFF = [.26, .28, .32];
     for (const d of [-1, 1]) {
-      const palm = vs(d * (.03 + sep), yOff, .56 - .04 * snap), fing = vs(d * (.026 + sep * .9), yOff + .1, .58 - .04 * snap);   // (tuned) a smaller palm with the fingers above it
+      const palm = vs(d * (.03 + sep), yOff, .56 - .04 * snap), fing = vs(d * (.026 + sep * .9), yOff + .1, .58 - .04 * snap);
       const arm = vs(d * (.09 + sep * 1.15), yOff - .14, .48);
       M.box(palm[0], palm[1], palm[2], .085, .095, .034, SKIN, yaw, 0, d * (.28 * (1 - snap) + .08));
       M.box(fing[0], fing[1], fing[2], .07, .09, .028, SKIN, yaw, 0, d * (.2 * (1 - snap) + .05));
-      M.box(arm[0], arm[1], arm[2], .09, .18, .06, CUFF, yaw, .25, d * .35);   // (tuned) box x runs along the gaze, so the hands show their edges as palms meet
+      M.box(arm[0], arm[1], arm[2], .09, .18, .06, CUFF, yaw, .25, d * .35);
     }
-    // Brief air/dust puff ring right at impact
     if (ct >= .14 && ct < .34) {
       const p = (ct - .14) / .2, r = .04 + p * .18;
       for (let q = 0; q < 8; q++) {
@@ -154,7 +190,7 @@ function reedbirds() {
     }
   };
 
-  // --- 5. Fifteen red-winged blackbirds: perched -> fan-out flush -> low banking wheel -> settle
+  // --- 5. Fifteen red-winged blackbirds: perched, stirring on claps one and two, flushed, wheeling, settling
   const C = [
     28 + 5.2 * Math.cos(.72 * Math.max(0, cf) + 1.85),
     BY + 2.95 + .85 * Math.sin(Math.max(0, cf) * .95),
@@ -163,14 +199,11 @@ function reedbirds() {
   let up = 0;
   for (let j = 0; j < 15; j++) {
     const p = perch[j];
-    const d = j === 0 ? 0 : .04 + j * .055; // hero flushes first, others ripple out
+    const d = j === 0 ? 0 : .04 + j * .055;
     const u = A.s === 1 ? cf - d : -1;
-    // Launch cleanly (0..1.05s), wheel over the reeds, then drop back in (5.2..7.5s)
     const rise = u > 0 ? ease(u / 1.05) : 0;
     const land = u > 0 ? 1 - ease((u - 5.2 - (j % 4) * .22) / 2.0) : 0;
     const b = rise * land;
-
-    // Fan-out impulse pushes birds outward & forward (never toward the eye)
     const side = (j % 2 ? 1 : -1) * (1.2 + (j % 5) * .65);
     const fanEnv = Math.sin(Math.min(1, Math.max(0, u / 1.6)) * Math.PI);
     const ang = j * 2.35 + Math.max(0, cf) * 1.85;
@@ -178,38 +211,32 @@ function reedbirds() {
     const ox = C[0] + Math.cos(ang) * rad + side * fanEnv * .9;
     const oy = C[1] + Math.sin(j * 1.3 + Math.max(0, cf) * 2.2) * .65 + fanEnv * .45;
     const oz = Math.max(ez + 3.4, C[2] + Math.sin(ang) * rad + fanEnv * 1.1);
-
-    const x = lerp(p[0], ox, b), y = lerp(p[1], oy, b), z = lerp(p[2], oz, b);
+    let stirY = 0, stirring = false;   // a brief flutter-hop for a few birds on claps one and two
+    if (A.s === 0 && A.claps > 0 && j > 0 && j <= A.claps * 3) {
+      const ct = t - A.clap - .12 - j * .04;
+      if (ct > 0 && ct < .75) { stirY = Math.sin((ct / .75) * Math.PI) * (.45 + A.claps * .25); stirring = true; }
+    }
+    const x = lerp(p[0], ox, b), y = lerp(p[1] + stirY, oy, b), z = lerp(p[2], oz, b);
     const q = A.bp[j] || [x, y, z - 1];
     let hd = Math.atan2(z - q[2], x - q[0]);
-    if (b < .02) {
-      // Hero faces slightly toward you on the pale reed; others perch at natural angles
-      hd = j === 0 ? Math.atan2(ez - z, ex - x) + .35 : 1.1 + j * 2.1;
-    }
+    if (b < .02) hd = j === 0 ? Math.atan2(ez - z, ex - x) + .35 : 1.1 + j * 2.1;
     A.bp[j] = [x, y, z];
     up = Math.max(up, b);
-
-    // Epaulet flare: hero puffs crimson on every song; all birds flash red shoulders while banking
     const heroSing = j === 0 ? .62 * sst(0, .14, t - A.sing) * (1 - sst(.55, .95, t - A.sing)) : 0;
-    const bankFlash = b > .04 ? .32 + .24 * Math.max(0, Math.sin(ang + .6)) : 0;
-    bird(x, y, z, hd, b > .02 ? t * 18 + j * 1.1 : null, j === 0 ? 1.4 : 1.45, Math.max(heroSing, bankFlash));
+    const bankFlash = b > .04 || stirring ? .35 + .25 * Math.max(0, Math.sin(ang + .6)) : 0;
+    bird(x, y, z, hd, (b > .02 || stirring) ? t * 18 + j * 1.1 : null, j === 0 ? 1.4 : 1.45, Math.max(heroSing, bankFlash));
   }
 
-  // --- 6. Viewing deck & rail
+  // --- 6. The viewing deck and its rail
   M.box(ex, y0 + 1.42, ez - .1, 2.6, .12, 2.2, WOOD);
-  for (const dx of [-1.2, 1.2]) for (const dz of [-1.1, .9]) {
-    M.box(ex + dx, y0 + .9, ez + dz, .12, 1.8, .12, [.3, .21, .13]);
-  }
+  for (const dx of [-1.2, 1.2]) for (const dz of [-1.1, .9]) M.box(ex + dx, y0 + .9, ez + dz, .12, 1.8, .12, [.3, .21, .13]);
   M.box(ex, y0 + 2.02, ez + .95, 2.6, .08, .08, WOOD);
   M.box(ex, y0 + 1.7, ez + .95, 2.6, .06, .06, WOOD);
 
-  // --- 7. Camera: follow the wheeling flock, then rest on the hero bird against the pale reeds
-  const restLook = A.s === 2
-    ? [perch[0][0] + .35, perch[0][1] + .05, perch[0][2] + .4]
-    : [28, y0 + 2.15, 37.2];
+  // --- 7. The eye follows the wheeling flock, then rests on the hero bird against the pale reeds
+  const restLook = A.s === 2 ? [perch[0][0] + .35, perch[0][1] + .05, perch[0][2] + .4] : [28, y0 + 2.15, 37.2];
   const want = up > .08 ? [C[0], C[1] - .2, C[2]] : restLook;
   for (let k = 0; k < 3; k++) A.l[k] += (want[k] - A.l[k]) * Math.min(1, dt * 2.4);
-
   eye(ex, y0 + 2.6, ez, A.l[0], A.l[1], A.l[2]);
   drawClap();
 }
@@ -341,18 +368,48 @@ function kick() {
 
 // ---------- 五月 抛帽: commencement on the stadium grass, the halls and the bell tower beyond
 // (Gemini Neon, games round 8) organic rows in gold stoles, your own cap thrown by a drag, a friend who turns back to wave, then the four-way parting
-function capsUp() {
+function capsUp() {   // (Wave 4, Gemini Neon) 三、二、一, then an upward swipe on the beat: height and a golden tassel burst
   const ex = 40.9, ez = 70, y = gy(44, 70), t = A.t, dt = A.dt;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('capsUp') : 1;
   const GOLD = [.95, .78, .25], GOWN = [.07, .07, .09];
+  const T_BEAT = 3.35;
 
-  // --- 1. State & beats (0: ready + drag, 1: caps up + cheer + bells, 2: friend waves + four-way scatter + hud)
+  // --- 1. State and beats (0 the countdown and the swipe on the beat, 1 the caps up, the tassel burst, the bells, 2 the parting and the line)
   if (first('i')) {
-    A.hint = '向上拖：抛帽'; A.look = false;
-    A.pw = .82; A.pit = 0; A.drag = 0;
+    A.hint = '听节拍向上滑：抛帽'; A.look = false;
+    A.pw = .45; A.pit = 0; A.drag = 0;
+    A.onBeat = false; A.peakH = 3.7; A.burst = 0;
   }
-  if (A.s === 0 && ((REL && REL.dy < -.05) || st > 6.5)) {
-    A.pw = REL ? cl(REL.len / .28, .58, 1) : .82;
-    go(1); sfx('swish'); A.hint = '';
+  if (A.s === 0) {
+    if (st >= .8 && first('c3')) { sfx('tick', .65); A.hint = '三…'; }
+    if (st >= 1.95 && first('c2')) { sfx('tick', .8); A.hint = '二…'; }
+    if (st >= 3.1 && first('c1')) { sfx('ting', .85); A.hint = '一！向上滑！'; }
+    const goodWin = .55 * ezk;
+    const inBeat = Math.abs(st - T_BEAT) <= goodWin;
+    if (GK && st >= .8) {
+      const lbl = st < 1.95 ? '三' : st < 3.1 ? '二' : '一 · 抛！';
+      GK.marker(ex + 2.25, y + 1.52, ez - .88, lbl, inBeat ? '#ffe28a' : '#f4efe4');
+    }
+    if (REL && REL.dy < -.04) {
+      const err = Math.abs(st - T_BEAT);
+      const lenF = cl(REL.len / .26, .55, 1.05);
+      if (err <= goodWin) {
+        A.onBeat = true;
+        A.pw = cl(.88 + .34 * (1 - err / goodWin) * lenF, .86, 1.28);
+        A.burst = 1;
+        if (GK) GK.hit(1.25, 'swish'); else sfx('swish');
+        sfx('ting', .8);
+      } else {
+        A.onBeat = false;
+        A.pw = cl(.48 + .24 * lenF, .48, .72);
+        if (GK) GK.miss('swish'); else sfx('swish', .7);
+      }
+      A.peakH = Math.round((.82 + 6.5 * A.pw) * 10) / 10;
+      go(1); A.hint = '';
+    } else if (st > 5.2) {
+      A.onBeat = false; A.pw = .45; A.peakH = 3.7;
+      go(1); sfx('swish', .65); A.hint = '';
+    }
   }
   if (A.s === 1) {
     if (st > .35 && first('ch')) sfx('cheer');
@@ -363,28 +420,30 @@ function capsUp() {
       end(8);
     }
   }
+  if (A.s === 2 && st > .5 && first('fin')) {
+    if (GK) GK.result({ key: 'capsUp', score: A.peakH, unit: '米', better: 'high', ok: !!(A.onBeat && A.peakH >= 6.2), line: '是月学子毕业，抛冠于空，各散四方。' });
+    A.hud = '是月学子毕业，抛冠于空，各散四方。';
+  }
 
-  // --- 2. Camera: pitch up to follow the caps & bell tower, then settle back onto the parting crowd
+  // --- 2. The eye pitches up to follow the caps and the bell tower, then settles back onto the parting crowd
   const wantPit = A.s === 1 && st < 2.65 ? 1 : 0;
   A.pit += (wantPit - A.pit) * Math.min(1, dt * 2.5);
   eye(ex, y + 1.08, ez, ex + 4, y + .95 + A.pit * 3.55, ez);
 
-  // --- 3. Your own hand & mortarboard (in-hand drag -> follow-through -> spinning arc -> resting on grass)
+  // --- 3. Your own hand and mortarboard: in the hand, the follow-through, the spinning arc, at rest on the grass
   const rawDrag = A.s === 0 && GS.down ? cl(-GS.dy / .28, 0, 1) : 0;
   A.drag += (rawDrag - A.drag) * Math.min(1, dt * 14);
   const yaw = -Math.atan2(F[2], F[0]);
-
   if (A.s === 0) {
     const d = A.drag, sway = Math.sin(t * 2.2) * .012;
-    const p = vs(.2, -.24 + d * .16 + sway, .74 - d * .05);   // (tuned) the cap held further off and smaller, so it does not fill the corner of a phone
-    const arm = vs(.25, -.4 + d * .15 + sway, .62 - d * .04);
-    // Sleeve + hand + angled mortarboard + swinging gold tassel
+    const dip = st >= .8 && st < 3.1 ? -Math.abs(Math.sin((st - .8) * Math.PI / 1.15)) * .03 : 0;
+    const p = vs(.2, -.24 + d * .16 + sway + dip, .74 - d * .05);
+    const arm = vs(.25, -.4 + d * .15 + sway + dip, .62 - d * .04);
     M.box(arm[0], arm[1], arm[2], .09, .2, .07, GOWN, yaw, .22, -.2);
     M.box(p[0], p[1] - .05, p[2], .06, .07, .06, SKIN, yaw);
     M.box(p[0], p[1] + .02, p[2], .21, .024, .21, BLK, yaw + .45, -.18 - d * .35);
     M.box(p[0] + .05, p[1] - .03, p[2] + .06, .018, .08, .018, GOLD, yaw, Math.sin(t * 3.5) * .25 + d * .4);
   } else if (A.s === 1) {
-    // Brief arm follow-through right after release
     if (st < .45) {
       const f = sst(0, .14, st) * (1 - sst(.18, .45, st));
       const arm = vs(.24, -.3 + f * .24, .62);
@@ -396,6 +455,14 @@ function capsUp() {
     if (u < 1) {
       M.box(cx, cy, cz, .38, .038, .38, BLK, st * 10, st * 7.5);
       M.box(cx + Math.cos(st * 10) * .12, cy - .05, cz + Math.sin(st * 10) * .12, .03, .11, .03, GOLD);
+      if (A.burst && st > .18 && st < 2.3) {   // the golden tassel burst, for a swipe on the beat
+        const bf = sst(.18, .42, st) * (1 - sst(1.5, 2.3, st));
+        for (let q = 0; q < 14; q++) {
+          const ang = q * .449 + st * 2.8, rad = .28 + (st - .18) * .95 * (.6 + .4 * hash2(q, 241));
+          const dy = Math.sin(q * 1.9 + st * 3) * .55;
+          G.pt(cx + Math.cos(ang) * rad, cy + dy, cz + Math.sin(ang) * rad, .34, 1, .84, .28, .85 * bf);
+        }
+      }
     } else {
       M.box(cx, y + .03, cz, .38, .038, .38, BLK, 1.1);
       M.box(cx + .12, y + .03, cz + .08, .08, .02, .025, GOLD, .4);
@@ -405,26 +472,25 @@ function capsUp() {
     M.box(ex + 2.62, y + .03, ez + .48, .08, .02, .025, GOLD, .4);
   }
 
-  // Sunlit gold glints drifting through the air as caps peak
+  // sunlit gold glints drifting through the air as the caps peak
   if (A.s === 1 && st > .45 && st < 4.2) {
     const fade = sst(.45, .9, st) * (1 - sst(3.0, 4.2, st));
-    for (let q = 0; q < 14; q++) {
+    const nGlint = A.burst ? 22 : 14;
+    for (let q = 0; q < nGlint; q++) {
       const gx = 42.5 + hash2(q, 231) * 7.5 + Math.sin(t * 1.4 + q) * .35;
       const gz = 66.8 + hash2(q, 232) * 6.4 + Math.cos(t * 1.2 + q) * .35;
       const gy0 = y + 2.2 + hash2(q, 233) * 3.8 - (st - .45) * .32;
-      G.pt(gx, gy0, gz, .22, 1, .86, .42, .55 * fade * (.5 + .5 * Math.sin(t * 8 + q * 2)));
+      G.pt(gx, gy0, gz, A.burst ? .28 : .22, 1, .86, .42, (A.burst ? .72 : .55) * fade * (.5 + .5 * Math.sin(t * 8 + q * 2)));
     }
   }
 
-  // --- 4. Thirty graduates: organic clusters, gold stoles, cheering arms, friend's wave & four-way scatter
+  // --- 4. Thirty graduates: loose clusters, gold stoles, cheering arms, a friend's wave and a four-way scatter
   const DIR = [[1, .55], [-.35, 1], [.2, -1], [1, -.45]];
   for (let k = 0; k < 30; k++) {
     const isFriend = k === 0;
-    // Friend stands ahead-left facing you; others fan out in loose, staggered clusters
     let x0, z0;
-    if (isFriend) {
-      x0 = ex + 2.25; z0 = ez - .88;
-    } else {
+    if (isFriend) { x0 = ex + 2.25; z0 = ez - .88; }
+    else {
       const row = Math.floor((k - 1) / 6), col = (k - 1) % 6;
       const arc = (col - 2.5) * 1.15 + (row % 2 ? .45 : -.25);
       x0 = 43.3 + row * 1.12 + Math.abs(col - 2.5) * .22 + (hash2(k, 211) - .5) * .65;
@@ -432,39 +498,23 @@ function capsUp() {
     }
     let x = x0, z = z0;
     const s = isFriend ? .95 : .86 + hash2(k, 210) * .14;
-    let hd = isFriend
-      ? Math.atan2(ez - z0, ex - x0)
-      : Math.atan2(ez - z0, ex - x0) + (hash2(k, 213) - .5) * 1.3;
+    let hd = isFriend ? Math.atan2(ez - z0, ex - x0) : Math.atan2(ez - z0, ex - x0) + (hash2(k, 213) - .5) * 1.3;
     let wk = false, waving = false;
-
     if (A.s === 2) {
       const delay = isFriend ? 2.25 : .45 + hash2(k, 214) * 2.1;
       const u = Math.max(0, st - delay);
       const D = DIR[isFriend ? 3 : k % 4], dl = Math.hypot(D[0], D[1]);
-      if (isFriend && st > .25 && st < 2.15) {
-        waving = true;
-        hd = Math.atan2(ez - z, ex - x); // turn back to face you before leaving
-      }
-      if (u > 0) {
-        x += (D[0] / dl) * u * 1.3;
-        z += (D[1] / dl) * u * 1.3;
-        hd = Math.atan2(D[1], D[0]);
-        wk = true;
-      }
+      if (isFriend && st > .25 && st < 2.15) { waving = true; hd = Math.atan2(ez - z, ex - x); }
+      if (u > 0) { x += (D[0] / dl) * u * 1.3; z += (D[1] / dl) * u * 1.3; hd = Math.atan2(D[1], D[0]); wk = true; }
     }
-
     const cheering = A.s === 1 && st > .28 && st < 2.85;
-    const jump = cheering ? Math.abs(Math.sin(t * 7.2 + k * 1.3)) * .12 : 0;
+    const readyBob = A.s === 0 && st >= .8 && st < 3.1 ? -Math.abs(Math.sin((st - .8) * Math.PI / 1.15)) * .05 : 0;
+    const jump = cheering ? Math.abs(Math.sin(t * 7.2 + k * 1.3)) * .12 : readyBob;
     const py = y + jump;
-
-    // Body + gown + gold stole trim
     person(x, z, BLK, s, py, wk ? hd : undefined);
     M.box(x, py + .34 * s, z, .36 * s, .5 * s, .31 * s, GOWN, hd);
-    // Gold stole ribbons on chest so figures read as regalia against the turf
     const fx = Math.cos(hd), fz = Math.sin(hd);
     M.box(x + fx * .15 * s, py + .48 * s, z + fz * .15 * s, .06 * s, .24 * s, .18 * s, GOLD, hd);
-
-    // Raised cheering arms during the toss, or the friend's parting wave
     if (cheering) {
       const pump = Math.sin(t * 11 + k * 1.7) * .18;
       for (const side of [-1, 1]) {
@@ -477,38 +527,36 @@ function capsUp() {
       M.box(x + sx, py + .78 * s, z + sz, .08 * s, .3 * s, .08 * s, GOWN, hd, .2 + wv, .15);
       M.box(x + sx, py + .95 * s, z + sz, .07 * s, .08 * s, .07 * s, SKIN, hd, .2 + wv, .15);
     }
-
-    // Each graduate's mortarboard: on head -> spinning high -> resting on the grass
     const tk = A.s === 1 ? st - (isFriend ? .12 : .28 + hash2(k, 215) * .52) : A.s === 2 ? 9 : -1;
-    const H = 3.2 + 3.0 * hash2(k, 216), T = 1.15 + .38 * hash2(k, 217);
+    const H = (3.2 + 3.0 * hash2(k, 216)) * (A.burst ? 1.12 : 1), T2 = 1.15 + .38 * hash2(k, 217);
     if (tk < 0) {
       M.box(x, py + 1.07 * s, z, .3 * s, .035, .3 * s, BLK, hd + k);
       M.box(x + .11 * s, py + 1.0 * s, z + .11 * s, .028, .1, .028, GOLD);
     } else {
-      const u = Math.min(1, tk / (2 * T));
+      const u = Math.min(1, tk / (2 * T2));
       const cx = x0 + (hash2(k, 218) - .5) * 1.6 * u;
       const cz = z0 + (hash2(k, 219) - .5) * 1.6 * u;
       const cy = y + (u < 1 ? 1.07 * s + H * (4 * u * (1 - u)) : .03);
       M.box(cx, cy, cz, .36, .038, .36, BLK, u < 1 ? tk * 9 : k, u < 1 ? tk * 7 : 0);
-      if (u < 1) {
-        M.box(cx + Math.cos(tk * 9) * .12, cy - .06, cz + Math.sin(tk * 9) * .12, .03, .11, .03, GOLD);
-      } else {
-        M.box(cx + .11, y + .03, cz + .07, .07, .02, .024, GOLD, k);
-      }
+      if (u < 1) M.box(cx + Math.cos(tk * 9) * .12, cy - .06, cz + Math.sin(tk * 9) * .12, .03, .11, .03, GOLD);
+      else M.box(cx + .11, y + .03, cz + .07, .07, .02, .024, GOLD, k);
     }
   }
 }
 
 // ---------- 六月 聚萤: hold, and they come to your hands; let go, and the field is full of them
 // (Gemini Neon, games round 8) cupped hands that glow as they fill, fireflies that spiral in, and on letting go a wave of light across the fairway
-function gather() {
+function gather() {   // (Wave 4, Gemini Neon) the fireflies drift toward the finger; let go as the swarm pulses brightest, and they rise in a double spiral
   const ex = 62, ez = 27.5, y = gy(ex, ez), t = A.t, dt = A.dt, NF = 120;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('gather') : 1;
 
   // --- 1. State & initialization
   if (first('i')) {
-    A.hint = '按住：拢萤'; A.look = true;
+    A.hint = '按住：拢萤，最盛时松手'; A.look = true;
     A.c = new Float32Array(NF);
     A.held = 0; A.hand = 0; A.open = 0; A.h = [];
+    A.fx = 0; A.fy = -.29; A.pulse = 0; A.bright = false;
+    A.spiral = false; A.count = 0; A.auto = false;
     const o = [];
     for (let k = 0; k < NF; k++) {
       const a = hash2(k, 221) * TAU;
@@ -523,56 +571,97 @@ function gather() {
 
   eye(ex, y + 1.05, ez, ex - 7, y + 1.0, ez);
 
-  // --- 2. Hold / release beat (idle > 5.5s auto-gathers for ~6s then releases)
-  const hold = A.s === 0 && (GS.down ? GS.t > .12 : (A.idle > 5.5 && A.held < 6));
+  // --- 2. Hold and release (the fireflies drift toward the finger; let go at the brightest pulse for the double spiral)
+  const playerHold = A.s === 0 && GS.down && GS.t > .12;
+  const idleHold = A.s === 0 && !GS.down && A.idle > 5.5 && A.held < 6;
+  const hold = playerHold || idleHold;
+  if (idleHold) A.auto = true;
+  if (playerHold) A.auto = false;
   if (A.s === 0) {
     if (hold) {
       A.held += dt;
       if (first('pf')) sfx('puff', .4);
+      const wantX = playerHold ? cl(GS.x * .26, -.26, .26) : 0;   // the finger leads the cupped hands gently across the view
+      const wantY = playerHold ? cl(-GS.y * .18 - .22, -.38, -.08) : -.29;
+      A.fx += (wantX - A.fx) * Math.min(1, dt * 6);
+      A.fy += (wantY - A.fy) * Math.min(1, dt * 6);
+      A.pulse = .5 + .5 * Math.sin(A.held * 2.5 - 1.1);
+      A.bright = A.held > 1.8 && A.pulse >= .74 / ezk;
+      A.hint = A.bright ? '最盛！松手放萤' : '按住：拢萤，待最盛时松手';
     } else if (A.held > 1.4) {
-      go(1); A.hint = ''; sfx('swish', .55); end(9.5);
+      A.spiral = !A.auto && A.bright;
+      go(1); A.hint = '';
+      if (A.spiral) {
+        if (GK) GK.hit(1.25, 'ting'); else sfx('ting', .8);
+        sfx('swish', .55);
+      } else {
+        if (GK && !A.auto) GK.miss('swish'); else sfx('swish', .5);
+      }
+      end(9.5);
+    } else {
+      A.fx += (0 - A.fx) * Math.min(1, dt * 4);
+      A.fy += (-.29 - A.fy) * Math.min(1, dt * 4);
+      A.pulse = 0; A.bright = false;
     }
   }
   A.hand += ((hold ? 1 : 0) - A.hand) * Math.min(1, dt * 4.2);
   A.open += ((A.s === 1 && st < 1.2 ? 1 : 0) - A.open) * Math.min(1, dt * 5.5);
 
-  // --- 3. Near fireflies: spiral into cupped hands while held, lift & exhale on release
-  const cup = vs(0, -.29, .76);
+  // --- 3. The near fireflies spiral into the finger's cupped hands while held, and rise in a double spiral on a well-timed release
+  const cup = vs(A.fx, A.fy, .76);
+  if (A.s === 0 && hold && A.held > 1.2 && GK) GK.marker(cup[0], cup[1] + .18, cup[2], A.bright ? '最盛！松手' : '拢萤', A.bright ? '#e8ff7a' : '#b8d898');
   let n = 0;
   for (let k = 0; k < NF; k++) {
     const want = hold && A.held * 18 > A.rank[k] ? 1 : 0;
-    A.c[k] += (want - A.c[k]) * Math.min(1, dt * (want ? 1.65 : A.s ? 2.6 : .85));
+    A.c[k] += (want - A.c[k]) * Math.min(1, dt * (want ? 1.65 : A.s ? 2.4 : .85));
     const c = ease(A.c[k]);
     if (A.c[k] > .58) n++;
-
     const h = A.h[k];
-    const lift = A.s === 1 ? Math.min(2.6, st * (.65 + hash2(k, 226) * .55)) : 0;
-    const hx = h[0] + Math.sin(t * .5 + k) * .55;
-    const hy = h[1] + Math.sin(t * .8 + k * 2) * .25 + lift;
-    const hz = h[2] + Math.cos(t * .45 + k * 3) * .55;
-
-    // Gentle swirl inside the hollow + curved arc while traveling in
+    let hx = h[0] + Math.sin(t * .5 + k) * .55;
+    let hy = h[1] + Math.sin(t * .8 + k * 2) * .25;
+    let hz = h[2] + Math.cos(t * .45 + k * 3) * .55;
+    if (A.s === 1) {
+      if (A.spiral && k < 72) {   // a double, counter-turning helix rising from the hands
+        const arm = k % 2 ? 1 : -1;
+        const p = cl(st / 5.5, 0, 1);
+        const ang = st * 2.8 * arm + (k * .22) + (arm > 0 ? 0 : Math.PI);
+        const rad = .22 + p * (2.6 + (k % 5) * .35);
+        const spX = cup[0] - st * .55 + Math.cos(ang) * rad * .55;
+        const spY = cup[1] + .1 + st * (.62 + hash2(k, 226) * .38);
+        const spZ = cup[2] + Math.sin(ang) * rad;
+        const mix = sst(0, .6, st) * (1 - sst(4.8, 7.2, st));
+        hx = lerp(hx, spX, mix);
+        hy = lerp(hy + Math.min(2.6, st * .7), spY, mix);
+        hz = lerp(hz, spZ, mix);
+      } else {
+        hy += Math.min(2.6, st * (.65 + hash2(k, 226) * .55));
+      }
+    }
     const rr = .07 + .14 * hash2(k, 225);
     const arc = Math.sin(c * Math.PI) * .35;
-    const sw = t * 2.1 + k * 1.7;
+    const sw = t * (2.1 + A.pulse * 1.4) + k * 1.7;
     const tx = cup[0] + Math.cos(sw) * rr;
     const ty = cup[1] + .03 + Math.sin(t * 3.0 + k) * rr * .55;
     const tz = cup[2] + Math.sin(sw) * rr;
-
     const fx = lerp(hx, tx, c) + Math.cos(k * 2.3) * arc;
     const fy = lerp(hy, ty, c) + arc * .45;
     const fz = lerp(hz, tz, c) + Math.sin(k * 2.3) * arc;
-
     const blink = Math.pow(Math.max(0, Math.sin(t * (1.5 + hash2(k, 227)) + k * 1.9)), 3);
+    const pulseBoost = A.s === 0 && hold ? lerp(.35, 1, A.pulse) : 1;
     const dist = Math.hypot(fx - EYE[0], fy - EYE[1], fz - EYE[2]);
-    G.pt(fx, fy, fz, Math.max(.032, dist * .048), .82, 1, .35, lerp(blink, .55 + .45 * blink, c));
+    G.pt(fx, fy, fz, Math.max(.032, dist * .048) * (A.bright ? 1.2 : 1), .82, 1, .35, lerp(blink, (.5 + .5 * blink) * pulseBoost, c));
   }
+  if (A.s === 0) A.count = n;
 
-  // --- 4. HUD & distant fairway: quiet baseline dusk winks -> outward wave bloom on release
+  // --- 4. The count, the result and the distant fairway's wave of light
   if (A.s === 0) {
     A.hud = n > 0 ? cn(n) : '';
   } else {
     A.hud = st < 1.35 ? A.hud : '余数之不能尽，亦不欲尽。';
+    if (st > 5.8 && first('fin')) {
+      if (GK) GK.result({ key: 'gather', score: A.count, unit: '只', better: 'high', ok: !!(A.spiral && A.count >= 25), line: '余数之不能尽，亦不欲尽。' });
+      A.hud = '余数之不能尽，亦不欲尽。';
+    }
   }
   const waveFront = A.s === 1 ? st * 24 : 0;
   for (let k = 0; k < 440; k++) {
@@ -591,26 +680,25 @@ function gather() {
     G.pt(x + Math.sin(t * .4 + k) * .6, fy, z, cl(dist * .048, .14, 1.25), .82, 1, .35, vis * blink);
   }
 
-  // --- 5. Articulated cupped hands + warm palm-lantern glow (phone-scaled at .70-.76 forward)
+  // --- 5. Articulated cupped hands (they follow the finger) and the warm glow in the palms
   const hVis = Math.max(A.hand, A.open * .85);
   if (hVis > .02) {
     const yaw = -Math.atan2(F[2], F[0]);
     const CUFF = [.14, .16, .2];
     const spread = .095 + A.open * .085;
-    const yBase = -.66 + .34 * A.hand - .08 * A.open;
+    const yBase = -.66 + (A.fy + .63) * A.hand - .08 * A.open;
     const roll = .36 * (1 - A.open * .75);
     for (const d of [-1, 1]) {
-      const palm = vs(d * spread, yBase, .73);
-      const fing = vs(d * (spread + .025), yBase + .025, .79);
-      const cuff = vs(d * (spread + .055), yBase - .08, .64);
+      const palm = vs(A.fx + d * spread, yBase, .73);
+      const fing = vs(A.fx + d * (spread + .025), yBase + .025, .79);
+      const cuff = vs(A.fx + d * (spread + .055), yBase - .08, .64);
       M.box(palm[0], palm[1], palm[2], .11, .032, .085, SKIN, yaw, .12, d * roll);
       M.box(fing[0], fing[1], fing[2], .075, .026, .075, SKIN, yaw, .38, d * (roll + .15));
       M.box(cuff[0], cuff[1], cuff[2], .13, .055, .08, CUFF, yaw, .15, d * .18);
     }
-    // Warm glow blooming inside the cupped hollow as fireflies gather
     if (n > 0 && A.hand > .2) {
-      const g = cl(n / 35, .15, 1) * A.hand * (.85 + .15 * Math.sin(t * 6));
-      G.pt(cup[0], cup[1] + .02, cup[2], .26 + g * .18, .85, 1, .4, .55 * g);
+      const g = cl(n / 35, .15, 1) * A.hand * (.75 + .45 * A.pulse);
+      G.pt(cup[0], cup[1] + .02, cup[2], .26 + g * .22, .85, 1, .4, .65 * g);
     }
   }
 
@@ -643,8 +731,9 @@ function gather() {
 // ---------- 七月 漂流: down the river on a tube, under the bridge, past the children on the pier
 // (Gemini Neon, games round 8) the current you can feel: glints and wake, a paddling hand, the roped flotilla, the pier and the three jumpers
 let RU = null;
-function float() {
+function float() {   // (Wave 3, Gemini Neon) four river beats: two fast chutes to catch, a pier eddy to dodge, the splash zone under the jumpers
   const WY = LF.kit.WY(), t = A.t, dt = A.dt, PX = 103.5, PZ = 89;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('float') : 1;   // (ezk: ez is the eye's z below)
   if (!RU) {
     const near = (x, z) => {
       let b = 0, bd = 1e9;
@@ -657,26 +746,33 @@ function float() {
     RU = [near(111.5, 77.5), near(101.5, 97.5)];
   }
 
-  // --- 1. State & steering (drag left/right to paddle; idle drifts gently down-current)
+  // --- 1. State and steering (drag left/right to paddle; the four beats along the run's progress A.p)
   if (first('i')) {
-    A.hint = '左右拖：划水'; A.look = false;
+    A.hint = '左右拖：划水进急流、避漩涡'; A.look = false;
     A.off = -1; A.vo = 0; A.lw = 0; A.spin = 0;
     A.sp = []; A.ps = 0; A.pdl = 0; A.pSide = 0; A.bob = 0;
     A.jt = [-1, -1, -1];
+    A.p = 0; A.boost = 0; A.slow = 0; A.pts = 0;
+    A.b1 = 0; A.b2 = 0; A.b3 = 0; A.b4 = 0;   // 1 chute one, 2 the eddy (1 dodged, −1 caught in it), 3 chute two, 4 the splash zone
     sfx('splash', .4);
   }
-  const u = lerp(RU[0], RU[1], Math.min(1, t / 21));
-  const sx = GS.down ? cl(GS.dx * 4, -1, 1) : Math.sin(t * .5) * .12;
-  A.vo += (sx * 2.2 - A.vo) * Math.min(1, dt * 2.5);
+  const spd = (1 / 20.5) * (1 + A.boost * .55 - A.slow * .38);
+  A.p = Math.min(1, A.p + spd * dt);
+  A.boost = Math.max(0, A.boost - dt * .9);
+  A.slow = Math.max(0, A.slow - dt * 1.1);
+  const u = lerp(RU[0], RU[1], A.p);
+
+  const sx = GS.down ? cl(GS.dx * 4, -1, 1) : 0;   // (Gemini) no idle drift: an untouched tube stays on its line
+  A.vo += (sx * 2.4 - A.vo) * Math.min(1, dt * 2.8);
   A.off = cl(A.off + A.vo * dt, -3, 1.1);
-  A.spin += (sx * .52 - A.spin) * Math.min(1, dt * 1.6);
+  A.spin += (sx * .52 + (A.slow > .1 ? Math.sin(t * 14) * 1.1 : 0) - A.spin) * Math.min(1, dt * 1.8);
 
   const sgn = Math.abs(sx) > .22 && GS.down ? Math.sign(sx) : 0;
   if (sgn && sgn !== A.ps) { sfx('splash', .38); A.pSide = sgn; }
   A.ps = sgn;
   A.pdl += ((sgn ? 1 : 0) - A.pdl) * Math.min(1, dt * 7);
 
-  // --- 2. Position & camera (glances toward the pier as you approach the jumpers)
+  // --- 2. Position and the eye (it glances toward the pier as you come up on the jumpers)
   const q = path(RIV, u, A.off), q2 = path(RIV, u + .02, A.off * .5);
   const hd = Math.atan2(q2[1] - q[1], q2[0] - q[0]) + A.spin * .58;
   const ex = q[0], ez = q[1];
@@ -686,15 +782,78 @@ function float() {
     const ahead = (PX - ex) * Math.cos(hd) + (PZ - ez) * Math.sin(hd);
     const want = dp < 10.5 && ahead > .5 && !(A.jt[2] > 0 && t - A.jt[2] > 2.4) ? .72 : 0;
     A.lw += (want - A.lw) * Math.min(1, dt * 1.6);
-    eye(
-      ex, WY + .65 + waveBob, ez,
-      lerp(ex + Math.cos(hd) * 5, PX + 1.1, A.lw),
-      WY + .52 + .36 * A.lw,
-      lerp(ez + Math.sin(hd) * 5, PZ - .2, A.lw)
-    );
+    eye(ex, WY + .65 + waveBob, ez, lerp(ex + Math.cos(hd) * 5, PX + 1.1, A.lw), WY + .52 + .36 * A.lw, lerp(ez + Math.sin(hd) * 5, PZ - .2, A.lw));
   }
 
-  // --- 3. Sunlit river glints & gentle tube wake
+  // --- 2b. The four beats: chute one, the pier-side eddy, chute two, the splash zone
+  const drawChute = (p0, p1, off, done) => {   // a fast chute: white-cyan foam streaks
+    const u0 = lerp(RU[0], RU[1], p0), u1 = lerp(RU[0], RU[1], p1);
+    for (let k = 0; k < 5; k++) {
+      const f = fr(t * 1.4 + k / 5);
+      const cu = lerp(u0, u1, f);
+      const cp = path(RIV, cu, off + Math.sin(k * 2.1) * .35);
+      const cp2 = path(RIV, cu + .01, off);
+      const chd = Math.atan2(cp2[1] - cp[1], cp2[0] - cp[0]);
+      M.box(cp[0], WY + .03, cp[1], .72, .03, .16, done ? [.72, .96, .88] : [.82, .96, 1], -chd);
+      G.pt(cp[0], WY + .08, cp[1], .34, .75, .96, 1, done ? .35 : .7);
+    }
+    if (!done && A.p < p1 && A.p > p0 - .22 && GK) {
+      const mp = path(RIV, lerp(u0, u1, .35), off);
+      GK.marker(mp[0], WY + .45, mp[1], '急流', '#8be6ff');
+    }
+  };
+
+  drawChute(.18, .31, -2.1, A.b1);   // beat 1: chute one, on the left (p .18–.31, off −2.1)
+  if (!A.b1 && A.p >= .18 && A.p <= .32 && Math.abs(A.off - (-2.1)) < .8 * ezk) {
+    A.b1 = 1; A.pts++; A.boost = 1; A.bob = .7;
+    if (GK) GK.hit(1.0, 'whoosh');
+    A.hud = '顺急流而下，轻舟如箭！';
+  }
+
+  {   // beat 2: the eddy by the bridge pier, to dodge, on the idle line (p .42–.52, off −1.0)
+    const eu = lerp(RU[0], RU[1], .47), ep = path(RIV, eu, -1.0);
+    for (let k = 0; k < 8; k++) {
+      const a = t * 4.2 + k * .785, r = .42 + (k % 2) * .36;
+      M.box(ep[0] + Math.cos(a) * r, WY + .03, ep[1] + Math.sin(a) * r, .34, .03, .14, [.14, .24, .34], -a);
+      if (k % 2 === 0) Sm.pt(ep[0] + Math.cos(a) * r, WY + .08, ep[1] + Math.sin(a) * r, .28, .85, .92, .96, .35);
+    }
+    if (!A.b2 && A.p > .24 && A.p < .5 && GK) GK.marker(ep[0], WY + .45, ep[1], '避漩', '#ff8c66');
+    if (!A.b2 && A.p >= .43 && A.p <= .51 && Math.abs(A.off - (-1.0)) < .85 / ezk) {
+      A.b2 = -1; A.slow = 1; A.bob = .9;
+      if (GK) GK.miss('thud');
+      A.hud = '误入回漩，船身一转！';
+    } else if (!A.b2 && A.p > .52) {
+      A.b2 = 1; A.pts++;
+      if (GK) GK.hit(.8, 'ting');
+      A.hud = '巧避回漩，水势渐平。';
+    }
+  }
+
+  drawChute(.56, .68, .55, A.b3);   // beat 3: chute two, on the right (p .56–.68, off .55)
+  if (!A.b3 && A.p >= .56 && A.p <= .69 && Math.abs(A.off - .55) < .75 * ezk) {
+    A.b3 = 1; A.pts++; A.boost = 1; A.bob = .7;
+    if (GK) GK.hit(1.0, 'whoosh');
+    A.hud = '再乘急流，直奔桥墩！';
+  }
+
+  {   // beat 4: the splash zone under the jumping children (by the pier, p .72–.88, off .55)
+    const su = lerp(RU[0], RU[1], .79), sp = path(RIV, su, .55);
+    if (!A.b4 && A.p > .55 && A.p < .88) {
+      for (let k = 0; k < 6; k++) {
+        const a = t * 2.4 + k * 1.047, r = .75 + Math.sin(t * 5 + k) * .12;
+        G.pt(sp[0] + Math.cos(a) * r, WY + .08, sp[1] + Math.sin(a) * r, .3, 1, .92, .62, .65);
+      }
+      if (GK) GK.marker(sp[0], WY + .5, sp[1], '接水花', '#ffe28a');
+    }
+    if (!A.b4 && A.p >= .72 && A.p <= .88 && Math.abs(A.off - .55) < .85 * ezk) {
+      A.b4 = 1; A.pts++; A.bob = 1;
+      if (GK) GK.hit(1.2, 'splash');
+      sfx('laugh');
+      A.hud = '水花扑面，满川欢笑！';
+    }
+  }
+
+  // --- 3. Sunlit glints on the river and the tube's gentle wake
   for (let k = 0; k < 24; k++) {
     const gu = cl(u + .004 + hash2(k, 261) * .065, 0, .99);
     const goff = -3.4 + hash2(k, 262) * 5.8;
@@ -707,13 +866,11 @@ function float() {
     Sm.pt(wp[0], WY + .06, wp[1], .32 + k * .14, .88, .94, .98, .22 * (1 - k / 5));
   }
 
-  // --- 4. Your own tube, shins/toes, and sweeping paddle stroke
+  // --- 4. Your own tube, shins and toes, and the sweeping paddle stroke
   const ty = WY + .14 + waveBob * .6;
-  for (const a of [-1.05, -.52, 0, .52, 1.05]) {
-    M.box(ex + Math.cos(hd + a) * .6, ty, ez + Math.sin(hd + a) * .6, .36, .25, .22, [.07, .07, .08], -(hd + a + 1.5708));
-  }
+  for (const a of [-1.05, -.52, 0, .52, 1.05]) M.box(ex + Math.cos(hd + a) * .6, ty, ez + Math.sin(hd + a) * .6, .36, .25, .22, [.07, .07, .08], -(hd + a + 1.5708));
   for (const d of [-1, 1]) {
-    const fx = ex + Math.cos(hd + d * .17) * .98, fz = ez + Math.sin(hd + d * .17) * .98;   // (tuned) thinner shins, feet further out, so they do not stand up like posts on a phone
+    const fx = ex + Math.cos(hd + d * .17) * .98, fz = ez + Math.sin(hd + d * .17) * .98;
     stick([ex + Math.cos(hd + d * .3) * .42, ty + .16, ez + Math.sin(hd + d * .3) * .42], [fx, ty + .17, fz], .052, SKIN);
     M.box(fx, ty + .22, fz, .058, .11, .058, SKIN, -hd);
   }
@@ -727,27 +884,17 @@ function float() {
     stick(sh, [px, py + .06, pz], .065, SKIN);
     M.box(px, py, pz, .075, .14, .09, SKIN, -hd);
     if (dip > .2) {
-      for (let k = 0; k < 5; k++) {
-        G.pt(
-          px + Math.sin(t * 11 + k * 1.7) * .24,
-          WY + .08 + k * .09 * dip,
-          pz + Math.cos(t * 10 + k * 1.5) * .24,
-          .32, .92, .97, 1, .7 * A.pdl * dip
-        );
-      }
+      for (let k = 0; k < 5; k++) G.pt(px + Math.sin(t * 11 + k * 1.7) * .24, WY + .08 + k * .09 * dip, pz + Math.cos(t * 10 + k * 1.5) * .24, .32, .92, .97, 1, .7 * A.pdl * dip);
     }
   }
 
-  // --- 5. Roped flotilla ahead: friends in tubes + cooler tube with towel & cans
+  // --- 5. The roped flotilla ahead: friends in tubes, and a cooler tube with a towel and cans
   let prev = null;
   for (let k = 1; k < 5; k++) {
     const w = path(RIV, u + .0125 * k, -1.2 + Math.sin(k * 1.9) * .9 + Math.sin(t * .3 + k) * .3);
     const by = WY + Math.sin(t * 1.6 + k) * .04 + A.bob * Math.sin(t * 9 + k) * .09;
-    for (let a = 0; a < 6; a++) {
-      M.box(w[0] + Math.cos(a * 1.047) * .46, by + .13, w[1] + Math.sin(a * 1.047) * .46, .34, .24, .2, [.07, .07, .08], -(a * 1.047 + 1.5708));
-    }
+    for (let a = 0; a < 6; a++) M.box(w[0] + Math.cos(a * 1.047) * .46, by + .13, w[1] + Math.sin(a * 1.047) * .46, .34, .24, .2, [.07, .07, .08], -(a * 1.047 + 1.5708));
     if (k === 3) {
-      // Red cooler, white lid, folded yellow towel & two bright cans
       M.box(w[0], by + .28, w[1], .4, .3, .3, [.82, .15, .12]);
       M.box(w[0], by + .45, w[1], .42, .06, .32, WHITE);
       M.box(w[0] - .08, by + .5, w[1] + .02, .18, .04, .24, [.95, .82, .28], .2);
@@ -765,29 +912,26 @@ function float() {
   }
   A.bob *= Math.exp(-dt * .8);
 
-  // --- 6. Pier footing (with damp waterline) & three children jumping one after another
+  // --- 6. The pier's footing with its damp waterline, and three children jumping one after another
   M.box(PX, WY + .24, PZ, 1.5, .48, 2.1, [.62, .62, .6]);
-  M.box(PX, WY + .06, PZ, 1.54, .14, 2.14, [.36, .38, .38]); // dark wet waterline band
+  M.box(PX, WY + .06, PZ, 1.54, .14, 2.14, [.36, .38, .38]);
   const dist = Math.hypot(ex - PX, ez - PZ);
   for (let k = 0; k < 3; k++) {
     const x0 = PX + .5, z0 = PZ - .7 + k * .7;
     const x1 = x0 + 1.55 + k * .32, z1 = z0 - .4 + k * .42;
-    if (A.jt[k] < 0 && (dist < 5.8 - k * .8 || t > 14 + k)) {
+    if (A.jt[k] < 0 && (dist < 5.8 - k * .8 || A.p > .68 + k * .05)) {
       A.jt[k] = t;
-      if (k === 0) A.hud = '童子自桥墩跃下，水花溅湿岸草。';
+      if (k === 0 && !A.b4) A.hud = '童子自桥墩跃下，水花溅湿岸草。';
     }
     const tj = A.jt[k] < 0 ? -1 : t - A.jt[k];
     const KID = [[.96, .3, .2], [.98, .82, .2], [.2, .72, .92]][k];
-    if (tj < 0) {
-      cheerer(x0, z0, KID, .8, WY + .47, 0, k);
-    } else if (tj < .25) {
-      person(x0, z0, KID, .8, WY + .47 - tj * .55);
-    } else if (tj < 1.05) {
+    if (tj < 0) cheerer(x0, z0, KID, .8, WY + .47, 0, k);
+    else if (tj < .25) person(x0, z0, KID, .8, WY + .47 - tj * .55);
+    else if (tj < 1.05) {
       const v = (tj - .25) / .8;
       const kx = lerp(x0, x1, v), kz = lerp(z0, z1, v);
       const ky = WY + .47 + Math.sin(v * Math.PI) * 1.35 - v * .9;
       person(kx, kz, KID, .8, ky);
-      // Tucked limbs + trailing spray droplets in mid-air
       M.box(kx, ky + .32, kz, .24, .22, .24, KID, v * 4);
       G.pt(kx - .12, ky + .15, kz, .22, .92, .97, 1, .6 * (1 - v));
     } else {
@@ -800,16 +944,16 @@ function float() {
       }
       if (tj > 2) {
         const sw = Math.min(1, (tj - 2) / 4);
-        const sx = lerp(x1, x0, sw), sz = lerp(z1, z0, sw);
+        const sx2 = lerp(x1, x0, sw), sz = lerp(z1, z0, sw);
         const sb = Math.sin(t * 5 + k) * .025;
-        M.box(sx, WY + .08 + sb, sz, .16, .16, .16, SKIN);
-        M.box(sx, WY + .17 + sb, sz, .17, .06, .17, [.12, .1, .1]);
-        Sm.pt(sx + .14, WY + .05, sz, .28, .9, .95, 1, .28);
+        M.box(sx2, WY + .08 + sb, sz, .16, .16, .16, SKIN);
+        M.box(sx2, WY + .17 + sb, sz, .17, .06, .17, [.12, .1, .1]);
+        Sm.pt(sx2 + .14, WY + .05, sz, .28, .9, .95, 1, .28);
       }
     }
   }
 
-  // --- 7. Splash mist bursts, drenched glistening bank grass, and closing line
+  // --- 7. Splash mist, the drenched glistening bank grass, and the closing line
   if (A.bank === undefined) {
     let bx = PX;
     while (bx > 90 && kind[I(Math.floor(bx), Math.floor(PZ))] === K.WATER) bx -= 1;
@@ -821,8 +965,8 @@ function float() {
     splash(s[0], WY, s[1], a, 1.15);
     if (a > 0 && a < 1.1) {
       const p = a / 1.1;
-      for (let q = 0; q < 4; q++) {
-        const ang = q * 1.57 + s[0];
+      for (let q3 = 0; q3 < 4; q3++) {
+        const ang = q3 * 1.57 + s[0];
         Sm.pt(s[0] + Math.cos(ang) * p * 1.1, WY + .25 + p * .9, s[1] + Math.sin(ang) * p * 1.1, .55 + p * .6, .92, .96, 1, .42 * (1 - p));
       }
     }
@@ -837,34 +981,72 @@ function float() {
     if (wet > 0) G.pt(x, yy + .52, z, .32, .92, .98, 1, wet * (.5 + .5 * Math.sin(t * 6.5 + k)));
   }
 
-  if (t > 17 && first('h2')) { A.hud = '一川之上，惟闻笑喧。'; sfx('laugh'); }
-  end(22.5);
+  if (A.p >= .96 && first('fin')) {
+    sfx('laugh');
+    if (GK) GK.result({ key: 'float', score: A.pts, unit: '/ 4 处', better: 'high', ok: A.pts >= 2, line: '一川之上，惟闻笑喧。' });
+    A.hud = '一川之上，惟闻笑喧。';
+    end(3.2);
+  }
 }
 
 // ---------- 八月 催菌: a soaking rain, three days, and six kinds come up round the fallen log in the glade
 const MUSH = ['硫磺贴于老干，叠扇橙黄。', '乳菇通体靛蓝。', '鸟巢极纤，杯如指甲。', '鹅膏独素，极端丽而潜危。', '类脐之菇，丛聚树根。', '鸡油之菌，微有杏香。'];
 // (Gemini Neon, games round 8) the soaking rain, three days, and six kinds rising round the fallen log; a squirrel comes to look
-function mushrooms() {
-  const cx = 30.5, LZ = 101.9, y = gy(30, 101), t = A.t, dt = A.dt; // log x: 28.2..32.8, near face z: 101.9, top +.6
+function mushrooms() {   // (Wave 4, Gemini Neon) hold to rain; let go while the moisture is in the green band
+  const cx = 30.5, LZ = 101.9, y = gy(30, 101), t = A.t, dt = A.dt;   // log x: 28.2..32.8, near face z: 101.9, top +.6
+  const GK = LF.gameKit, ezk = GK ? GK.ease('mushrooms') : 1;
   if (first('i')) {
-    A.hint = '按住：下一场透雨'; A.look = true;
+    A.hint = '按住：下一场透雨，适润即松'; A.look = true;
     A.wet = 0; A.rain = 0; A.g = [.07, .07, .07, .07, .07, .07];
-    A.glow = 0; A.cic = 1;
+    A.glow = 0; A.cic = 1; A.wasHold = false; A.sweet = false; A.mScore = 0; A.auto = false;
   }
   LF.mushGrow = 0;
   const camBob = A.s === 0 && A.rain > .1 ? Math.sin(t * 9) * .008 * A.rain : 0;
   eye(cx + .1, y + .9 + camBob, LZ + 2.45, cx + .1, y + .34, LZ);
 
-  const hold = A.s === 0 && (GS.down ? GS.t > .12 : A.idle > 5);
+  const lo = .68 / ezk, hi = Math.min(1.06, .94 * ezk);
+  const playerHold = A.s === 0 && GS.down && GS.t > .1;
+  const idleHold = A.s === 0 && !GS.down && A.idle > 5;
+  const hold = playerHold || idleHold;
+  if (idleHold) A.auto = true;
+  if (playerHold) A.auto = false;
   A.rain += ((hold ? 1 : 0) - A.rain) * Math.min(1, dt * 3.2);
   A.cic = 1 - A.rain;
 
   if (A.s === 0) {
     if (hold) {
-      A.wet += dt / 2.8;
+      A.wet += dt / 3.0;
       if (first('rn')) sfx('rain', .45);
+      const inBand = A.wet >= lo && A.wet <= hi;
+      A.hint = A.wet > hi ? '雨势过涝！快松手' : inBand ? '润泽正好！松手' : '按住：下一场透雨';
+    } else if (A.wasHold && A.wet > .15) {
+      A.sweet = !A.auto && A.wet >= lo && A.wet <= hi;
+      A.mScore = Math.round(cl(100 - Math.abs(A.wet - .81) * 120, 0, 100));
+      if (A.sweet) { if (GK) GK.hit(1.1, 'ting'); else sfx('ting', .7); }
+      else { if (GK) GK.miss('thud'); else sfx('thud', .5); }
+      go(1); A.hint = '';
     }
-    if (A.wet >= 1) { go(1); A.hint = ''; }
+    if (A.wet >= 1.24) {
+      A.sweet = false;
+      A.mScore = Math.round(cl(100 - Math.abs(A.wet - .81) * 120, 0, 100));
+      go(1); A.hint = '';
+    }
+    A.wasHold = playerHold;
+    // the moisture bar along the top of the fallen log, its green band the sweet spot
+    const bx0 = cx - 1.15, bw = 2.3, by = y + .67, bz = LZ + .18;
+    const fWet = cl(A.wet / 1.24, 0, 1), fLo = lo / 1.24, fHi = hi / 1.24;
+    M.box(cx, by, bz, bw, .035, .04, [.16, .14, .12]);
+    M.box(bx0 + (fLo + fHi) * .5 * bw, by + .01, bz, (fHi - fLo) * bw, .045, .05, [.22, .78, .36]);
+    if (fWet > .01) {
+      const col = A.wet > hi ? [.95, .38, .25] : A.wet >= lo ? [.45, 1, .52] : [.42, .72, .95];
+      M.box(bx0 + fWet * .5 * bw, by + .022, bz, fWet * bw, .048, .055, col);
+    }
+    if (GK) {
+      const inBand = A.wet >= lo && A.wet <= hi;
+      const lbl = A.wet > hi ? '过涝' : inBand ? '正好！松手' : '润土';
+      const col = A.wet > hi ? '#ff8c66' : inBand ? '#7dff9b' : '#b8d8f0';
+      GK.marker(bx0 + fWet * bw, by + .18, bz, lbl, col);
+    }
   } else if (A.s === 1) {
     A.hud = st < 1.2 ? '透雨既过，一日' : st < 2.4 ? '二日' : '三日';
     if (st > 3.6) go(2);
@@ -873,7 +1055,7 @@ function mushrooms() {
       const v = (st - j * 1.55) / 1.65;
       if (v > 0) {
         const pop = ease(Math.min(1, v)) * (1 + .14 * Math.sin(Math.min(1, v) * Math.PI * 2));
-        A.g[j] = Math.max(A.g[j], .07 + .93 * pop);
+        A.g[j] = Math.max(A.g[j], .07 + .93 * pop * (A.sweet ? 1.08 : .9));
         if (first('m' + j)) { sfx('plop', .65); A.hud = MUSH[j]; }
       }
     }
@@ -884,6 +1066,10 @@ function mushrooms() {
     A.cic = 1 - ease(cl(st / 2.8, 0, 1));
     A.hud = st < 4.4 ? '及暮……' : st < 8 ? '入夜褶明，幽吐绿晕。' : '蕈花戢戢而竞滋。';
     end(11.5);
+    if (st > 8.2 && first('fin')) {
+      if (GK) GK.result({ key: 'mushrooms', score: A.mScore, unit: '分', better: 'high', ok: A.sweet, line: '蕈花戢戢而竞滋。' });
+      A.hud = '蕈花戢戢而竞滋。';
+    }
   }
 
   const w = Math.min(1, A.wet);
@@ -1993,64 +2179,90 @@ fly(x + Math.sin(t + k) * 0.5, g.cam[1] + 1.3 + 2.1 * hash2(k, 300) + Math.sin(t
 
 
 // ---------- 十月 生火: at the fort by the river, with flint and steel, the way it was done three hundred years ago
-function campfire() {
+function campfire() {   // (Wave 3, Gemini Neon) three strikes; then pulse-blow the ember: release while it is hot, over-blowing dims it
   const fx = 40.6, fz = 128.3, y = gy(fx, fz), t = A.t, dt = A.dt;
+  const GK = LF.gameKit, ez = GK ? GK.ease('campfire') : 1;
 
-  // --- 1. State & beats (0: strike flint 3x, 1: hold to blow fire up, 2: blaze + steam + companions gather + hud)
+  // --- 1. State and beats (0 strike the flint three times, 1 pulse-blow the glowing ember, 2 the blaze, the companions, the line)
   if (first('i')) {
     A.hint = '划一下：打火镰'; A.look = false;
-    A.k = 0; A.fl = 0; A.spk = -9; A.last = 0; A.blow = 0;
+    A.k = 0; A.fl = 0; A.spk = -9; A.blow = 0;
+    A.heat = 0; A.wasHold = false; A.over = 0; A.overCd = 0; A.flTime = 0;
   }
-  eye(43.25, y + .82, 129.35, fx, y + .38, fz);
+  eye(39.2, y + 1.02, 125.9, fx, y + .42, fz);   // (Gemini) from the northwest, looking southeast across the fire: the pavilion roof behind, the benches beyond the fire
 
   if (A.s === 0) {
     if (REL || TAP || (st > 4.5 && t - A.spk > 1.5)) {
       A.k++; A.spk = t;
-      sfx('crack'); sfx('tick');
-      if (A.k >= 3) { go(1); A.hint = '按住：吹'; }
+      if (GK) GK.hit(.7, 'crack'); else sfx('crack');
+      sfx('tick');
+      if (A.k >= 3) { go(1); A.heat = .26; A.hint = '火星已着！按住轻吹，将旺即松'; }
     }
   } else if (A.s === 1) {
-    const hold = GS.down ? GS.t > .1 : A.idle > 4.5;
+    const hiMax = Math.min(.9, .8 * ez);
+    const hold = GS.down ? GS.t > .06 : (A.idle > 5.5 && Math.sin(t * 2.4) > 0);
     A.blow += ((hold ? 1 : 0) - A.blow) * Math.min(1, dt * 8);
+    A.overCd = Math.max(0, A.overCd - dt);
     if (hold) {
-      A.fl += dt / 2.55;
-      if (first('pf')) sfx('puff');
-      if (fr(t * 2) < dt * 2) sfx('puff', .5);
+      A.heat = Math.min(1, A.heat + dt * .95);
+      if (A.heat <= hiMax) {
+        if (A.heat >= .2) A.fl = Math.min(1, A.fl + dt * .38);
+        if (first('pf') || fr(t * 2.2) < dt * 2.2) sfx('puff', .45);
+        A.hint = A.heat > .55 ? '火势正旺：松手蓄火！' : '按住：轻吹';
+      } else {   // over-blowing dims the ember
+        A.fl = Math.max(.08, A.fl - dt * .22);
+        A.hint = '吹太急！松手蓄火';
+        if (A.overCd <= 0) { A.over++; A.overCd = .85; if (GK) GK.miss('puff'); else sfx('puff', .7); }
+      }
     } else {
-      A.fl = Math.max(.12, A.fl - dt * .07);
+      if (A.wasHold && A.heat >= .35 && A.heat <= hiMax) {   // let go in the sweet spot: a crisp pulse
+        A.fl = Math.min(1, A.fl + .15);
+        if (GK) GK.hit(.95, 'whoosh'); else sfx('whoosh', .55);
+      }
+      A.heat = Math.max(.08, A.heat - dt * .85);
+      A.fl = Math.max(.08, A.fl - dt * .04);
+      A.hint = '按住：轻吹，将旺即松';
     }
-    if (A.fl >= 1) { go(2); A.hint = ''; A.look = true; sfx('whoosh'); end(12); }
+    A.wasHold = hold;
+    if (GK) {
+      const lbl = A.heat > hiMax ? '太急！松手' : (A.heat > .55 ? '正好！松手' : '轻吹');
+      const col = A.heat > hiMax ? '#a8b0b8' : (A.heat > .55 ? '#ffe28a' : '#ff9f43');
+      GK.marker(fx, y + .34, fz, lbl, col);
+    }
+    if (A.fl >= 1) {
+      A.flTime = Math.round(t * 10) / 10;
+      go(2); A.hint = ''; A.look = true;
+      if (GK) GK.hit(1.3, 'whoosh'); else sfx('whoosh');
+      end(10);
+    }
   } else {
     A.fl = 1;
-    if (st > 5.5) A.hud = '生火而炊，竟日盘桓。';
+    if (st > 5.5 && first('fin')) {
+      if (GK) GK.result({ key: 'campfire', score: A.flTime || Math.round(t * 10) / 10, unit: '秒', better: 'low', ok: true, line: '生火而炊，竟日盘桓。' });
+      A.hud = '生火而炊，竟日盘桓。';
+    }
     if (hash2(Math.floor(t * 3), 301) > .62 && first('cr' + Math.floor(t * 3))) sfx('crack', .5);
   }
 
   const f = A.fl, burn = A.s === 2 ? ease(Math.min(1, st / 2.5)) : 0;
+  const overDim = A.s === 1 && A.heat > Math.min(.9, .8 * ez);
 
-  // --- 2. Stone ring, kindling teepee, tinder nest, tripod kettle & benches
+  // --- 2. The stone ring, the kindling teepee, the tinder nest, the tripod kettle and the benches
   for (let k = 0; k < 9; k++) {
     const a = k * .698, h = .17 + hash2(k, 311) * .04;
     M.box(fx + Math.cos(a) * .66, y + h * .5, fz + Math.sin(a) * .66, .28, h, .22, STONE, a + 1.57);
   }
   for (let k = 0; k < 6; k++) {
-    const a = k * 1.047 + .3;
-    const r0 = .42, r1 = .04;
-    stick(
-      [fx + Math.cos(a) * r0, y + .04, fz + Math.sin(a) * r0],
-      [fx + Math.cos(a) * r1, y + .66, fz + Math.sin(a) * r1],
-      .075,
-      [lerp(.4, .15, burn), lerp(.28, .1, burn), lerp(.16, .07, burn)]
-    );
+    const a = k * 1.047 + .3, r0 = .42, r1 = .04;
+    stick([fx + Math.cos(a) * r0, y + .04, fz + Math.sin(a) * r0], [fx + Math.cos(a) * r1, y + .66, fz + Math.sin(a) * r1], .075, [lerp(.4, .15, burn), lerp(.28, .1, burn), lerp(.16, .07, burn)]);
   }
-  // Tinder bed + fine dry wisps
-  M.box(fx, y + .07, fz, .24, .1, .24, [lerp(.76, .92, f), lerp(.68, .32, f), lerp(.5, .1, f)]);
+  const hot = Math.max(f, A.heat);   // the tinder bed glows with the heat; grey when over-blown
+  const emberCol = overDim ? [.52, .46, .42] : [lerp(.76, .98, hot), lerp(.68, .36, hot), lerp(.5, .08, hot)];
+  M.box(fx, y + .07, fz, .24, .1, .24, emberCol);
   for (let k = 0; k < 4; k++) {
     const wa = k * 1.57 + .4;
-    stick([fx - Math.cos(wa) * .14, y + .1, fz - Math.sin(wa) * .14],
-          [fx + Math.cos(wa) * .14, y + .13, fz + Math.sin(wa) * .14], .02, [.78, .68, .46]);
+    stick([fx - Math.cos(wa) * .14, y + .1, fz - Math.sin(wa) * .14], [fx + Math.cos(wa) * .14, y + .13, fz + Math.sin(wa) * .14], .02, [.78, .68, .46]);
   }
-  // Tripod, chain, hanging kettle & lid
   for (let k = 0; k < 3; k++) {
     const a = k * 2.094 + .5;
     stick([fx + Math.cos(a) * 1.0, y, fz + Math.sin(a) * 1.0], [fx, y + 1.85, fz], .05, [.2, .16, .12]);
@@ -2058,21 +2270,17 @@ function campfire() {
   stick([fx, y + 1.85, fz], [fx, y + 1.2, fz], .02, BLK);
   M.box(fx, y + 1.02, fz, .36, .3, .36, [.09, .09, .1]);
   M.box(fx, y + 1.19, fz, .3, .03, .3, [.14, .14, .15]);
-  // Two rough-hewn benches nearby
-  for (let k = 0; k < 2; k++) {
-    M.box(42.5 + k * .3, y + .14, 130.3 + k * .5, 1.2, .26, .3, WOOD, .5);
-  }
+  for (let k = 0; k < 2; k++) M.box(42.5 + k * .3, y + .14, 130.3 + k * .5, 1.2, .26, .3, WOOD, .5);
 
-  // --- 3. Flint-and-steel strike & spark shower into the tinder
+  // --- 3. Flint on steel, and the shower of sparks into the tinder
   if (A.s === 0 || (A.s === 1 && st < .6)) {
     const age = t - A.spk;
     const v = cl(age / .15, 0, 1);
     const swing = age >= 0 && age < .22 ? Math.sin((age / .22) * Math.PI) : 0;
-    // (sizes cut to about 60% and raised a little so the hands don't fill a 390 px phone screen)
     const p = vs(-.1, -.2, .5);
     const q = vs(.1 - .14 * (1 - v) + swing * .035, -.16 - .04 * (1 - v) + swing * .03, .5);
-    M.box(p[0], p[1], p[2], .055, .045, .045, [.52, .52, .55]); // flint
-    M.box(q[0], q[1], q[2], .09, .025, .02, [.15, .15, .17], 0, 0, .5 - swing * .35); // striker steel
+    M.box(p[0], p[1], p[2], .055, .045, .045, [.52, .52, .55]);
+    M.box(q[0], q[1], q[2], .09, .025, .02, [.15, .15, .17], 0, 0, .5 - swing * .35);
     M.box(p[0], p[1] - .055, p[2], .066, .06, .06, SKIN);
     M.box(q[0] + .025, q[1] - .05, q[2], .06, .06, .06, SKIN);
     if (age >= 0 && age < .5) {
@@ -2080,72 +2288,45 @@ function campfire() {
         const w = cl(age / .32 + hash2(k, 302) * .3, 0, 1);
         const sx = lerp(p[0], fx, w), sz = lerp(p[2], fz, w);
         const sy = lerp(p[1], y + .14, w) + Math.sin(w * Math.PI) * .28 * hash2(k, 303);
-        G.pt(sx + (hash2(k, 304) - .5) * .22, sy, sz + (hash2(k, 305) - .5) * .22,
-          .28, 1, .76, .28, 1 - age / .5);
+        G.pt(sx + (hash2(k, 304) - .5) * .22, sy, sz + (hash2(k, 305) - .5) * .22, .28, 1, .76, .28, 1 - age / .5);
       }
     }
   }
-// --- 4. Embers, smoke plumes, dancing flame tongues, warm hearth light & kettle steam
+
+  // --- 4. Embers, smoke, dancing flame tongues, warm hearth light, kettle steam
   if (A.k >= 3 || f > 0) {
-    const e = Math.max(.25, f);
-    // Core ember bed & warm ground illumination
-    G.pt(fx, y + .14, fz, .35 + 1.85 * f, 1, .35, .08, e * (.72 + .28 * Math.sin(t * 9)));
-    if (f > .42) {
+    const e = overDim ? .18 : Math.max(.25, f, A.heat * .85);
+    G.pt(fx, y + .14, fz, .35 + 1.85 * Math.max(f, A.heat * .6), 1, overDim ? .55 : .38, overDim ? .45 : .08, e * (.72 + .28 * Math.sin(t * 9)));
+    if (f > .35 && !overDim) {
       G.pt(fx, y + .3, fz, 3.8, 1, .45, .12, .075 * f);
-      // Dancing flame tongues rising out of the kindling
-      const n = Math.floor((f - .42) / .58 * 9) + 2;
+      const n = Math.floor((f - .35) / .65 * 9) + 2;
       for (let k = 0; k < n; k++) {
         const v = fr(t * 1.65 + k * .21);
         const rad = .24 * (1 - v * .65) * (.7 + .3 * f);
         const ang = t * 5.5 + k * 2.1;
-        G.pt(
-          fx + Math.cos(ang) * rad,
-          y + .16 + v * (.32 + .38 * f),
-          fz + Math.sin(ang) * rad,
-          (.92 * (1 - v * .52)),
-          1,
-          .42 + .28 * hash2(k, 306),
-          .08,
-          .52 * (1 - v * .35)
-        );
+        G.pt(fx + Math.cos(ang) * rad, y + .16 + v * (.32 + .38 * f), fz + Math.sin(ang) * rad, .92 * (1 - v * .52), 1, .42 + .28 * hash2(k, 306), .08, .52 * (1 - v * .35));
       }
     }
-    // Smoke rising from the hearth (pulled slightly toward the fire when blowing)
-    const smCount = Math.min(16, Math.floor(4 + f * 12));
+    const smCount = Math.min(16, Math.floor(4 + f * 12 + (overDim ? 4 : 0)));
     for (let k = 0; k < smCount; k++) {
       const v = fr(t * (.26 + .1 * f) + k / 15);
       const driftX = Math.sin(k * 2 + v * 3) * (.15 + v * .55) - A.blow * .12 * v;
       const driftZ = Math.cos(k * 3 + v * 2) * (.15 + v * .55);
-      Sm.pt(
-        fx + driftX,
-        y + .3 + v * (2.0 + 7.5 * f),
-        fz + driftZ,
-        .48 + v * (1.0 + 2.3 * f),
-        .6, .58, .55,
-        (.12 + .24 * f) * (1 - v)
-      );
+      Sm.pt(fx + driftX, y + .3 + v * (2.0 + 7.5 * f), fz + driftZ, .48 + v * (1.0 + 2.3 * f), overDim ? .72 : .6, overDim ? .7 : .58, overDim ? .68 : .55, (.12 + .24 * f + (overDim ? .12 : 0)) * (1 - v));
     }
   }
-  // Kettle steam once the fire is roaring
   if (A.s === 2 && st > 2.8) {
     const fade = cl((st - 2.8) / 1.2, 0, 1);
     for (let k = 0; k < 6; k++) {
       const v = fr(t * .55 + k / 6);
-      Sm.pt(
-        fx + Math.sin(t * 1.8 + k + v) * .08,
-        y + 1.24 + v * 1.15,
-        fz + Math.cos(t * 1.5 + k) * .08,
-        .36 + v * .62,
-        .96, .96, .96,
-        .38 * fade * (1 - v)
-      );
+      Sm.pt(fx + Math.sin(t * 1.8 + k + v) * .08, y + 1.24 + v * 1.15, fz + Math.cos(t * 1.5 + k) * .08, .36 + v * .62, .96, .96, .96, .38 * fade * (1 - v));
     }
   }
 
-  // --- 5. Six market companions walk over, sit on wooden stools, and warm their hands
+  // --- 5. Six from the market walk over, sit on stools and warm their hands
   if (A.s === 2) {
     const FROM = [[36.6, 124.8], [34.5, 131.2], [33, 127.6], [45.4, 125.2], [37.5, 131.5], [45.6, 131.4]];
-    const ANG = [1.75, 2.45, 3.14, 3.85, 4.55, 5.25];
+    const ANG = [-.85, -.25, .35, .95, 1.55, 2.15];   // (Gemini) the far arc, facing the eye
     for (let k = 0; k < 6; k++) {
       const v = ease(cl((st - .8 - k * .8) / 3, 0, 1));
       const sx = fx + Math.cos(ANG[k]) * 2.0, sz = fz + Math.sin(ANG[k]) * 2.0;
@@ -2157,24 +2338,19 @@ function campfire() {
         M.box(sx + Math.cos(ANG[k]) * .1, y + .1, sz + Math.sin(ANG[k]) * .1, .5, .2, .5, WOOD, -ANG[k]);
         person(sx, sz, k % 2 ? COAT[k] : SHIRT[k + 1], .88, y + .02 + bob);
         for (const d of [-1, 1]) {
-          stick(
-            [sx - Math.sin(ANG[k]) * .18 * d, y + .68 + bob, sz + Math.cos(ANG[k]) * .18 * d],
-            [sx - Math.cos(ANG[k]) * .42 - Math.sin(ANG[k]) * .12 * d, y + .62 + bob, sz - Math.sin(ANG[k]) * .42 + Math.cos(ANG[k]) * .12 * d],
-            .07,
-            SKIN
-          );
+          stick([sx - Math.sin(ANG[k]) * .18 * d, y + .68 + bob, sz + Math.cos(ANG[k]) * .18 * d],
+            [sx - Math.cos(ANG[k]) * .42 - Math.sin(ANG[k]) * .12 * d, y + .62 + bob, sz - Math.sin(ANG[k]) * .42 + Math.cos(ANG[k]) * .12 * d], .07, SKIN);
         }
-      } else if (st > .8 + k * .8) {
-        person(x, z, k % 2 ? COAT[k] : SHIRT[k + 1], .88, yy, hd);
-      }
+      } else if (st > .8 + k * .8) person(x, z, k % 2 ? COAT[k] : SHIRT[k + 1], .88, yy, hd);
     }
   }
 }
 
 // ---------- 十一月 观星: drive south, put the lights out, lean on the car, look up, then aim the scope
-function stargaze() {
+function stargaze() {   // (Wave 3, Gemini Neon) the eyepiece: an edge glint toward the next target, a gentle snap within 8°, found targets x / 5
   const ex = 142, ez = 142, y = gy(ex, ez), t = A.t, dt = A.dt, RR = 420;
   const cam = LF.cam || LF.camera;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('stargaze') : 1;
   // (integration) the first-person camera sets its fov every frame from LF.fpFov, so the eyepiece narrows it through LF.fpFov;
   // only the mask needs taking down, and an LF.onFrame hook below also takes it down if the act ends early
   const cleanupScope = () => { if (A._eyeEl) { A._eyeEl.remove(); A._eyeEl = null; } };
@@ -2185,7 +2361,7 @@ function stargaze() {
     A.hint = '点一下：熄灯'; A.look = true;
     A.on = 1; A.on2 = 1; A.d = -.6; A.pit = -.13;
     A.az = 199; A.alt = 51; A.vaz = 0; A.valt = 0;
-    A.found = {}; A.label = ''; A.inScope = false;
+    A.found = {}; A.foundCount = 0; A.label = ''; A.inScope = false;
   }
   if (A.s === 0 && (TAP || st > 5.5)) {
     go(1); A.hint = ''; sfx('click');
@@ -2197,7 +2373,7 @@ function stargaze() {
     A.hint = '点一下：就镜';
   }
   if (A.s === 2 && !A.inScope && (TAP || st > 4.5)) {
-    A.inScope = true; A.hint = '拖曳：寻星'; A.hud = '移镜窥天，各得其象。';
+    A.inScope = true; A.hint = '拖曳：寻星（0/5）'; A.hud = '移镜窥天，各得其象。';
     A.az = 199; A.alt = 51; A.vaz = 0; A.valt = 0;
   }
 
@@ -2317,6 +2493,24 @@ function stargaze() {
 
 // --- 5. Eyepiece drag-to-aim, gentle mount/seeing drift, five targets & quiet fu-style labels
   if (A.inScope) {
+    const TARGETS = [
+      { id: 'm31', az: 199.5, alt: 51, line: '河汉之侧，星云如卵。' },
+      { id: 'pleiades', az: 108, alt: 70.5, line: '昴宿如未化之霜数粒。' },
+      { id: 'jupmars', az: -7.0, alt: 13.5, line: '岁星荧惑，并照轩辕。' },
+      { id: 'saturn', az: 156, alt: 26, line: '镇星贯环，其倾微侧。' },
+      { id: 'feijing', az: 6.9, alt: 47, line: '飞镜悬空，宝鉴分明。' }
+    ];
+    // Angular separation helper in degrees on the sky sphere
+    const angSep = (az1, alt1, az2, alt2) => {
+      const r1 = az1 * Math.PI / 180, p1 = alt1 * Math.PI / 180;
+      const r2 = az2 * Math.PI / 180, p2 = alt2 * Math.PI / 180;
+      const c1 = Math.cos(p1), c2 = Math.cos(p2);
+      const dot = c1 * Math.cos(r1) * c2 * Math.cos(r2)
+                + c1 * Math.sin(r1) * c2 * Math.sin(r2)
+                + Math.sin(p1) * Math.sin(p2);
+      return Math.acos(cl(dot, -1, 1)) * 180 / Math.PI;
+    };
+
     // Drag to pan azimuth & altitude (drag left/right -> sweep az, drag up/down -> tilt alt)
     if (GS.down && GS.moved) {
       A.vaz = -GS.dx * 78;
@@ -2327,6 +2521,24 @@ function stargaze() {
     }
     A.az += A.vaz * dt;
     A.alt = cl(A.alt + A.valt * dt, 4, 84);
+
+    // A gentle snap within 8° of a target (a tap there settles it at once) so the aim feels crisp
+    const snapR = 8 * ezk;
+    let snapTg = null, snapD = 1e9;
+    for (const tg of TARGETS) {
+      const d = angSep(A.az, A.alt, tg.az, tg.alt);
+      if (d < snapD) { snapD = d; snapTg = tg; }
+    }
+    if (snapTg && snapD < snapR) {
+      if (TAP) {
+        A.az = snapTg.az; A.alt = snapTg.alt; A.vaz = 0; A.valt = 0;
+      } else if (!(GS.down && GS.moved) && Math.hypot(A.vaz, A.valt) < 14) {
+        const daz = ((snapTg.az - A.az + 540) % 360) - 180;
+        const k = Math.min(1, dt * 3.8);
+        A.az += daz * k;
+        A.alt += (snapTg.alt - A.alt) * k;
+      }
+    }
 
     // Subtle atmospheric/mount drift while looking through the scope
     const driftAz = Math.sin(t * .7) * .28 + Math.cos(t * 1.15) * .14;
@@ -2339,16 +2551,17 @@ function stargaze() {
     const sx0 = ex + 4 - 1.4 - .22, sz0 = ez + 12 - 1.2 - .17, sy0 = gy(sx0, sz0) + .86;
     eye(sx0, sy0, sz0, aimPt[0], aimPt[1], aimPt[2]);
 
-    // Angular separation helper in degrees on the sky sphere
-    const angSep = (az1, alt1, az2, alt2) => {
-      const r1 = az1 * Math.PI / 180, p1 = alt1 * Math.PI / 180;
-      const r2 = az2 * Math.PI / 180, p2 = alt2 * Math.PI / 180;
-      const c1 = Math.cos(p1), c2 = Math.cos(p2);
-      const dot = c1 * Math.cos(r1) * c2 * Math.cos(r2)
-                + c1 * Math.sin(r1) * c2 * Math.sin(r2)
-                + Math.sin(p1) * Math.sin(p2);
-      return Math.acos(cl(dot, -1, 1)) * 180 / Math.PI;
-    };
+    // A faint glint toward the nearest target not yet found (the kit puts it at the screen's edge when it is off screen)
+    let nextTg = null, nextD = 1e9;
+    for (const tg of TARGETS) {
+      if (A.found[tg.id]) continue;
+      const d = angSep(caz, calt, tg.az, tg.alt);
+      if (d < nextD) { nextD = d; nextTg = tg; }
+    }
+    if (nextTg && nextD > 4.2 && GK) {
+      const nq = sky(nextTg.az, nextTg.alt, RR);
+      GK.marker(nq[0], nq[1], nq[2], '', 'rgba(205,226,255,.55)');
+    }
 
     // Target 1: Andromeda (M31) ~ az 199, alt 51 — soft oval + bright core only, no spiral arms
     {
@@ -2438,57 +2651,70 @@ function stargaze() {
       }
     }
 
-    // Quiet fu-style label when landing on a target
-    const TARGETS = [
-      { id: 'm31', az: 199.5, alt: 51, line: '河汉之侧，星云如卵。' },
-      { id: 'pleiades', az: 108, alt: 70.5, line: '昴宿如未化之霜数粒。' },
-      { id: 'jupmars', az: -7.0, alt: 13.5, line: '岁星荧惑，并照轩辕。' },
-      { id: 'saturn', az: 156, alt: 26, line: '镇星贯环，其倾微侧。' },
-      { id: 'feijing', az: 6.9, alt: 47, line: '飞镜悬空，宝鉴分明。' }
-    ];
+    // Quiet fu-style label and the found count (x / 5)
     let hitLine = '';
     for (const tg of TARGETS) {
-      if (angSep(caz, calt, tg.az, tg.alt) < 3.6) {
-        A.found[tg.id] = true;
+      if (angSep(caz, calt, tg.az, tg.alt) < 3.8) {
+        if (!A.found[tg.id]) {
+          A.found[tg.id] = true;
+          A.foundCount = Object.keys(A.found).length;
+          if (GK) GK.hit(A.foundCount >= 5 ? 1.25 : .9, 'ting');
+          else sfx('ting', .7);
+          A.hint = '拖曳：寻星（' + A.foundCount + '/5）';
+        }
         hitLine = tg.line;
         break;
       }
     }
     if (hitLine) A.label = hitLine;
     if (A.label) A.hud = A.label;
+
+    if ((A.foundCount >= 5 || (A.dur && t >= A.dur - 3.0)) && first('fin')) {
+      if (GK) GK.result({ key: 'stargaze', score: A.foundCount, unit: '/ 5 处', better: 'high', ok: A.foundCount >= 3, line: '移镜窥天，各得其象。' });
+      if (A.label) A.hud = A.label;
+      A.dur = t + 4.5;
+    }
   }
 }
 // (integration) the eyepiece mask comes down whenever the 观星 act is not in the eyepiece, including when the player ends the act early
 (LF.onFrame = LF.onFrame || []).push(() => { const el = document.getElementById('lfScope'); if (el && !(LF.act && LF.act.m === 8 && LF.act.inScope)) el.remove(); });
 
 // ---------- 十二月 呵气: outside the old depot. The play is still on; then the doors open, and nobody goes home
-function breath() {
+function breath() {   // (Wave 4, Gemini Neon) two phases: wave in three guests as the doors open, then hold to fog the air under the lamp into a plume that brings the line
   const d = spots.depot || [123, 5.45, 81.5], by = d[1] - .45, t = A.t, dt = A.dt;
   const LP = [123.1, by + 2.5, 83.2], N2 = 12;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('breath') : 1;
 
-  // --- 1. State & beats (0: play still on, hold to breathe; 1: doors open, greet & mingle under lamp)
+  // --- 1. State and beats (0 the play ending, then the doors open; 1 wave in three guests; 2 hold to fog the plume; 3 the line)
   if (first('i')) {
     A.hint = '按住：呵气'; A.look = true;
     A.hud = '旧驿之戏，夜夜客满。';
-    A.pf = []; A.cloud = 0; A.br = 0; A.gr = []; A.nx = 0; A.hold = 0; A.open = 0;
+    A.pf = []; A.cloud = 0; A.br = 0; A.gr = []; A.grCount = 0;
+    A.nx = 0; A.hold = 0; A.open = 0; A.plume = 0; A.doorT = -9;
   }
   eye(125.1, by + 1.05, 86.2, 123.2, by + 1.35, 81);
 
-  // Your own breath: hold to exhale; it expands softly, rises, and drifts under the lamp
-  if (GS.down && GS.t > .2) {
+  // your own breath: hold to exhale; it rises and gathers under the lamp
+  const blowing = GS.down && GS.t > .16;
+  if (blowing) {
     if (first('pf' + Math.floor(A.br))) sfx('puff');
     if (t > A.nx) {
-      A.nx = t + .11;
+      A.nx = t + .1;
       const p = vs((hash2(A.pf.length, 361) - .5) * .07, -.13, .44);
       A.pf.push([p[0], p[1], p[2], t, F[0], F[2]]);
     }
     A.hold = GS.t;
-  } else if (A.hold > .5) {
+    if (A.s === 2) {
+      A.plume = Math.min(1, A.plume + dt * .48 * ezk);
+      A.cloud = Math.min(1, Math.max(A.cloud, .35 + A.plume * .65));
+    }
+  } else if (A.hold > .45) {
     A.br++;
     A.cloud = Math.min(1, A.cloud + .15);
     A.hold = 0;
   } else {
     A.hold = 0;
+    if (A.s === 2) A.plume = Math.max(0, A.plume - dt * .08);
   }
 
   A.pf = A.pf.filter(p => t - p[3] < 3.6);
@@ -2502,16 +2728,44 @@ function breath() {
 
   if (A.s === 0) {
     for (const q of [.9, 3.1]) if (st > q && first('lg' + q)) sfx('laugh', .5);
-    if ((A.br >= 1 && st > 3) || st > 6.5) {
+    if ((A.br >= 1 && st > 2.4) || st > 4.2) {
       go(1);
-      A.hint = '点人：招呼；按住：呵气';
+      A.doorT = t;
+      A.hint = '点人：招呼三位客（0/3）';
       A.hud = '';
-      end(16);
+    }
+  } else if (A.s === 1) {
+    if (st > .3 && first('dr')) { sfx('door'); sfx('cheer', .5); A.open = 1; }
+    A.cloud = Math.min(1, A.cloud + dt * .025);
+    if (A.grCount >= 3) {
+      go(2);
+      A.hint = '按住：灯下呵气成团';
+      if (GK) GK.hit(1.0, 'cheer'); else sfx('cheer', .5);
+    } else if (st > 14.5) {
+      go(2);
+      A.hint = '按住：灯下呵气成团';
+    }
+  } else if (A.s === 2) {
+    A.cloud = Math.min(1, A.cloud + dt * .02);
+    if (GK) {
+      const pct = Math.round(A.plume * 100);
+      GK.marker(LP[0], LP[1] - .35, LP[2], pct > 0 ? '呵气 ' + pct + '%' : '按住呵气', '#dceeff');
+    }
+    if (A.plume >= 1) {
+      go(3); A.hint = '';
+      if (GK) GK.hit(1.2, 'ting'); else sfx('ting', .7);
+      if (GK) GK.result({ key: 'breath', score: A.grCount, unit: '/ 3 位', better: 'high', ok: A.grCount >= 3 && A.plume >= 1, line: '既散，犹恋恋不去，灯下呵气成团。' });
+      A.hud = '既散，犹恋恋不去，灯下呵气成团。';
+      end(5.5);
+    } else if (st > 8.5) {
+      go(3); A.hint = '';
+      if (GK) GK.result({ key: 'breath', score: A.grCount, unit: '/ 3 位', better: 'high', ok: false, line: '既散，犹恋恋不去，灯下呵气成团。' });
+      A.hud = '既散，犹恋恋不去，灯下呵气成团。';
+      end(5.5);
     }
   } else {
-    if (st > .3 && first('dr')) { sfx('door'); sfx('cheer', .5); A.open = 1; }
-    if (st > 7.5) A.hud = '既散，犹恋恋不去，灯下呵气成团。';
-    A.cloud = Math.min(1, A.cloud + dt * .038);
+    A.cloud = Math.min(1, A.cloud + dt * .04);
+    A.hud = '既散，犹恋恋不去，灯下呵气成团。';
   }
 
   // --- 2. Depot post lamp, gathered breath cloud & gentle evening snow
@@ -2524,13 +2778,14 @@ function breath() {
   G.pt(LP[0] - 1.2, by + .9, LP[2] - .6, 8, 1, .68, .34, .13);
   G.pt(LP[0] + 1.2, by + .9, LP[2] + .3, 8, 1, .68, .34, .13);
 
-  // Shared breath gathering into a soft cloud under the lamp
-  for (let k = 0; k < 10; k++) {
-    const a = k * .628 + t * .16, r = .28 + .52 * hash2(k, 362);
+  // the breath gathering into a soft cloud under the lamp (fuller as the plume grows)
+  const cloudAmt = Math.max(A.cloud, A.plume);
+  for (let k = 0; k < 12; k++) {
+    const a = k * .524 + t * .16, r = .28 + .55 * hash2(k, 362);
     const cx = LP[0] + Math.cos(a) * r + Math.sin(t * .4 + k) * .08;
     const cy = LP[1] - .52 + Math.sin(t * .65 + k) * .11 + hash2(k, 363) * .32;
     const cz = LP[2] + Math.sin(a) * r + Math.cos(t * .35 + k) * .08;
-    Sm.pt(cx, cy, cz, (.48 + .85 * hash2(k, 364)) * (.25 + A.cloud), .96, .97, 1, .52 * A.cloud);
+    Sm.pt(cx, cy, cz, (.48 + .9 * hash2(k, 364)) * (.25 + cloudAmt), .96, .97, 1, .56 * cloudAmt);
   }
 
   // Evening snow drifting down across the depot yard
@@ -2542,9 +2797,10 @@ function breath() {
     Sm.pt(x, by + (1 - v) * 6, z, .11, 1, 1, 1, snowA);
   }
 
-// --- 3. Opening depot doors, warm spill & twelve guests stepping out / greeting on tap
-  if (A.s === 1 && st > .3) {
-    const op = ease(cl((st - .3) / .6, 0, 1));
+  // --- 3. The depot doors open, warm light spills out, twelve guests step out; a tap greets one
+  const dst = A.s >= 1 ? t - A.doorT : -1;
+  if (A.s >= 1 && dst > .3) {
+    const op = ease(cl((dst - .3) / .6, 0, 1));
     M.box(124, by + .78, 79.06, .8 * op, 1.56, .05, [1, .82, .5]);
     G.pt(124, by + .9, 79.3, 5.4, 1, .75, .4, .48 * op);
 
@@ -2553,14 +2809,14 @@ function breath() {
       const a = k * .524 + .3, r = .95 + 1.5 * hash2(k, 324);
       let sx = LP[0] + Math.cos(a) * r, sz = LP[2] + Math.sin(a) * r * .8;
       if (Math.hypot(sx - 125.1, sz - 86.2) < 1.7) { sx -= 1.2; sz -= .9; }
-      const v = ease(cl((st - .8 - k * .45) / 2.6, 0, 1));
+      const v = ease(cl((dst - .8 - k * .45) / 2.6, 0, 1));
       const x = lerp(124, sx, v), z = lerp(79.5, sz, v);
       pos.push([x, z, v, sx, sz]);
     }
     A.gpos = pos; A.gby = by;   // (integration) for the 看一遍 fingertip, which taps a guest who has arrived
 
     if (TAP) {
-      let b = -1, bd = .28;
+      let b = -1, bd = .3 * ezk;
       pos.forEach((p, k) => {
         if (p[2] < 1) return;
         const q = ndc(p[0], by + .9, p[1]);
@@ -2570,14 +2826,25 @@ function breath() {
         }
       });
       if (b >= 0) {
+        const isNew = A.gr[b] === undefined;
         A.gr[b] = t;
-        sfx('laugh');
+        if (isNew && A.s === 1) {
+          A.grCount = Math.min(3, A.grCount + 1);
+          A.hint = '点人：招呼三位客（' + A.grCount + '/3）';
+          if (GK) GK.hit(.85, 'laugh'); else sfx('laugh');
+        } else sfx('laugh');
         A.cloud = Math.min(1, A.cloud + .08);
+      }
+    }
+    if (A.s === 1 && GK) {   // a quiet marker over one guest who has arrived and not been greeted
+      for (let k = 0; k < N2; k++) {
+        const p = pos[k];
+        if (p[2] >= 1 && A.gr[k] === undefined) { GK.marker(p[0], by + 1.32, p[1], '招呼', '#ffe28a'); break; }
       }
     }
 
     pos.forEach((p, k) => {
-      if (st < .8 + k * .45) return;
+      if (dst < .8 + k * .45) return;
       const x = p[0], z = p[1];
       const on = x > 121.5 && x < 124.5 && z > 80.6 && z < 82.4;
       const yy = by + (on ? .45 : 0);
@@ -2622,13 +2889,15 @@ function breath() {
 }
 
 // ---------- 一月 拨烬: the fire was banked for the night; at first light rake the ash off, and one breath brings it back
-function rake() {
+function rake() {   // (Wave 4, Gemini Neon) the cleared ash as a percentage; each 25% brightens the coals, at 100% an ember ring lights; then blow
   const px = 84.5, pz = 49.5, y = gy(px, pz), t = A.t, dt = A.dt;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('rake') : 1;
 
-  // --- 1. State & beats (0: rake ash off banked coals, 1: hold to blow back to life, 2: rekindled fire + chimneys + runner)
+  // --- 1. State and beats (0 rake the ash, 25% at a time, until the ember ring lights; 1 hold to blow; 2 the fire alive again)
   if (first('i')) {
-    A.hint = '来回拖：拨开灰'; A.look = false;
+    A.hint = '来回拖：拨开灰（0%）'; A.look = false;
     A.rk = 0; A.bl = 0; A.clock = 7.5; A.pm = 0; A.sc = 0; A.blow = 0;
+    A.tier = 0; A.pct = 0; A.auto = false;
   }
   {
     const up = A.s === 2 ? ease(cl((st - 4.5) / 2.6, 0, 1)) : 0;
@@ -2643,25 +2912,38 @@ function rake() {
     if (GS.down) {
       const dm = Math.max(0, GS.moved - A.pm);
       A.pm = GS.moved;
-      A.rk += dm * 1.55;
+      A.rk += dm * .62 * ezk;   // (integration) slower than the old 1.55, so the four 25% steps come one stroke after another instead of all in one swipe
       A.sc += dm;
       sx = cl(GS.dx * 4, -1, 1);
       if (A.sc > .09) { A.sc = 0; sfx('scrape'); }
     } else {
       A.pm = 0;
-      if (st > 5.5) {
+      if (A.idle > 4.5) {   // (integration) only after 4.5 s with no touch: a lift between strokes is not idling
+        A.auto = true;
         A.rk += dt * .32;
         sx = Math.sin(t * 5);
         if (fr(t * 1.6) < dt * 1.6) sfx('scrape');
       }
     }
+    A.pct = Math.min(100, Math.floor(A.rk * 100));
+    const newTier = Math.min(4, Math.floor(A.pct / 25));
+    if (newTier > A.tier) {
+      A.tier = newTier;
+      if (!A.auto && GK) GK.hit(.75 + A.tier * .12, A.tier === 4 ? 'ting' : 'crack');
+      else sfx(A.tier === 4 ? 'ting' : 'crack', .6);
+    }
+    A.hint = '来回拖：拨开灰（' + A.pct + '%）';
+    if (GK) GK.marker(px, y + .28, pz, A.pct + '%', A.tier >= 3 ? '#ff9f43' : '#d8cfc0');
     if (A.rk >= 1) {
-      A.rk = 1; go(1);
+      A.rk = 1; A.pct = 100; A.tier = 4; go(1);
       A.hint = '按住：吹';
       A.hud = '余烬犹红。';
     }
   } else if (A.s === 1) {
-    const hold = GS.down ? GS.t > .1 : A.idle > 5;
+    const playerHold = GS.down && GS.t > .1;
+    const idleHold = !GS.down && A.idle > 5;
+    if (idleHold) A.auto = true;
+    const hold = playerHold || idleHold;
     A.blow += ((hold ? 1 : 0) - A.blow) * Math.min(1, dt * 8);
     if (hold) {
       A.bl += dt / 2.75;
@@ -2670,20 +2952,24 @@ function rake() {
     if (A.bl >= 1) {
       go(2); A.hint = ''; A.look = true;
       A.hud = '一吹复燃。';
-      sfx('whoosh');
+      if (!A.auto && GK) GK.hit(1.25, 'whoosh'); else sfx('whoosh');
       end(12);
     }
   } else {
     A.bl = 1;
     A.blow *= Math.exp(-dt * 4);
     A.clock = lerp(7.5, 8.45, ease(cl(st / 10, 0, 1)));
-    if (st > 5.5) A.hud = '先人薪尽，其火犹传。';
+    if (st > 5.5 && first('fin')) {
+      if (GK) GK.result({ key: 'rake', score: A.pct, unit: '%', better: 'high', ok: !A.auto && A.pct >= 100, line: '先人薪尽，其火犹传。' });
+      A.hud = '先人薪尽，其火犹传。';
+    }
     if (hash2(Math.floor(t * 3), 331) > .65 && first('cr' + Math.floor(t * 3))) sfx('crack', .5);
   }
 
   const rk = A.rk, bl = A.bl, br = A.s === 1 && A.blow > .2 ? .5 + .5 * Math.sin(t * 5) : 0;
+  const tierBoost = A.tier * .25;
 
-  // --- 2. Stone ring, ash bed, glowing coals, parted ash & compact poker
+  // --- 2. Stone ring, ash bed, coals that brighten a step at a time, the ember ring, the poker
   for (let k = 0; k < 8; k++) {
     const a = k * .785;
     M.box(px + Math.cos(a) * .66, y + .09, pz + Math.sin(a) * .66, .3, .18, .22, STONE, a + 1.57);
@@ -2693,11 +2979,19 @@ function rake() {
   for (let k = 0; k < 10; k++) {
     const a = hash2(k, 341) * TAU;
     const r = .08 + hash2(k, 342) * .3;
-    const e = rk * (.45 + .55 * hash2(k, 343));
-    const hot = Math.min(1, e * (.5 + .5 * bl + .3 * br));
+    const e = Math.max(rk, tierBoost) * (.45 + .55 * hash2(k, 343));
+    const hot = Math.min(1, e * (.55 + .45 * bl + .3 * br));
     const cx = px + Math.cos(a) * r, cz = pz + Math.sin(a) * r;
-    M.box(cx, y + .06, cz, .13, .07, .11, [lerp(.14, 1, hot), lerp(.05, .2 + .35 * bl, hot), lerp(.04, .05 + .1 * bl, hot)], a);
-    G.pt(cx, y + .11, cz, .92 + bl, 1, .3 + .25 * bl, .08, hot * (.35 + .45 * bl + .2 * br) * (.8 + .2 * Math.sin(t * 6 + k)));
+    M.box(cx, y + .06, cz, .13, .07, .11, [lerp(.14, 1, hot), lerp(.05, .22 + .35 * bl, hot), lerp(.04, .05 + .1 * bl, hot)], a);
+    G.pt(cx, y + .11, cz, .92 + bl + tierBoost * .35, 1, .3 + .25 * bl, .08, hot * (.38 + .45 * bl + .2 * br) * (.8 + .2 * Math.sin(t * 6 + k)));
+  }
+  if (A.tier >= 4) {   // the glowing ember ring, once the ash is all cleared
+    const patPulse = .72 + .28 * Math.sin(t * 5.2);
+    for (let k = 0; k < 8; k++) {
+      const a = k * .785 + .25, r = .26;
+      G.pt(px + Math.cos(a) * r, y + .12, pz + Math.sin(a) * r, .42 + bl * .25, 1, .52 + .2 * bl, .12, .75 * patPulse);
+    }
+    G.pt(px, y + .13, pz, .55 + bl * .3, 1, .68, .18, .85 * patPulse);
   }
 
   for (let k = 0; k < 16; k++) {
@@ -2783,30 +3077,38 @@ function rake() {
 }
 
 // ---------- 二月 滑橇: down the packed run on the west bluff and out across the frozen bog
-function sled() {
+function sled() {   // (Wave 4, Gemini Neon) after the push-off, lean into three speed strips on the snow banks; the distance and time at the stop
   const CH = LF.chute, t = A.t, dt = A.dt, hY = LF.chuteY;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('sled') : 1;
   const RED2 = [.78, .16, .13], SK = [[31, 42.3], [33.5, 46.2]];
+  const STRIPS = [
+    { x: 12.2, z: CH.z - 1.4 },
+    { x: 16.8, z: CH.z + 1.4 },   // (integration) spaced out along the longer chute (it runs to x 26.5)
+    { x: 21.6, z: CH.z - 1.35 }
+  ];
   const kd = (x, z) => kind[I(cl(Math.floor(x), 0, LF.N - 1), cl(Math.floor(z), 0, LF.N - 1))];
 
-  // --- 1. State & steering (push forward to launch; drag left/right to steer & carve)
+  // --- 1. State and steering (push forward to launch; lean into the three snow-bank speed strips)
   if (first('i')) {
     A.hint = '向前拖：蹬出去'; A.look = false;
     A.x = 8.25; A.z = CH.z; A.v = 0; A.vz = 0;
     A.th = 0; A.roll = 0; A.wind = 0; A.air = -9;
     A.hit = [0, 0]; A.bump = -9;
+    A.sHit = [0, 0, 0]; A.stripsHit = 0; A.t0 = 0; A.dist = 0; A.runTime = 0;
+    A.strips = STRIPS;
   }
   const sx = GS.down ? cl(GS.dx * 4, -1, 1) : 0;
 
   if (A.s === 0) {
     if ((REL && REL.dy < -.04) || TAP || st > 5.5) {
-      go(1); A.v = 1.75; A.hint = '左右拖：转向';
+      go(1); A.t0 = t; A.v = 1.75; A.hint = '左右拖：贴雪岸加速带';
       sfx('swish'); sfx('cheer', .5);
     }
   } else if (A.s === 1) {
     if (A.x < CH.x1) {
       A.v += (A.x > CH.x0 ? 3.35 : .85) * dt;
       A.x += A.v * dt;
-      A.vz += (sx * 4.4 - A.vz) * Math.min(1, dt * 4);
+      A.vz += (sx * 7.6 - A.vz) * Math.min(1, dt * 6.5);   // (integration) a firmer lean: at chute speed the old 4.8 could not swing bank to bank between strips
       A.z += A.vz * dt * cl(A.v / 3, 0, 1);
       A.th = Math.atan2(A.vz * .3, Math.max(1, A.v));
       const lim = CH.hw - .55;
@@ -2814,6 +3116,15 @@ function sled() {
         A.z = CH.z + Math.sign(A.z - CH.z) * lim;
         if (Math.abs(A.vz) > 1) { A.shk = .05; sfx('thud', .5); }
         A.vz *= -.3;
+      }
+      for (let k = 0; k < STRIPS.length; k++) {   // the three speed strips
+        const sp = STRIPS[k];
+        if (!A.sHit[k] && Math.abs(A.x - sp.x) < 1.15 && Math.abs(A.z - sp.z) < .88 * ezk) {
+          A.sHit[k] = t; A.stripsHit++;
+          A.v = Math.min(12.5, A.v + 1.65);
+          if (GK) GK.hit(1.05, 'whoosh'); else sfx('whoosh');
+          A.hud = '加速带 ' + A.stripsHit + '/3';
+        }
       }
       if (A.air < -1 && A.x > 17.2 && A.x < 18 && A.z > CH.z + .2) {
         A.air = t; sfx('swish');
@@ -2831,7 +3142,12 @@ function sled() {
       const nx = A.x + Math.cos(A.th) * A.v * dt, nz = A.z + Math.sin(A.th) * A.v * dt;
       if (kd(nx, nz) === K.BOG) { A.x = nx; A.z = nz; }
       else A.v *= 1 - Math.min(1, dt * 4);
-      if (A.v < .4) { A.v = 0; go(2); A.hint = ''; end(8); }
+      if (A.v < .4) {
+        A.v = 0;
+        A.dist = Math.round((A.x - 8.25) * 10) / 10;
+        A.runTime = Math.round((t - A.t0) * 10) / 10;
+        go(2); A.hint = ''; end(6.5);
+      }
     }
     if (A.air > 0 && t - A.air > .62) { A.air = -9; A.shk = .07; sfx('thud'); }
     SK.forEach((p, k) => {
@@ -2840,9 +3156,13 @@ function sled() {
       }
     });
   } else {
-    if (st > 1.5) A.hud = '童子之橇，磨西坡光可鉴人。';
+    if (st > 1.3 && first('fin')) {
+      sfx('cheer', .5);
+      const line = '童子之橇，磨西坡光可鉴人。';
+      if (GK) GK.result({ key: 'sled', score: A.dist, unit: '米', better: 'high', ok: A.stripsHit >= 2, line });
+      A.hud = line + '（' + A.dist + ' 米 · ' + A.runTime + ' 秒）';
+    }
     if (st > 2) A.look = true;
-    if (st > .6 && first('ch2')) sfx('cheer', .5);
   }
 
   // --- 2. FOV, lean roll & first-person eye
@@ -2889,7 +3209,20 @@ function sled() {
     }
   }
 
-// --- 4. Snow/ice tracks, sideline kicker, spectators, starters & skaters on the frozen bog
+// --- 4. The three snow-bank speed strips (the next one marked), tracks, the kicker, the spectators, the skaters
+  let nextS = -1;
+  for (let k = 0; k < STRIPS.length; k++) {
+    if (!A.sHit[k] && A.x < STRIPS[k].x + .8) { nextS = k; break; }
+  }
+  for (let k = 0; k < STRIPS.length; k++) {
+    const sp = STRIPS[k], spY = hY(sp.x) + .05;
+    const spPitch = Math.atan2(hY(sp.x + 1) - hY(sp.x), 1);
+    const done = !!A.sHit[k];
+    M.box(sp.x, spY, sp.z, 1.9, .05, .95, done ? [.62, .96, .82] : [.55, .86, 1], 0, 0, spPitch);
+    for (let q = -1; q <= 1; q++) G.pt(sp.x + q * .55, spY + .12, sp.z, .38, done ? .65 : .72, .95, 1, done ? .4 : .82);
+    if (k === nextS && A.s === 1 && GK) GK.marker(sp.x, spY + .5, sp.z, '加速带', '#8be6ff');
+  }
+
   for (let k = 0; k < 32; k++) {
     const X = (Math.floor(x / 1.6) + (k % 6) - 1) * 1.6 + hash2(k, 351) * .9;
     const Z = x < CH.x1
@@ -3158,7 +3491,7 @@ function skiData() {
     if (tour.x[i] >= 44.0) { sGolf = i * tour.step; break; }
   }
 
-  // 5 alternating red/blue slalom gates along the downhill bluff section
+  // 5 alternating red/blue slalom gates along the downhill bluff section (Wave 3: 30% wider, 1.75 -> 2.28)
   const gates = [], tmp = {};
   for (let g = 0; g < 5; g++) {
     const gs = lerp(4.2, sBog - 1.8, g / 4), side = (g & 1) ? 1 : -1;
@@ -3166,21 +3499,23 @@ function skiData() {
     const rx = -tmp.tz, rz = tmp.tx, cx = tmp.x + rx * side * 1.1, cz = tmp.z + rz * side * 1.1;
     gates.push({
       s: gs, side, x: cx, z: cz, y: y(cx, cz),
-      lx: cx - rx * 1.75, lz: cz - rz * 1.75, ly: trackY(cx - rx * 1.75, cz - rz * 1.75),
-      rx: cx + rx * 1.75, rz: cz + rz * 1.75, ry: trackY(cx + rx * 1.75, cz + rz * 1.75)
+      lx: cx - rx * 2.28, lz: cz - rz * 2.28, ly: trackY(cx - rx * 2.28, cz - rz * 2.28),
+      rx: cx + rx * 2.28, rz: cz + rz * 2.28, ry: trackY(cx + rx * 2.28, cz + rz * 2.28)
     });
   }
   return (LF.ski = skiData._d = { kd, bogY, rawY, y, trackY, sample, nearest, tour, dh, bog, golf, woods, sBog, sGolf, gates });
 }
 
 // ---------- 二月 滑雪: downhill slalom on the west bluff into cross-country across the bog and golf course (Part 2)
-function ski() {
+function ski() {   // (Wave 3, Gemini Neon) downhill: gates 30% wider, the next gate bright, spray on a clean carve; cross-country: a beat ring under the ski tips (a tap as it closes = a glide burst); the run's time and gates
   const S = skiData(), T = S.tour, t = A.t, dt = A.dt, st = A.st;
+  const GK = LF.gameKit, ezk = GK ? GK.ease('ski') : 1;
   const W = ski._w || (ski._w = {
     p: {}, p2: {}, trk: {}, npc: {},
     SKI_C: [0.16, 0.28, 0.52], SKI_T: [0.84, 0.66, 0.28], MITT: [0.76, 0.22, 0.18],
     POLE: [0.22, 0.24, 0.28], BASK: [0.14, 0.15, 0.18], TRK: [0.76, 0.83, 0.92],
     G_RED: [0.86, 0.2, 0.18], G_BLU: [0.18, 0.4, 0.86], G_WHT: [0.95, 0.96, 0.98],
+    G_RED_HI: [1.0, 0.16, 0.14], G_BLU_HI: [0.14, 0.5, 1.0],
     COATS: [[0.22, 0.42, 0.72], [0.78, 0.26, 0.22], [0.24, 0.56, 0.42]]
   });
   if (first('i')) {
@@ -3188,71 +3523,90 @@ function ski() {
     A.u = 0.8; A.lat = 0; A.v = 0; A.vLat = 0; A.th = 0; A.roll = 0; A.wind = 0;
     A.kickSide = 1; A.kickT = -9; A.rhythm = 0; A.edgeSfx = -9; A.puffT = -9; A.npcHi = 0;
     A.gHit = [0, 0, 0, 0, 0]; A.gatesOk = 0;
+    A.beat = 0; A.glides = 0; A.burstT = -9; A.t0 = 0; A.runTime = 0;
   }
   const p = S.sample(T, A.u, W.p);
   const sx = GS.down ? cl(GS.dx * 3.8, -1, 1) : 0;
 
-  if (A.s === 0) { // Beat 0: ready at the west bluff crest
+  if (A.s === 0) {   // beat 0: ready at the west bluff's crest
     A.th = p.th;
     if ((REL && REL.dy < -0.04) || TAP || st > 5.5) {
-      go(1); A.v = 2.4; A.kickT = t; A.hint = '左右拖：刻滑过门'; sfx('swish', 0.6); sfx('cheer', 0.4);
+      go(1); A.t0 = t; A.v = 2.4; A.kickT = t; A.hint = '左右拖：刻滑过门'; sfx('swish', 0.6); sfx('cheer', 0.4);
     }
-  } else if (A.s === 1) { // Beat 1: downhill carving through 5 gates, then coasting onto frozen Celery Bog
+  } else if (A.s === 1) {   // beat 1: carving down through five wider gates, then coasting out onto the frozen Celery Bog
     if (A.u < S.sBog) {
       const slope = Math.max(0, -p.pitch);
       A.v = cl(A.v + (1.2 + slope * 7.8 - Math.abs(sx) * 0.55) * dt, 1.8, 6.8);
       A.vLat += (sx * 4.8 - A.vLat) * Math.min(1, dt * 5.2);
       A.lat = cl(A.lat + A.vLat * dt * cl(A.v / 2.5, 0.3, 1), -3.8, 3.8);
-      if (Math.abs(sx) > 0.42 && t - A.edgeSfx > 0.42) { A.edgeSfx = t; sfx('swish', 0.32 * cl(A.v / 5, 0.3, 1)); }
+      if (Math.abs(sx) > 0.42 && t - A.edgeSfx > 0.42) { A.edgeSfx = t; sfx('swish', 0.34 * cl(A.v / 5, 0.3, 1)); }
     } else {
       if (first('bog')) { sfx('swish', 0.45); A.shk = 0.02; }
       A.v = Math.max(0, A.v - (0.68 + A.v * 0.14) * dt);
       A.vLat += (sx * 2.4 - A.lat * 1.4 - A.vLat) * Math.min(1, dt * 4);
       A.lat = cl(A.lat + A.vLat * dt, -3.2, 3.2);
       if (A.u > S.sBog + 3 && (A.v < 2.9 || A.u > S.sBog + 11)) {
-        go(2); A.hint = '按节奏轻点：蹬滑，左右微调'; A.kickT = t - 0.85; A.rhythm = 0;
+        go(2); A.hint = '光环收拢时轻点：蹬滑'; A.kickT = t - 0.85; A.beat = 0.45; A.rhythm = 0;
       }
     }
     A.u += A.v * dt;
     for (let g = 0; g < S.gates.length; g++) {
       if (!A.gHit[g] && A.u >= S.gates[g].s) {
-        if (Math.abs(A.lat - S.gates[g].side * 1.1) <= 1.95) {
-          A.gHit[g] = t; A.gatesOk++; A.v = Math.min(7.2, A.v + 0.5); sfx('cheer', 0.32);
+        if (Math.abs(A.lat - S.gates[g].side * 1.1) <= 2.28 * ezk) {
+          A.gHit[g] = t; A.gatesOk++; A.v = Math.min(7.4, A.v + 0.55);
+          if (GK) GK.hit(0.95, 'cheer'); else sfx('cheer', 0.35);
+          A.hud = '过门 ' + A.gatesOk + '/5';
         } else {
-          A.gHit[g] = -1; A.v *= 0.88; sfx('rustle', 0.35);
+          A.gHit[g] = -1; A.v *= 0.88;
+          if (GK) GK.miss('rustle'); else sfx('rustle', 0.35);
         }
       }
     }
-  } else if (A.s === 2) { // Beat 2: classic cross-country kick-and-glide across Celery Bog & Golf Course
+  } else if (A.s === 2) {   // beat 2: classic kick-and-glide, with the beat ring under the ski tips
+    const beatPeriod = 0.96;
+    A.beat += dt / beatPeriod;
+    if (A.beat >= 1.05) A.beat -= 1.05;
+    const winLo = 0.58 / ezk;
+    const inBeat = A.beat >= winLo && A.beat <= 1.02;
     const flick = REL && Math.abs(REL.dy) > 0.05 && Math.abs(REL.dy) > Math.abs(REL.dx) * 1.3;
     if (TAP || flick) {
-      const gap = t - A.kickT;
-      let boost = 1.65;
-      if (gap >= 0.52 && gap <= 1.35) { boost = 2.15; A.rhythm = Math.min(3, A.rhythm + 1); sfx('swish', 0.52); }
-      else if (gap < 0.52) { boost = 0.85; A.rhythm = 0; sfx('rustle', 0.35); }
-      else { A.rhythm = 1; sfx('swish', 0.42); }
-      A.kickSide = -A.kickSide; A.kickT = t; A.puffT = t;
-      A.v = cl(Math.max(A.v, 0.75) + boost, 0.5, 4.3);
+      let boost = 0.9;
+      if (inBeat) {
+        boost = 2.45; A.glides++; A.rhythm = Math.min(4, A.rhythm + 1); A.burstT = t;
+        if (GK) GK.hit(0.85, 'swish'); else sfx('swish', 0.55);
+      } else {
+        A.rhythm = 0;
+        if (GK) GK.miss('rustle'); else sfx('rustle', 0.35);
+      }
+      A.kickSide = -A.kickSide; A.kickT = t; A.puffT = t; A.beat = 0;
+      A.v = cl(Math.max(A.v, 0.95) + boost, 0.55, 4.75);
     }
     const targetLat = Math.abs(sx) > 0.08 ? sx * 2.2 : 0;
     A.vLat += ((targetLat - A.lat) * (Math.abs(sx) > 0.08 ? 2.6 : 1.9) - A.vLat) * Math.min(1, dt * 4.5);
     A.lat = cl(A.lat + A.vLat * dt, -2.5, 2.5);
     const offTrack = Math.abs(A.lat) > 0.55 ? 0.34 : 0;
     const slopeAcc = cl(-p.pitch * 4.6, -0.7, 1.4);
-    A.v = cl(A.v + (slopeAcc - 0.38 - A.v * 0.24 - offTrack) * dt, 0.28, 4.4);
+    A.v = cl(A.v + (slopeAcc - 0.38 - A.v * 0.24 - offTrack) * dt, 0.28, 4.8);
     A.u += A.v * dt;
-    if (A.u > S.sGolf && first('golf')) { A.hint = '雪原长滑 · 轻点保持节奏'; sfx('swish', 0.35); }
+    if (A.u > S.sGolf && first('golf')) { A.hint = '雪原长滑 · 随光环轻点'; sfx('swish', 0.35); }
     else if (st > 4.5 && A.rhythm >= 2 && A.u < S.sGolf - 2) A.hint = '';
-    else if (t - A.kickT > 3.6 && A.v < 0.85) A.hint = '轻点交替蹬滑';
-    if (A.u >= T.len - 2.2) { go(3); A.hint = ''; end(8); }
-  } else { // Beat 3: glide to a quiet stop on the fairway rise and look back toward the bluff
+    else if (t - A.kickT > 3.6 && A.v < 0.85) A.hint = '光环收拢时轻点：蹬滑';
+    if (A.u >= T.len - 2.2) {
+      A.runTime = Math.round((t - A.t0) * 10) / 10;
+      go(3); A.hint = ''; end(6.5);
+    }
+  } else {   // beat 3: glide to a quiet stop on the fairway rise and look back toward the bluff
     A.v = Math.max(0, A.v - 1.8 * dt); A.u = Math.min(T.len, A.u + A.v * dt); A.vLat *= 1 - Math.min(1, dt * 5);
-    if (st > 1.3) A.hud = '双板破雪，自西坡直入高球原。';
+    if (st > 1.3 && first('fin')) {
+      sfx('cheer', 0.45);
+      const line = '双板破雪，自西坡直入高球原。';
+      if (GK) GK.result({ key: 'ski', score: A.runTime || Math.round((t - A.t0) * 10) / 10, unit: '秒', better: 'low', ok: A.gatesOk >= 3 && A.glides >= 3, line });
+      A.hud = line + '（过门 ' + A.gatesOk + '/5）';
+    }
     if (st > 2.0) A.look = true;
-    if (st > 0.6 && first('fin')) sfx('cheer', 0.45);
   }
 
-  // World position, smooth eye, speed FOV & carve roll
+  // the place on the course, a smooth eye, a speed fov and the carve's roll
   S.sample(T, A.u, p);
   const p2 = S.sample(T, Math.min(T.len, A.u + 3.8), W.p2);
   const rx = -p.tz, rz = p.tx, x = p.x + rx * A.lat, z = p.z + rz * A.lat, sy = S.y(x, z);
@@ -3272,7 +3626,7 @@ function ski() {
   const lookY = lerp(p2.y + 0.72, sy + 1.05, back);
   eye(x, sy + eyeH, z, x + cy * 4.2, lookY, z + ny * 4.2);
 
-  // First-person twin skis, upturned tips, mittens & animated poles
+  // first-person twin skis with upturned tips, mittens and moving poles
   const ct = Math.cos(A.th), nt = Math.sin(A.th), srx = -nt, srz = ct;
   const edge = A.s === 1 ? sx * 0.24 * cl(A.v / 3, 0, 1) : 0;
   for (let d = -1; d <= 1; d += 2) {
@@ -3282,7 +3636,7 @@ function ski() {
     M.box(bx + ct * 0.72, by + 0.07 + pitch * 0.72, bz + nt * 0.72, 0.24, 0.035, 0.1, W.SKI_T, -A.th, edge, pitch + 0.42);
     if (A.s < 3 || st < 1.2) {
       const arm = A.s === 2 ? -d * A.kickSide * kPulse : (A.s === 0 ? 0.35 : -0.3);
-      const h = vs(d * 0.21, -0.34 + arm * 0.06, 0.43 + arm * 0.10);   // (ski fix) mitten about half size, lower
+      const h = vs(d * 0.21, -0.34 + arm * 0.06, 0.43 + arm * 0.10);
       const tip = A.s === 1 ? vs(d * 0.46, -0.58, 0.18) : vs(d * 0.36, -0.76 - Math.max(0, arm) * 0.12, 0.52 + arm * 0.24);
       M.box(h[0], h[1], h[2], 0.048, 0.048, 0.058, W.MITT);
       stick(h, tip, 0.015, W.POLE);
@@ -3290,31 +3644,66 @@ function ski() {
     }
   }
 
-  // Carve powder spray & XC pole-plant snow puffs
-  if (A.s === 1 && A.v > 2.4 && Math.abs(sx) > 0.28) {
-    const out = -Math.sign(sx);
-    for (let k = 0; k < 3; k++) {
-      Sm.pt(x + srx * out * (0.28 + k * 0.2) - ct * k * 0.3, sy + 0.16 + k * 0.1, z + srz * out * (0.28 + k * 0.2) - nt * k * 0.3,
-        0.75 + k * 0.25, 0.95, 0.97, 1, 0.28 * (1 - k / 3) * A.wind);
+  // the cross-country beat ring, just under the ski tips
+  if (A.s === 2) {
+    const rcx = x + ct * 1.95, rcz = z + nt * 1.95, rcy = S.trackY(rcx, rcz) + 0.03;
+    const inBeat = A.beat >= 0.58 / ezk && A.beat <= 1.02;
+    const ringR = lerp(0.68, 0.2, cl(A.beat, 0, 1));
+    for (let k = 0; k < 8; k++) {   // the steady inner target ring
+      const a = k * 0.785;
+      M.box(rcx + Math.cos(a) * 0.24, rcy, rcz + Math.sin(a) * 0.24, 0.14, 0.02, 0.03, inBeat ? [1, 0.86, 0.3] : [0.45, 0.65, 0.85], -a + 1.57);
+    }
+    for (let k = 0; k < 10; k++) {   // the shrinking beat ring
+      const a = k * 0.628 + t * 0.8;
+      G.pt(rcx + Math.cos(a) * ringR, rcy + 0.04, rcz + Math.sin(a) * ringR, inBeat ? 0.34 : 0.24, inBeat ? 1 : 0.7, inBeat ? 0.88 : 0.92, inBeat ? 0.32 : 1, inBeat ? 0.92 : 0.58);
+    }
+    if (t - A.burstT < 0.38) {   // a glide burst's sparkle
+      const bf = 1 - (t - A.burstT) / 0.38;
+      for (let k = 0; k < 6; k++) {
+        const a = k * 1.047 + t * 6, br = 0.25 + (1 - bf) * 0.7;
+        G.pt(rcx + Math.cos(a) * br, rcy + 0.08 + (1 - bf) * 0.2, rcz + Math.sin(a) * br, 0.36 * bf, 1, 0.92, 0.55, 0.85 * bf);
+      }
+    }
+  }
+
+  // powder spray on a clean carve, and the cross-country pole-plant puffs
+  if (A.s === 1 && A.v > 2.2 && Math.abs(sx) > 0.25) {
+    const out = -Math.sign(sx), carve = cl((Math.abs(sx) - 0.25) / 0.55, 0.25, 1);
+    for (let k = 0; k < 5; k++) {
+      const ox = x + srx * out * (0.26 + k * 0.22) - ct * (k * 0.24 - 0.3);
+      const oz = z + srz * out * (0.26 + k * 0.22) - nt * (k * 0.24 - 0.3);
+      const oy = sy + 0.14 + k * 0.11 * carve;
+      Sm.pt(ox, oy, oz, 0.7 + k * 0.24, 0.95, 0.97, 1, 0.34 * carve * (1 - k / 5) * A.wind);
+      if (k < 3) G.pt(ox, oy + 0.08, oz, 0.26, 0.92, 0.97, 1, 0.65 * carve * A.wind);
     }
   } else if (A.s === 2 && t - A.puffT < 0.28) {
     const side = -A.kickSide;
     Sm.pt(x + ct * 0.5 + srx * side * 0.42, sy + 0.14, z + nt * 0.5 + srz * side * 0.42, 0.65, 0.94, 0.97, 1, 0.32 * (1 - (t - A.puffT) / 0.28));
   }
 
-  // Slalom gates on the bluff (paired poles + flags + clear glint)
+  // the slalom gates on the bluff (the next one bright red or blue, with its marker)
   if (A.u < S.sBog + 14) {
+    let nextG = -1;
+    for (let g = 0; g < S.gates.length; g++) { if (!A.gHit[g]) { nextG = g; break; } }
     for (let g = 0; g < S.gates.length; g++) {
-      const G0 = S.gates[g], col = (g & 1) ? W.G_BLU : W.G_RED;
-      M.box(G0.lx, G0.ly + 0.68, G0.lz, 0.08, 1.38, 0.08, col);
-      M.box(G0.rx, G0.ry + 0.68, G0.rz, 0.08, 1.38, 0.08, col);
-      M.box(G0.lx, G0.ly + 1.18, G0.lz, 0.36, 0.22, 0.04, W.G_WHT, -p.th);
-      M.box(G0.rx, G0.ry + 1.18, G0.rz, 0.36, 0.22, 0.04, W.G_WHT, -p.th);
+      const G0 = S.gates[g], isNext = g === nextG;
+      const col = isNext ? ((g & 1) ? W.G_BLU_HI : W.G_RED_HI) : ((g & 1) ? W.G_BLU : W.G_RED);
+      const h = isNext ? 1.62 : 1.38;
+      M.box(G0.lx, G0.ly + h * 0.5, G0.lz, isNext ? 0.1 : 0.08, h, isNext ? 0.1 : 0.08, col);
+      M.box(G0.rx, G0.ry + h * 0.5, G0.rz, isNext ? 0.1 : 0.08, h, isNext ? 0.1 : 0.08, col);
+      M.box(G0.lx, G0.ly + h - 0.18, G0.lz, 0.4, 0.24, 0.04, isNext ? col : W.G_WHT, -p.th);
+      M.box(G0.rx, G0.ry + h - 0.18, G0.rz, 0.4, 0.24, 0.04, isNext ? col : W.G_WHT, -p.th);
+      if (isNext && A.s === 1) {
+        const pulse = 0.72 + 0.28 * Math.sin(t * 7);
+        G.pt(G0.lx, G0.ly + h + 0.1, G0.lz, 0.6, col[0], col[1], col[2], pulse);
+        G.pt(G0.rx, G0.ry + h + 0.1, G0.rz, 0.6, col[0], col[1], col[2], pulse);
+        if (GK) GK.marker(G0.x, G0.y + 1.45, G0.z, (g & 1) ? '蓝门' : '红门', (g & 1) ? '#6eb5ff' : '#ff6b6b');
+      }
       if (A.gHit[g] > 0 && t - A.gHit[g] < 0.9) G.pt(G0.x, G0.y + 1.1, G0.z, 1.4, 1, 0.95, 0.65, 0.85 * (1 - (t - A.gHit[g]) / 0.9));
     }
   }
 
-  // Local groomed twin classic tracks ahead (and downhill snow speed flecks)
+  // groomed twin classic tracks ahead (and flecks on the downhill)
   if (A.u < S.sBog + 4) {
     for (let k = 0; k < 18; k++) {
       const su = cl(Math.floor(A.u / 1.5) * 1.5 + (k - 2) * 1.5, 0, S.sBog + 4);
@@ -3332,14 +3721,14 @@ function ski() {
     }
   }
 
-  // Friendly Nordic skier ahead on the golf course loop & Beat-3 snow sparkles
+  // a friendly skier ahead on the golf course loop, and the snow's sparkle at the stop
   const npcS = S.sGolf + 10 + (t * 0.85) % Math.max(10, T.len - S.sGolf - 14);
   const np = S.sample(T, npcS, W.npc);
   if (Math.hypot(np.x - x, np.z - z) < 34) {
-    const nx = np.x - np.tz * 1.05, nz = np.z + np.tx * 1.05, ny = S.y(nx, nz), stp = Math.sin(t * 2.8) * 0.22;
-    person(nx, nz, W.COATS[2], 0.82, ny, np.th);
+    const nx = np.x - np.tz * 1.05, nz = np.z + np.tx * 1.05, nyy = S.y(nx, nz), stp = Math.sin(t * 2.8) * 0.22;
+    person(nx, nz, W.COATS[2], 0.82, nyy, np.th);
     for (let d = -1; d <= 1; d += 2) {
-      M.box(nx + np.tx * d * stp - np.tz * d * 0.12, ny + 0.04, nz + np.tz * d * stp + np.tx * d * 0.12, 0.9, 0.04, 0.09, W.SKI_C, -np.th, 0, np.pitch);
+      M.box(nx + np.tx * d * stp - np.tz * d * 0.12, nyy + 0.04, nz + np.tz * d * stp + np.tx * d * 0.12, 0.9, 0.04, 0.09, W.SKI_C, -np.th, 0, np.pitch);
     }
     if (!A.npcHi && Math.hypot(nx - x, nz - z) < 3.2) { A.npcHi = 1; sfx('cheer', 0.28); }
   }

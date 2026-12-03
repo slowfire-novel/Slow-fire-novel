@@ -169,12 +169,114 @@
   }
   const LF_VOX_PARTS = ['head', 'torso', 'uarmL', 'farmL', 'uarmR', 'farmR', 'thighL', 'shinL', 'thighR', 'shinR'];
 
+  // ---------- (round 8, Claude) a face for each voxel body, cut from the person's studio picture (people3d/tools/face_decal.py):
+  // one 126 x 168 tile each in img/faces.webp (1024 x 512: six 170 x 256 cells to a row, two rows, the tile at (22, 44) in its cell),
+  // laid on a grid at half-cell steps that is draped over the front of the voxel head (smoothed, but never behind a column it covers),
+  // fixed to the head so it nods and turns with it.
+  // FACE_RECT: the tile's rectangle [x0, y0, x1, y1] in the body's cells (eye line on the stamped eye row, eye-to-mouth 4% of the height).
+  const FACE_RECT = {0: [-3.57, 79.46, 5.57, 91.64], 1: [-4.07, 79.46, 5.07, 91.64], 2: [-4.07, 78.46, 5.07, 90.64], 3: [-4.07, 78.46, 5.07, 90.64], 4: [-4.07, 78.46, 5.07, 90.64], 5: [-2.61, 54.70, 3.61, 63.00], 6: [-2.11, 53.70, 4.11, 62.00], 7: [-2.61, 53.70, 3.61, 62.00], 8: [-4.07, 78.46, 5.07, 90.64], 9: [-2.61, 54.70, 3.61, 63.00], 10: [-2.61, 53.70, 3.61, 62.00]};
+  const FACE_HIDE = {0: [[207,145,93], [-2,86,-2,88,-1,86,-1,88,0,83,1,83,2,86,2,88,3,86,3,88]], 1: [[237,195,157], [-3,86,-3,88,-2,86,-2,88,-1,83,0,83,1,83,2,86,2,88,3,86,3,88]], 2: [[216,163,123], [-3,85,-3,87,-2,85,-2,87,-1,81,0,81,1,81,2,85,2,87,3,85,3,87]], 3: [[233,185,146], [-3,85,-3,87,-2,85,-2,87,-1,81,0,81,1,81,2,85,2,87,3,85,3,87]], 4: [[219,161,114], [-3,85,-3,87,-2,85,-2,87,-1,80,0,80,1,80,2,85,2,87,3,85,3,87]], 5: [[206,145,113], [-2,59,-2,60,0,57,2,59,2,60]], 6: [[195,145,119], [-1,58,-1,60,0,55,1,55,2,58,2,60]], 7: [[238,196,171], [-2,58,-2,59,0,56,2,58,2,59]], 8: [[233,189,147], [-3,85,-3,87,-2,85,-2,87,-1,80,0,80,1,80,2,85,2,87,3,85,3,87]], 9: [[235,179,153], [-2,59,-2,60,0,57,2,59,2,60]], 10: [[238,195,179], [-2,58,-2,60,0,55,2,58,2,60]]};
+  // FACE_HIDE: [skin RGB, x, y, x, y, ...]: the eyes, brows and mouth that limbs2.py stamped on the cells. Under a face they turn to skin,
+  // so a stamped eye at the head's edge no longer shows on the cheek's side in a three-quarter view.
+  function hideStamped(k, q, c, cnt) {
+    const H = FACE_HIDE[k]; if (!H) return;
+    const best = new Map();
+    for (let i = 0; i < cnt; i++) { const key = (q[i * 3] + 128) * 256 + (q[i * 3 + 1] + 128), b = best.get(key); if (b === undefined || q[i * 3 + 2] > q[b * 3 + 2]) best.set(key, i); }
+    const sk = H[0], L = H[1];
+    for (let j = 0; j < L.length; j += 2) { const i = best.get((L[j] + 128) * 256 + (L[j + 1] + 128)); if (i !== undefined) { c[i * 3] = sk[0]; c[i * 3 + 1] = sk[1]; c[i * 3 + 2] = sk[2]; } }
+  }
+  let faceMat = null;
+  function faceMaterial() {
+    if (faceMat) return faceMat;
+    const tex = new THREE.TextureLoader().load(LF.faceAtlas || 'img/faces.webp');
+    if (LF.renderer && LF.renderer.outputEncoding === THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    const m = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.02, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });   // a coarse (16-bit) depth buffer cannot tell a few millimetres apart
+    faceMat = LF.patchLambert ? LF.patchLambert(m) : m;   // joins the month's painting like the bodies
+    return faceMat;
+  }
+  if (typeof document !== 'undefined' && !LF.noFaces) faceMaterial();   // start the atlas loading now, so a face is never drawn before its picture
+  function buildFace(k, q, start, cnt, piv) {
+    const R = FACE_RECT[k]; if (!R) return null;
+    const front = new Map();   // column (x, y) -> z of its front face
+    for (let i = start; i < start + cnt; i++) {
+      const key = (q[i * 3] + 128) * 256 + (q[i * 3 + 1] + 128), z = q[i * 3 + 2] + 1, f = front.get(key);
+      if (f === undefined || z > f) front.set(key, z);
+    }
+    const gx0 = Math.floor(R[0] * 2) / 2, gx1 = Math.ceil(R[2] * 2) / 2, gy0 = Math.floor(R[1] * 2) / 2, gy1 = Math.ceil(R[3] * 2) / 2;
+    const nx = Math.round((gx1 - gx0) * 2) + 1, ny = Math.round((gy1 - gy0) * 2) + 1, n = nx * ny;
+    let D = new Float32Array(n).fill(NaN);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const X = gx0 + i * .5, Y = gy0 + j * .5;
+      const xs = Number.isInteger(X) ? [X - 1, X] : [Math.floor(X)], ys = Number.isInteger(Y) ? [Y - 1, Y] : [Math.floor(Y)];
+      let d = -1e9;
+      for (const cx of xs) for (const cy of ys) { const f = front.get((cx + 128) * 256 + (cy + 128)); if (f !== undefined && f > d) d = f; }
+      if (d > -1e8) D[j * nx + i] = d;
+    }
+    const C = D.slice();   // the columns the face really covers
+    for (let pass = 0; pass < 40; pass++) {   // past the head's edge (the chin's overhang, the cheeks' sides): grow inward values outward
+      let left = 0; const E = D.slice();
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (!isNaN(D[j * nx + i])) continue;
+        let d = -1e9;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const v = D[jj * nx + ii]; if (!isNaN(v) && v > d) d = v; }
+        if (d > -1e8) E[j * nx + i] = d; else left++;
+      }
+      D = E; if (!left) break;
+    }
+    for (let pass = 0; pass < 40; pass++) {   // drape: smooth, then push back up wherever a covered column would poke through
+      const T = new Float32Array(n);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        let w = 0, t = 0;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const v = D[jj * nx + ii]; if (isNaN(v)) continue; const k2 = (a ? 1 : 2) * (b ? 1 : 2); w += k2; t += k2 * v; }
+        const c = C[j * nx + i]; T[j * nx + i] = w ? (isNaN(c) ? t / w : Math.max(c, t / w)) : D[j * nx + i];
+      }
+      D = T;
+    }
+    const col = k % 6, row = Math.floor(k / 6), eu = .5 / 126, ev = .5 / 168;
+    const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const v = j * nx + i, X = gx0 + i * .5, Y = gy0 + j * .5;
+      pos[v * 3] = X - (piv[0] + .5); pos[v * 3 + 1] = Y - piv[1]; pos[v * 3 + 2] = (isNaN(D[v]) ? 0 : D[v]) + .2 - (piv[2] + .5);
+      const fu = Math.min(1 - eu, Math.max(eu, (X - R[0]) / (R[2] - R[0]))), fv = Math.min(1 - ev, Math.max(ev, (Y - R[1]) / (R[3] - R[1])));
+      uv[v * 2] = (col * 170 + 22 + fu * 126) / 1024; uv[v * 2 + 1] = 1 - (row * 256 + 44 + (1 - fv) * 168) / 512;
+    }
+    const idx = [];
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx + 1, d = a + nx; idx.push(a, b, c, a, c, d); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    // normals from a smoothed copy of the depth grid: the grid itself steps with the voxels, and its own normals banded the face dark
+    let S = Float32Array.from(D, v => isNaN(v) ? 0 : v);
+    for (let pass = 0; pass < 4; pass++) {
+      const T = new Float32Array(n);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        let w = 0, t = 0;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const k2 = (a ? 1 : 2) * (b ? 1 : 2); w += k2; t += k2 * S[jj * nx + ii]; }
+        T[j * nx + i] = t / w;
+      }
+      S = T;
+    }
+    const nrm = new Float32Array(n * 3);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const v = j * nx + i, gx = (S[j * nx + Math.min(nx - 1, i + 1)] - S[j * nx + Math.max(0, i - 1)]) / ((Math.min(nx - 1, i + 1) - Math.max(0, i - 1)) * .5);
+      const gy = (S[Math.min(ny - 1, j + 1) * nx + i] - S[Math.max(0, j - 1) * nx + i]) / ((Math.min(ny - 1, j + 1) - Math.max(0, j - 1)) * .5);
+      const ax = -gx * .6, ay = -gy * .6, l = Math.hypot(ax, ay, 1);
+      nrm[v * 3] = ax / l; nrm[v * 3 + 1] = ay / l; nrm[v * 3 + 2] = 1 / l;
+    }
+    geo.setIndex(idx); geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    const m = new THREE.Mesh(geo, faceMaterial());
+    m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1;
+    return m;
+  }
+
   function buildRig(k) {
     if (MESH[k]) return buildMeshRig(k);
     askMesh(k);
     const vox = window.LF_VOX, d = vox && vox.people && vox.people[k];
     if (!d || !d.q || d.q[0] === '<') return null;
     const q = b64(d.q, true), c = b64(d.c, false), pv = d.piv, nm = d.nm ? b64(d.nm, false) : null;
+    if (!LF.noFaces && FACE_RECT[k]) hideStamped(k, q, c, d.counts[0]);   // (round 8) the head is the first part in q
     const hm = [
       (pv.hipL[0] + pv.hipR[0]) * 0.5,
       (pv.hipL[1] + pv.hipR[1]) * 0.5,
@@ -216,6 +318,7 @@
     attach(parts.shinL,  parts.thighL, pv.kneeL,     pv.hipL);
     attach(parts.thighR, pelvis,       pv.hipR,      hm);
     attach(parts.shinR,  parts.thighR, pv.kneeR,     pv.hipR);
+    if (!LF.noFaces) { const face = buildFace(k, q, 0, d.counts[0], pv.neck); if (face) parts.head.add(face); }   // (round 8) the head is the first part in q
 
     const kneeY = (pv.kneeL[1] + pv.kneeR[1]) * 0.5;
     return (rigs[k] = { root, pelvis, parts, hm, h: d.h, thighLen: hm[1] - kneeY });

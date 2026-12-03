@@ -453,6 +453,7 @@
     if (!steps || !steps.length) return false;
     W.stop('abort');
     W.on = true;
+    A._watch = true;   // (Wave 3) a game the demo played never writes the record, even when its result comes after the script has finished
     depth = -1;
     pushSeq(steps, null, 1);
     W.setChip('play');
@@ -510,7 +511,7 @@
       if (t >= s.wait) nextStep(A);
     }
     // 2. { until: fn } / { beat: n } / { st: str }
-    else if (s.until !== undefined || s.beat !== undefined || s.st !== undefined) {
+    else if ((s.until !== undefined || s.beat !== undefined || s.st !== undefined) && s.hold === undefined) {   // (Wave 3) a hold with until is a hold (branch 4), not a pure wait
       if (ph === 0) {
         if (evalCond(s, A) || (s.timeout && waitT >= s.timeout)) {
           if (s.after > 0) { ph = 1; t = 0; } else nextStep(A);
