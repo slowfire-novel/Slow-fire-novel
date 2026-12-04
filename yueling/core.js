@@ -725,16 +725,18 @@ function styleBaroqueCourthouse(y) {
   const ls = PAL.limestone, sl = PAL.slate;
   B.box(133.92, y + .34, 90.92, 141.08, y + .46, 98.08, ls);
   // four pavilions: a low step, coupled columns, an entablature, a broken pediment
+  // (integration, 4 Dec) On N and S the pavilions are engaged, 0.3 deep: people walk along both those faces within 0.6 of the wall
+  // (life.js NPCR), and through a pavilion standing 0.68 out they waded shin-deep in its step and through its columns. E and W keep the full depth.
   onFaces(rec, null, 'NSEW', F => {
-    const um = (F.u0 + F.u1) / 2;
-    F.box(um - 1.8, um + 1.8, y, y + .34, 0, .68, ls);
+    const um = (F.u0 + F.u1) / 2, sh = F.f === 'N' || F.f === 'S';
+    F.box(um - 1.8, um + 1.8, y, y + .34, 0, sh ? .3 : .68, ls);
     F.box(um - .92, um + .92, y + .34, y + 4.2, 0, .016, PAL.shadow);
     for (const du of [-1.54, -1.1, 1.1, 1.54]) {
-      F.box(um + du - .1, um + du + .1, y + .34, y + 4.02, .36, .56, ls);
-      F.box(um + du - .14, um + du + .14, y + 4.02, y + 4.2, .32, .6, ls);
+      F.box(um + du - .1, um + du + .1, y + .34, y + 4.02, sh ? .08 : .36, sh ? .26 : .56, ls);
+      F.box(um + du - .14, um + du + .14, y + 4.02, y + 4.2, sh ? .05 : .32, sh ? .29 : .6, ls);
     }
-    F.box(um - 1.78, um + 1.78, y + 4.2, y + 4.9, 0, .64, ls);
-    pediment(rec, F, um - 1.7, um + 1.7, y + 4.9, 1.05, 0, .62, ls, sl, true);
+    F.box(um - 1.78, um + 1.78, y + 4.2, y + 4.9, 0, sh ? .34 : .64, ls);
+    pediment(rec, F, um - 1.7, um + 1.7, y + 4.9, 1.05, 0, sh ? .32 : .62, ls, sl, true);
   });
   // quoins and slate mansards at the corners
   for (const [cx, cz, sx, sz] of [[134, 91, -1, -1], [141, 91, 1, -1], [134, 98, -1, 1], [141, 98, 1, 1]]) {
@@ -945,7 +947,7 @@ STYLES.h_chapel = function styleHouseChapel(rec, o) {
     B.box(bx0, y, bz0, bx1, top + .34, bz1, ls);
     B.box(bx0 + .03, top + .34, bz0 + .03, bx1 - .03, top + .48, bz1 - .03, sl);
   }
-  B.box(rec.x - .12, y, z0 - .22, rec.x + .12, top, z0, ls);
+  // (integration, 4 Dec) no buttress at the middle of the north wall: the season's wreath hangs there (life.js), and the buttress ran through it
   // a shallow plinth, split round the door, and a brow above it
   B.box(x0 - .06, y, z0 - .08, x1 + .06, y + .3, z0, ls);
   B.box(x0 - .08, y, z0, x0, y + .3, z1, ls);
@@ -970,7 +972,7 @@ STYLES.h_chapel = function styleHouseChapel(rec, o) {
   });
 };
 // (integration) which house gets which style: by a hash of its plot, bungalows likelier on the West Lafayette side and Victorians in Lafayette; '' is the plain house.
-const houseStyle = (i0, j0, tag) => { const s = hash2(i0 * 13 + 1, j0 * 5 + 2), e = tag === 'east'; return s < .15 ? 'h_bauhaus' : s < (e ? .30 : .45) ? 'h_craftsman' : s < (e ? .55 : .58) ? 'h_victorian' : ''; };   // of the 41: 6 modern, 10 bungalows, 7 Victorian, 18 plain
+const houseStyle = (i0, j0, tag) => { const s = hash2(i0 * 13 + 1, j0 * 5 + 2), e = tag === 'east'; return s < .15 ? 'h_bauhaus' : s < (e ? .30 : .45) ? 'h_craftsman' : s < (e ? .55 : .58) ? 'h_victorian' : ''; };   // of the 41: 6 modern, 9 bungalows, 7 Victorian, 19 plain (the hearth house is kept plain in house())
 function streetSide(cx, cz, hw, hd) {   // the side of a house that looks onto a road or paving: the same search the seasonal decorations make (life.js, holidays), so the porch and the wreath agree
   const dirs = [[1, 0, 'E'], [-1, 0, 'W'], [0, 1, 'S'], [0, -1, 'N']];
   for (let dist = 1.6; dist <= 3.2; dist += 1.6) for (const [dx, dz, f] of dirs) {
@@ -981,7 +983,10 @@ function streetSide(cx, cz, hw, hd) {   // the side of a house that looks onto a
 }
 function house(i0, j0, w, d, tag, style) {   // style: a STYLES name, '' for the plain house, or left out to let houseStyle choose. Either way the house draws the same two colours and the same count of window numbers
   const y = lot(i0, j0, w, d, 1); if (y < 0) return null; const H = 2.1, rc = pick(ROOFS), wc = pick(WALLS);
-  const st = style == null ? houseStyle(i0, j0, tag) : style, fn = st ? STYLES[st] : null, wall = st === 'h_bauhaus' ? PAL.white : wc;
+  // (4 Dec) 一月's 拨烬 is played at a hearth inside the house that stands over (84.5, 49.5), looking out through its walls: that house stays plain.
+  // As a bungalow its foundation slab lay over the embers and hid the whole game, and its porch hung in the view of the street.
+  const hearth = i0 < 84.5 && 84.5 < i0 + w && j0 < 49.5 && 49.5 < j0 + d;
+  const st = style == null ? (hearth ? '' : houseStyle(i0, j0, tag)) : style, fn = st ? STYLES[st] : null, wall = st === 'h_bauhaus' ? PAL.white : wc;
   B.box(i0, y, j0, i0 + w, y + H, j0 + d, wall);
   if (!fn) {
     B.box(i0 - .25, y + H, j0 - .25, i0 + w + .25, y + H + .5, j0 + d + .25, rc, roofs);

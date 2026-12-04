@@ -6,7 +6,9 @@ const { M, G, Sm, E, C, mix, sst, lerp, pulse, cl, hash2, spots, gy, RIV, CRK, r
 const fr = x => x - Math.floor(x), TAU = Math.PI * 2, SKIN = [.86, .7, .58];
 let WY = LF.WY, BOGY = LF.BOGY;   // these follow the water's level through the year
 const SHIRT = [0xd9534f, 0x4a7fc1, 0xe8b23a, 0x5aa469, 0x8e6bbf, 0xe07b39, 0xf2f2f0, 0x39424e].map(C);
-const NPCR = [[68.5, 30, 68.5, 110, 1.5], [70, 42, 100, 42], [70, 52, 96, 52], [130.5, 62, 130.5, 116, 1.5], [144, 64, 144, 114], [118, 74, 156, 74], [118, 102, 156, 102], [70, 88.5, 87, 88.5, 1.6], [115, 88.5, 152, 88.5, 1.6], [74.5, 75.5, 82.5, 83.5, .3], [75, 84, 83, 76, .3], [133, 90, 142, 90, .4], [133, 99.3, 142, 99.3, .4], [47, 88.5, 66, 88.5, 1.6]];
+// (4 Dec) Routes refitted against what is built (test/walker_clip.py): several ran along a road's edge cell, not its middle, which put one lane inside the houses on the
+// z 52 street, the shops east walls at x 129, the shops on the z 102 street, the eatery and the bell tower. Of 6,928 sampled steps 594 were inside a wall, a lamp post or a tree; now about 150, nearly all a brush with a post or a porch pier.
+const NPCR = [[68.5, 33, 68.5, 110, 1.5], [70, 42, 100, 42], [70, 52.5, 96, 52.5, .7], [131, 62, 131, 116, 1.2], [144, 64, 144, 114], [118, 74, 156, 74], [118, 102.5, 156, 102.5, .6], [70, 88.6, 87, 88.6, .8], [115, 89, 152, 89, 1.1], [74.9, 75.9, 81.7, 82.7, .3], [75, 84, 82.2, 76.8, .3], [133, 89.95, 142, 89.95, .25], [133, 99.3, 142, 99.3, .4], [47, 89, 66, 89, 1.1]];
 const LEAFC = [[.85, .45, .15], [.9, .72, .2], [.7, .25, .15]], FOAM = [.86, .9, .93], CRKREV = LF.nearest(RIV, CRK[0][0], CRK[0][1])[0] < LF.nearest(RIV, CRK[CRK.length - 1][0], CRK[CRK.length - 1][1])[0];
 const COAT = [[.16, .18, .24], [.3, .2, .16], [.2, .28, .24], [.42, .14, .14], [.24, .24, .3], [.5, .46, .4]], DOG = [[.55, .4, .25], [.2, .18, .16], [.85, .82, .75]];
 const SCARF = [[.75, .2, .18], [.9, .72, .2], [.9, .88, .8], [.2, .45, .6]];
@@ -949,8 +951,11 @@ let boxN = 0, glowN = 0;
 const d2Min = (x, z) => Math.min((x - target.x) ** 2 + (z - target.z) ** 2, (x - fpx) ** 2 + (z - fpz) ** 2);
 const B = (x, y, z, sx, sy, sz, col, ry, rx, rz) => { if (boxN < 480) { boxN++; M.box(x, y, z, sx, sy, sz, col, ry || 0, rx || 0, rz || 0); } };
 const P = (x, y, z, sz, r, g, b, a) => { if (glowN < 880 && a > 0.02) { glowN++; G.pt(x, y, z, sz, r, g, b, a); } };
-if (xm > 0.05 && d2Min(126, 84) < 5600) { // Hero 1: Internally lit Grand Town Tree at East Plaza (126, 84)
-const tx = 126, tz = 84, ty = gy(tx, tz), s = xm;
+// (integration, 4 Dec) The tree stood at (126, 84): 2.3 from where 十二月's 呵气 puts the eye (125.1, 86.2) and straight across the view from December's seat
+// (124.5, 86.7), both of which look north at the depot's doors; its lower tiers filled most of the screen. It now stands at the east end of the same lawn,
+// 2 units from either eye and to their right: out of frame on a phone, at the right edge on a wide screen, the depot clear. The lamp at (127.5, 83.5) and both roads are clear of it.
+if (xm > 0.05 && d2Min(127.8, 85.6) < 5600) { // Hero 1: Internally lit Grand Town Tree at East Plaza
+const tx = 127.8, tz = 85.6, ty = gy(tx, tz), s = xm;   // on the upper lawn (5): people on the lower walk beside the road (4) pass under its lowest boughs
 B(tx, ty + 0.6, tz, 0.7, 1.2 * s, 0.7, C.brn);
 for (let t = 0; t < 6; t++) {
 const w = (3.5 - t * 0.48) * s, y = ty + 1.55 + t * 0.95 * s;

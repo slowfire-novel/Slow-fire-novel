@@ -52,18 +52,23 @@
   }
 
   // --- Bar setlist (repeating 2-song cycle on shared clock) ---
-  // Durations are updated from audio.duration once metadata loads.
+  // (integration, 4 Dec) The durations are the files' real lengths and are no longer changed when metadata loads. They stood at 210 and 240 s
+  // (the files run 109.3 and 98.3 s) and were corrected on load, and since the place in the cycle is the wall clock modulo the cycle's length,
+  // each correction threw the set to an arbitrary other place: the band changed song once or twice in a listener's first seconds.
+  // If a file is replaced, put its length here (ffprobe); a mismatch over half a second is warned about in the console.
   const BAR_SET = [
-    { type: 'song',  key: 'jidayou',  src: FILES.jidayou,  dur: 210 },
+    { type: 'song',  key: 'jidayou',  src: FILES.jidayou,  dur: 109.3 },
     { type: 'pause', key: 'pause1',   src: null,           dur: 12  },
-    { type: 'song',  key: 'jianglie', src: FILES.jianglie, dur: 240 },
+    { type: 'song',  key: 'jianglie', src: FILES.jianglie, dur: 98.3 },
     { type: 'pause', key: 'pause2',   src: null,           dur: 14  }
   ];
   const BAR_PHASE = 41; // prime offset in seconds
 
-  // --- Bell tower real-time cycle: 1 full play (~300s), then 600s silence ---
+  // --- Bell tower real-time cycle: 1 full play (212 s), then 600 s silence ---
+  // (integration, 4 Dec) playDur is the file's real length, fixed. It stood at 300 and dropped to 212 when the file's metadata arrived,
+  // which moved the cycle under the listener: two times in three the bells fell silent the moment they had loaded.
   const BELL_CYCLE = {
-    playDur: 300,      // updated from audio.duration on loadedmetadata
+    playDur: 212,
     restDur: 600,
     phase:   113
   };
@@ -322,7 +327,13 @@
 
     // If currently latched and listener is still in range, keep finishing the piece
     if (st.activeTrack && inRange) {
-      return st.activeTrack;
+      if (st.recheck) {   // (integration, 4 Dec) a piece has just ended: it is played again (or its next take sung) only if its month and hour still hold
+        st.recheck = false;
+        let still = false;
+        for (let i = 0; i < zn.tracks.length; i++) if (zn.tracks[i].key === st.activeTrack.key) still = !!zn.tracks[i].cond(E);
+        if (!still) st.activeTrack = null;
+      }
+      if (st.activeTrack) return st.activeTrack;
     }
     if (!inRange) {
       // Keep savedTime for 60s, but release latch if away > 8s
@@ -353,6 +364,7 @@
     st.playsInRow += 1;
     st.savedTime = 0;
     st.lastPlayedAt = now;
+    st.recheck = true;
     const at = st.activeTrack;
     if (at && at.takes) {   // a several-take song: the next take is up, now and for the next visit
       const n = at.takes.length; let q = (at.takes.indexOf(at.src) + 1) % n;
@@ -749,9 +761,9 @@
       onMeta: function (dur, s) {
         spDurs[c.src] = dur;
         if (c.isBell) {
-          BELL_CYCLE.playDur = dur;
+          if (Math.abs(dur - BELL_CYCLE.playDur) > 0.5) console.warn('speakers: the bells run', dur.toFixed(1), 's, the cycle expects', BELL_CYCLE.playDur);
         } else if (c.isBar && c.barSegIdx >= 0) {
-          BAR_SET[c.barSegIdx].dur = dur;
+          if (Math.abs(dur - BAR_SET[c.barSegIdx].dur) > 0.5) console.warn('speakers: bar song', BAR_SET[c.barSegIdx].key, 'runs', dur.toFixed(1), 's, the set expects', BAR_SET[c.barSegIdx].dur);
         } else if (!c.isZone && s.audio) {
           const target = getRadioPos(nowSec(), c.phase, dur);
           if (Math.abs(s.audio.currentTime - target) > 1.2) {
