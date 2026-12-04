@@ -26,8 +26,9 @@
     volga:     MB + 'nature/volga.mp3',
     hadtobe:   MB + 'nature/hadtobe.mp3',
     gymno:     MB + 'nature/gymno.mp3',
-    dong:      MB + 'nature/dong.mp3',
-    zouxikou:  MB + 'nature/zouxikou.mp3'
+    // (4 Dec, the author kept all eight takes of the two songs: "I am satisfied with all 8, can you find a way to fit all of them into the world") four takes each, heard in turn
+    dong:      [1, 2, 3, 4].map(function (k) { return MB + 'nature/dong_' + k + '.mp3'; }),
+    zouxikou:  [1, 2, 3, 4].map(function (k) { return MB + 'nature/zouxikou_' + k + '.mp3'; })
   };
 
   // --- Helpers for room/world conditions ---
@@ -153,7 +154,7 @@
       id: 'z_swwoods', worldPos: [30.5, 101.9], rIn: 3.0, rOut: 9.0, gain: 0.34,
       tracks: [
         { key: 'morels', src: FILES.morels, cond: function (E) { return E.m === 2; } },
-        { key: 'dong',   src: FILES.dong,   cond: function (E) { return E.m === 5; } }
+        { key: 'dong',   takes: FILES.dong, takePhase: 61, cond: function (E) { return E.m === 5; } }
       ]
     },
     {
@@ -202,7 +203,7 @@
     {
       id: 'z_fields', worldPos: [135.0, 128.0], rIn: 4.5, rOut: 14.0, gain: 0.34,
       tracks: [
-        { key: 'zouxikou', src: FILES.zouxikou, cond: function (E) { return inMonths(E.m, 4, 7) && inHours(E.clock, 6, 19); } }
+        { key: 'zouxikou', takes: FILES.zouxikou, takePhase: 149, cond: function (E) { return inMonths(E.m, 4, 7) && inHours(E.clock, 6, 19); } }
       ]
     }
   ];
@@ -292,8 +293,22 @@
       restUntil: 0,      // timestamp (sec) after 2 plays (120s rest)
       lastPlayedAt: 0,   // timestamp (sec) when last actively playing
       savedTime: 0,      // resume position if returning within 60s
-      failedSrcs: Object.create(null)
+      failedSrcs: Object.create(null),
+      takeIdx: Object.create(null)   // per track key: which take of a several-take song is up
     });
+  }
+
+  // (integration, 4 Dec) A track may carry several takes of one song (tr.takes). The first visit starts on the take the shared clock points at,
+  // so different visits meet different takes; after that each take that ends hands over to the next. A take that fails to load is skipped.
+  function takeSrc(tr, st, now) {
+    if (!tr.takes) return tr.src;
+    const n = tr.takes.length;
+    if (st.takeIdx[tr.key] == null) st.takeIdx[tr.key] = Math.floor((now + (tr.takePhase || 0)) / 180) % n;
+    for (let k = 0; k < n; k++) {
+      const q = (st.takeIdx[tr.key] + k) % n;
+      if (!st.failedSrcs[tr.takes[q]]) { st.takeIdx[tr.key] = q; return tr.takes[q]; }
+    }
+    return null;
   }
 
   // Zone play/rest rule:
@@ -320,11 +335,12 @@
     // Listener is in range and no track latched: find first matching non-failed track
     for (let i = 0; i < zn.tracks.length; i++) {
       const tr = zn.tracks[i];
-      if (st.failedSrcs[tr.src]) continue;
+      const src = takeSrc(tr, st, now);
+      if (!src || st.failedSrcs[src]) continue;
       if (tr.cond(E)) {
-        const resume = (now - st.lastPlayedAt <= 60 && st.lastTrackKey === tr.key) ? st.savedTime : 0;
-        st.activeTrack = { key: tr.key, src: tr.src, startTime: resume };
-        st.lastTrackKey = tr.key;
+        const resume = (now - st.lastPlayedAt <= 60 && st.lastTrackKey === tr.key && (!tr.takes || st.lastSrc === src)) ? st.savedTime : 0;
+        st.activeTrack = { key: tr.key, src: src, startTime: resume, takes: tr.takes || null };
+        st.lastTrackKey = tr.key; st.lastSrc = src;
         return st.activeTrack;
       }
     }
@@ -337,6 +353,13 @@
     st.playsInRow += 1;
     st.savedTime = 0;
     st.lastPlayedAt = now;
+    const at = st.activeTrack;
+    if (at && at.takes) {   // a several-take song: the next take is up, now and for the next visit
+      const n = at.takes.length; let q = (at.takes.indexOf(at.src) + 1) % n;
+      for (let k = 0; k < n && st.failedSrcs[at.takes[q]]; k++) q = (q + 1) % n;
+      st.takeIdx[at.key] = q;
+      st.activeTrack = { key: at.key, src: at.takes[q], startTime: 0, takes: at.takes }; st.lastSrc = at.takes[q];
+    }
     if (st.playsInRow >= 2) {
       st.playsInRow = 0;
       st.restUntil = now + 120; // 2-minute rest after 2 consecutive plays
@@ -459,6 +482,7 @@
         });
         a.addEventListener('error', function () {
           self.playing = false;
+          self.loadingSince = 0;
           if (self.onError) self.onError(self, self.src);
         });
 
@@ -514,15 +538,22 @@
         };
 
         if (sameSrc && a.readyState >= 1) {
+          this.loadingSince = 0;
           doPlay();
+        } else if (sameSrc && this.loadingSince && nowSec() - this.loadingSince < 20) {
+          // (integration, 4 Dec) the same file is already on its way: wait for it. play() is called on every frame until the slot is playing,
+          // and starting the load afresh each time meant that a file needing longer than one frame to arrive never arrived at all.
+          this._doPlay = doPlay;
         } else {
           this.src = src;
+          this.loadingSince = nowSec();
+          this._doPlay = doPlay;
           // Start silent so seek/load never pops
           this.gain.gain.setTargetAtTime(0, AC.currentTime, 0.015);
           a.src = src;
           const onLoaded = function () {
             a.removeEventListener('loadedmetadata', onLoaded);
-            if (self.src === src) doPlay();
+            if (self.src === src) { self.loadingSince = 0; (self._doPlay || doPlay)(); }
           };
           a.addEventListener('loadedmetadata', onLoaded);
           a.load();
@@ -563,6 +594,7 @@
         this.audio.removeAttribute('src');
         try { this.audio.load(); } catch (e) {}
         this.src = null;
+        this.loadingSince = 0;
         this.ownerId = null;
         this.playing = false;
         this.pausedAt = 0;
