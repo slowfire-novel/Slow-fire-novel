@@ -188,6 +188,143 @@ const stars = new THREE.Points(starG, new THREE.ShaderMaterial({ uniforms: starU
   fragmentShader: 'uniform float uA; varying float vS; void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.05,d); float dim=vS>5.?.22:1.; gl_FragColor=vec4(vec3(.95,.97,1.)*a*uA*dim,1.); }' }));
 stars.frustumCulled = false; stars.renderOrder = -8; scene.add(stars);
 
+// (Gemini Neon, sky round 1) 卡洛威's low-orbit satellites: sunlit points crossing after dusk and before dawn, a fresh launch train some nights
+// --- Calloway's LEO constellation + post-launch train ---
+const SAT_BG = 110, SAT_TR = 32, SAT_N = SAT_BG + SAT_TR;
+const satPos = new Float32Array(SAT_N * 3); // dummy; real pos computed in VS
+const satC   = new Float32Array(SAT_N * 3); // closest-approach unit vector
+const satT   = new Float32Array(SAT_N * 3); // along-track unit vector
+const satOrb = new Float32Array(SAT_N * 4); // rho, speed(rad/s), phase0, halfSpan
+const satSty = new Float32Array(SAT_N * 4); // size, brightness, isTrain, faintCutoff
+
+const _setSatPlane = (i, az, beta) => {
+  const tx = Math.sin(az), tz = Math.cos(az);
+  const bx = tz, bz = -tx; // y x t
+  const cb = Math.cos(beta), sb = Math.sin(beta);
+  satC[i * 3]     = sb * bx;
+  satC[i * 3 + 1] = cb;
+  satC[i * 3 + 2] = sb * bz;
+  satT[i * 3]     = tx;
+  satT[i * 3 + 1] = 0;
+  satT[i * 3 + 2] = tz;
+};
+
+// Background 550 km shell (75% ~53 deg inclined SW->NE / NW->SE, 25% ~97 deg polar)
+for (let i = 0; i < SAT_BG; i++) {
+  const r0 = hash2(i + 1.3, 17.1), r1 = hash2(i + 2.7, 31.7);
+  const r2 = hash2(i + 5.1, 47.3), r3 = hash2(i + 9.4, 61.9);
+  let az;
+  if (r0 < 0.375)      az =  0.91 + (r1 - 0.5) * 0.28; // SW -> NE (~52 deg)
+  else if (r0 < 0.75)  az =  2.23 + (r1 - 0.5) * 0.28; // NW -> SE (~128 deg)
+  else                 az = (r1 < 0.5 ? 0.12 : 3.26) + (r2 - 0.5) * 0.18; // polar
+  const beta = (hash2(i + 13.1, 73.3) - 0.5) * 0.64;   // +-0.32 rad (~12..90 deg peak el)
+  _setSatPlane(i, az, beta);
+
+  const spd = 0.00125 + r2 * 0.00055; // ~1.4x real 550 km angular rate
+  satOrb.set([1.0863, spd, r3 * 0.90, 0.45], i * 4);
+  const mag = hash2(i + 21.7, 89.1);  // 0 = faintest (~mag 6), 1 = brightest (~mag 3.5)
+  satSty.set([1.45 + mag * 1.15, 0.22 + mag * 0.48, 0.0, 0.15 + (1 - mag) * 0.55], i * 4);
+}
+
+// Post-launch train (340 km, SW -> NE, ~40 deg peak elevation)
+const TRAIN_AZ = 0.88, TRAIN_BETA = 0.06;
+for (let k = 0; k < SAT_TR; k++) {
+  const i = SAT_BG + k;
+  _setSatPlane(i, TRAIN_AZ, TRAIN_BETA);
+  const jitter = (hash2(k + 3.1, 101.3) - 0.5) * 0.00018;
+  satOrb.set([1.0534, 0.0023, k * 0.0014 + jitter, 0.34], i * 4);
+  const glint = 0.78 + hash2(k + 7.7, 113.9) * 0.22;
+  satSty.set([2.35 + glint * 0.65, 0.78 * glint, 1.0, 0.05], i * 4);
+}
+
+const satGeo = new THREE.BufferGeometry();
+satGeo.setAttribute('position', new THREE.BufferAttribute(satPos, 3));
+satGeo.setAttribute('aC',       new THREE.BufferAttribute(satC, 3));
+satGeo.setAttribute('aT',       new THREE.BufferAttribute(satT, 3));
+satGeo.setAttribute('aOrb',     new THREE.BufferAttribute(satOrb, 4));
+satGeo.setAttribute('aStyle',   new THREE.BufferAttribute(satSty, 4));
+
+const satU = {
+  uTime:     { value: 0 },
+  uTrainT:   { value: 0 },
+  uTrainOn:  { value: 0 },
+  uSunDir:   { value: new V3(0, -1, 0) },
+  uMoonDir:  { value: new V3(0, -1, 0) },
+  uMoonWash: { value: 0 },
+  uHaze:     { value: 0 },
+  uA:        { value: 0 },
+  uPx:       { value: 1 }
+};
+
+const satMat = new THREE.ShaderMaterial({
+  uniforms: satU,
+  transparent: true,
+  depthWrite: false,
+  fog: false,
+  blending: THREE.AdditiveBlending,
+  vertexShader: `
+    attribute vec3 aC, aT;
+    attribute vec4 aOrb, aStyle;
+    uniform float uTime, uTrainT, uTrainOn, uMoonWash, uHaze, uA, uPx;
+    uniform vec3 uSunDir, uMoonDir;
+    varying float vA;
+    varying vec3 vCol;
+    void main() {
+      float isTr = aStyle.z;
+      float span = 2.0 * aOrb.w;
+      float u = isTr > 0.5
+        ? mod(uTrainT * aOrb.y - aOrb.z + aOrb.w, span) - aOrb.w
+        : mod(aOrb.z + uTime * aOrb.y, span) - aOrb.w;
+
+      // Geocentric position (in units of Earth radius) and local line-of-sight
+      vec3 p = aOrb.x * (cos(u) * aC + sin(u) * aT);
+      vec3 v = p - vec3(0.0, 1.0, 0.0);
+      float slant = length(v);
+      vec3 d = v / slant;
+
+      // Horizon & haze extinction
+      float elFade = smoothstep(0.04, 0.20 + 0.24 * uHaze, d.y);
+
+      // Exact cylindrical Earth-shadow test with soft penumbra
+      float sunDot = dot(p, uSunDir);
+      float perp = sqrt(max(0.0, dot(p, p) - sunDot * sunDot));
+      float lit = sunDot > 0.0 ? 1.0 : smoothstep(0.985, 1.015, perp);
+
+      // Slant-range dimming + moonlight washout & local lunar glare
+      float distAtt = clamp(0.11 / max(slant, 0.05), 0.35, 1.25);
+      float moonCut = 1.0 - smoothstep(0.0, 0.85, uMoonWash * (0.45 + aStyle.w));
+      float moonGlare = 1.0 - uMoonWash * smoothstep(0.88, 0.995, dot(d, uMoonDir));
+
+      float trGate = mix(1.0, uTrainOn, isTr);
+      vA = uA * trGate * aStyle.y * elFade * lit * distAtt * moonCut * moonGlare;
+      vCol = mix(vec3(1.0, 0.72, 0.45), vec3(0.94, 0.96, 1.0), lit);
+
+      vec4 mv = modelViewMatrix * vec4(d * 995.0, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = clamp(aStyle.x * uPx * (0.85 + 0.3 * distAtt), 1.0, 7.0) * step(0.004, vA);
+    }
+  `,
+  fragmentShader: `
+    varying float vA;
+    varying vec3 vCol;
+    void main() {
+      if (vA < 0.004) discard;
+      float r = length(gl_PointCoord - 0.5) * 2.0;
+      if (r > 1.0) discard;
+      float core = exp(-r * r * 4.5);
+      gl_FragColor = vec4(vCol, vA * core);
+    }
+  `
+});
+
+const sats = new THREE.Points(satGeo, satMat);
+sats.frustumCulled = false;
+scene.add(sats);
+if (LF.outlineSkip) LF.outlineSkip.push(sats);
+
+let _satWasDark = false, _satDarkT0 = 0;
+
+
 // ---------- rain, snow and falling leaves: points that fall in a box around what you are looking at
 function fall(n, kindId, P) {
   const g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), sd = new Float32Array(n), cc = new Float32Array(n * 3), LC = [0xd9432b, 0xe8a52e, 0x9c4a2c, 0xe6bf3a, 0xb9954a].map(C);
@@ -236,6 +373,7 @@ const aurora = new THREE.Mesh(new THREE.PlaneGeometry(900, 150, 60, 1), new THRE
 aurora.position.set(88, 110, -520); aurora.frustumCulled = false; aurora.renderOrder = -7; scene.add(aurora); LF.auroraU = auU;
 
 // ---------- apply the environment to the scene each frame
+LF.skyHide = [dome, sunS, moonS, stars, sats];
 if (LF.outlineSkip) LF.outlineSkip.push(dome, sunS, moonS, clouds, cirr, stars, aurora, bolt, rainP, snowP, leafP, gleafP, Sm.m, G.m);   // (style round 7) no ink lines round sky, weather or glow
 const tmpC = new THREE.Color();
 LF.applyEnv = function (time, target, pxScale) {
@@ -270,6 +408,35 @@ LF.applyEnv = function (time, target, pxScale) {
   moonS.position.copy(camera.position).addScaledVector(E.moonDir, 1000); moonS.lookAt(camera.position); moonU.L.value.copy(E.moonSun); moonU.a.value = E.moonUp * (1 - E.oc * .8) * (1 - E.fog) * lerp(.3, 1, E.night); moonS.visible = moonU.a.value > .01;
   drawClouds(time);
   stars.position.copy(camera.position); stars.quaternion.copy(starQ(E.T)); starU.uA.value = E.night * (1 - E.oc * .9) * (1 - E.fog) * (1 + .9 * (LF.dark || 0)); starU.uPx.value = pxScale / 270; stars.visible = E.night > .02;
+  { // (sky round 1) Calloway's satellites
+  const satNow = performance.now() * 0.001;
+  const isDark = (LF.dark || 0) > 0.5;
+  if (isDark && !_satWasDark) _satDarkT0 = satNow;
+  _satWasDark = isDark;
+  
+  const mIdx = Math.floor(((E.T % 12) + 12) % 12); // 0=Mar .. 8=Nov
+  const trainOn = isDark || mIdx === 2 || mIdx === 5 || mIdx === 8 ? 1 : 0;
+  
+  // In LF.dark, clamp effective sun depression to ~-14 deg so shadow fade-outs happen overhead
+  satU.uSunDir.value.copy(E.sunDir);
+  if (isDark && satU.uSunDir.value.y < -0.24) {
+    const s = satU.uSunDir.value;
+    const h = Math.hypot(s.x, s.z) || 1;
+    const k = Math.sqrt(1 - 0.24 * 0.24) / h;
+    s.set(s.x * k, -0.24, s.z * k);
+  }
+  
+  satU.uTime.value     = satNow;
+  satU.uTrainT.value   = isDark ? (satNow - _satDarkT0 - 0.08 / 0.0023) : satNow;
+  satU.uTrainOn.value  = trainOn;
+  satU.uMoonDir.value.copy(E.moonDir);
+  satU.uMoonWash.value = E.moonUp * E.moonLit * 0.65;
+  satU.uHaze.value     = E.haze;
+  satU.uA.value        = E.night * (1 - E.oc * 0.95) * (1 - E.fog) * (1 - E.haze * 0.4) * (1 + 0.85 * (LF.dark || 0));
+  satU.uPx.value       = pxScale / 270;
+  sats.position.copy(camera.position);
+  sats.visible         = E.night > 0.05 && satU.uA.value > 0.005;
+  }
   if (gleafP) { const T = E.T, la = (sst(7.45, 8.2, T) * (1 - .7 * sst(9.6, 11.5, T)) + (T < 1.4 ? (1 - sst(0, 1.4, T)) * .35 : 0)) * (1 - sst(.15, .5, E.S)), gu = gleafP.material.uniforms; gleafP.visible = la > .02; gu.uSize.value = .62; gu.uPx.value = pxScale; gu.uA.value = Math.min(1, la * 1.3); { const lt = .3 + .7 * E.dayl, ag = T < 2 ? 1 : sst(8.4, 9.3, T); gu.uCol.value.setRGB(lt * (1 - .3 * ag), lt * (1 - .48 * ag), lt * (1 - .5 * ag)); } }   // the fallen leaves brown as winter comes
   // precipitation
   const uc = [target.x, 40, target.z];

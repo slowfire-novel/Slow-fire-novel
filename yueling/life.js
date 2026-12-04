@@ -923,6 +923,7 @@ const k = kind[I(gx, gz)];
 if (k === 5 || k === 12) { fx = dirs[d][0]; fz = dirs[d][1]; found = 1; break; }
 }
 }
+if (s[5]) { const q = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] }[s[5]]; fx = q[0]; fz = q[1]; }   // (4 Dec) a styled house says which side its porch is on
 houses.push({ x: cx, y: cy, z: cz, hw: hwd, hd, fx, fz, fr: fx ? hwd : hd, sp: fx ? hd : hwd, ry: -Math.atan2(fz, fx), h, h2: hash2((cx + 19) | 0, (cz + 37) | 0) });
 }
 const trees = [], lum = [];
@@ -1504,7 +1505,7 @@ if (used + nBlades > 90) return;
 
 const cx0 = i + 0.20 + hash2(i + 17, j) * 0.60;
 const cz0 = j + 0.20 + hash2(i, j + 31) * 0.60;
-const y0 = LF.h[c];   // (integration)
+const y0 = LF.gy(cx0, cz0);   // (integration; smooth ground)
 const baseAng = rnd * 26.0;
 const ph = time * wSpd + i * 0.72 + j * 0.54;
 const sway = Math.sin(ph) * swayAmp;
@@ -2034,7 +2035,7 @@ LF.life = function (time, target) {
         if (inFP && (dC < 2.2 || dC > 36)) continue;
         const ang = Math.atan2(jx - ex, jz - ez) * 14 + time * 2.0 + hash2(gx, gz + 7) * 43;
         const tw = Math.sin(ang); if (tw < .42) continue;
-        const sp = tw * tw * tw * tw * tw * tw, y0 = LF.h[c] + .14;
+        const sp = tw * tw * tw * tw * tw * tw, y0 = LF.gy(jx, jz) + .14;
         if (dewG >= frsG && isGrass) {
           const openB = fSh ? (1 - fSh[c] * .55) : 1, lowB = 1 + .35 * sst(18, 6, LF.h[c]), warm = hash2(gx + 9, gz) > .68;
           G.pt(jx, y0, jz, szBase * (.8 + .55 * sp), warm ? 1 : .88, warm ? .96 : .97, warm ? .86 : 1, cl(dewG * sp * openB * lowB, 0, 1));
@@ -2054,8 +2055,8 @@ LF.life = function (time, target) {
     const f = u * 5, k = Math.min(4, Math.floor(f)), t = f - k, A = L[k], B2 = L[k + 1], x = lerp(A[0], B2[0], t), z = lerp(A[1], B2[1], t), y = a.y + .5 + lerp(A[2], B2[2], t), ax = Math.abs(B2[0] - A[0]) > Math.abs(B2[1] - A[1]), sg = ax ? Math.sign(B2[0] - A[0]) : Math.sign(B2[1] - A[1]), W = [.95, .95, .96];
     M.box(x, y, z, ax ? 2.4 : .34, .34, ax ? .34 : 2.4, W); M.box(x, y + .02, z, ax ? .5 : 2.4, .07, ax ? 2.4 : .5, W); M.box(x - (ax ? sg : 0), y + .32, z - (ax ? 0 : sg), ax ? .4 : .07, .5, ax ? .07 : .4, [.71, .2, .16]); M.box(x - (ax ? sg : 0), y + .1, z - (ax ? 0 : sg), ax ? .3 : .9, .06, ax ? .9 : .3, W);
     if (night > .3) { G.pt(x, y - .2, z, 1.6, 1, 1, 1, .5 + .5 * Math.sin(time * 6)); G.pt(x + (ax ? 0 : 1.2), y, z + (ax ? 1.2 : 0), 1, 1, .2, .2, .8); G.pt(x - (ax ? 0 : 1.2), y, z - (ax ? 1.2 : 0), 1, .2, 1, .3, .8); } }
-  // --- April: the kart race, a dozen karts lapping the small oval while a crowd looks on
-  if (m === 1 && LF.kart) { const kr = pulse(p, .3, .62, .03), kt = LF.kart; if (kr > 0) { const Lk = kt.x1 - kt.x0, per = 2 * Lk + 2 * Math.PI * 2.65;
+  // --- April: the kart race, a dozen karts lapping the small oval while a crowd looks on (not while the player races: 赛车 draws its own field)
+  if (m === 1 && LF.kart && !(LF.act && LF.act.kind === 'kart')) { const kr = pulse(p, .3, .62, .03), kt = LF.kart; if (kr > 0) { const Lk = kt.x1 - kt.x0, per = 2 * Lk + 2 * Math.PI * 2.65;
       for (let k = 0; k < 12; k++) { const R = 2.35 + (k % 3) * .3; let s = fr(time * (.2 + .012 * (k % 5)) + k / 12) * per, x, z;
         if (s < Lk) { x = kt.x0 + s; z = kt.z + R; } else if ((s -= Lk) < Math.PI * 2.65) { const an = s / 2.65; x = kt.x1 + Math.sin(an) * R; z = kt.z + Math.cos(an) * R; } else if ((s -= Math.PI * 2.65) < Lk) { x = kt.x1 - s; z = kt.z - R; } else { const an = (s - Lk) / 2.65; x = kt.x0 - Math.sin(an) * R; z = kt.z - Math.cos(an) * R; }
         M.box(x, kt.y + .14, z, .5 * kr, .16, .34 * kr, SHIRT[k % 8]); M.box(x, kt.y + .3, z, .16 * kr, .18, .16 * kr, [.95, .95, .95]); }
@@ -2117,12 +2118,12 @@ LF.life = function (time, target) {
     if (wt > 0) { for (let k = 0; k < 9; k++) { const q = path(CRK, fr(time * .012 + k / 9) * .93, (hash2(k, 97) - .5) * 1.2); M.box(q[0], WY + .1, q[1], .72 * wt, .2 * wt, .72 * wt, SHIRT[k % 8]); M.box(q[0], WY + .32, q[1], .3 * wt, .3 * wt, .3 * wt, SKIN); }
       for (let k = 0; k < 2; k++) { const q = path(CRK, .25 + fr(time * .008 + k * .45) * .6, .5); M.box(q[0], WY + .14, q[1], 2.1 * wt, .28 * wt, .55 * wt, k ? [.2, .5, .3] : [.25, .4, .7], q[2]); person(q[0], q[1], SHIRT[k + 2], .7 * wt, WY + .2); }
       const jp = path(CRK, .46, 2.2), t = fr(time * .33), jy = 3 + Math.sin(Math.min(1, t * 2.2) * Math.PI) * 1.6 - Math.max(0, t * 2.2 - 1) * 4; if (t < .55) person(lerp(jp[0], jp[0] - 1.8, t * 1.8), jp[1], SHIRT[4], .7 * wt, Math.max(WY, jy)); else if (t < .75) for (let q = 0; q < 5; q++) Sm.pt(jp[0] - 1.8 + (q - 2) * .3, WY + .3 + (t - .55) * 5, jp[1], .7, 1, 1, 1, (0.75 - t) * 3 * wt); }
-    const fa = pulse(T, 3.95, 4.985, .03);   // the summer fair with its wheel
+    const fa = pulse(T, 3.95, 4.985, .03);   // the summer fair with its wheel (the south row of stalls gave way to the 4-H barrel ring, which 绕桶 rides and riders work of an evening)
     if (fa > 0) { const R = 5, cy = fair[1] + R + 1.2, an = time * .25, rimc = [.85, .87, .9];
       M.box(fair[0], fair[1] + (R + 1.2) / 2, fair[2] - .5, .3 * fa, R + 1.2, .3 * fa, rimc, 0, 0, .28); M.box(fair[0], fair[1] + (R + 1.2) / 2, fair[2] - .5, .3 * fa, R + 1.2, .3 * fa, rimc, 0, 0, -.28);
       for (let k = 0; k < 6; k++) M.box(fair[0], cy, fair[2], R * 2 * fa, .1, .1, rimc, 0, 0, an + k * Math.PI / 6);
       for (let k = 0; k < 12; k++) { const a = an + k * TAU / 12, x = fair[0] + Math.cos(a) * R * fa, y = cy + Math.sin(a) * R * fa; M.box(x, y - .35, fair[2], .7 * fa, .6 * fa, .7 * fa, SHIRT[k % 8]); if (night > .1) G.pt(x, y, fair[2] + .5, 1.6, SHIRT[k % 8][0], SHIRT[k % 8][1], SHIRT[k % 8][2], night); }
-      for (let k = 0; k < 6; k++) { const x = 142.5 + (k % 3) * 3.6, z = 105 + Math.floor(k / 3) * 7.4, y = gy(x, z); M.box(x, y + .6, z, 1.7 * fa, 1.2 * fa, 1.7 * fa, k % 2 ? [.93, .9, .8] : [.85, .3, .25]); M.box(x, y + 1.35 * fa, z, 2.1 * fa, .3 * fa, 2.1 * fa, k % 2 ? [.85, .3, .25] : [.93, .9, .8]); }
+      for (let k = 3; k < 6; k++) { const x = 142.5 + (k % 3) * 3.6, z = 105 + Math.floor(k / 3) * 7.4, y = gy(x, z); M.box(x, y + .6, z, 1.7 * fa, 1.2 * fa, 1.7 * fa, k % 2 ? [.93, .9, .8] : [.85, .3, .25]); M.box(x, y + 1.35 * fa, z, 2.1 * fa, .3 * fa, 2.1 * fa, k % 2 ? [.85, .3, .25] : [.93, .9, .8]); }
       if (dayl > .2 || night > .2) crowd(146.5, 110.5, 20, 4.5, 99, time, fair[1]); }
     const fw = pulse(p, .838, .885, .01);   // 四日之夕，焰火竞奔，星雨四散
     if (fw > 0) for (let s = 0; s < 3; s++) { const per = 1.5, n = Math.floor(time / per + s * .37), t = fr(time / per + s * .37), x0 = 108 + hash2(n, 11 + s) * 8, z0 = 95 + hash2(n, 12 + s) * 8, top = 34 + hash2(n, 13 + s) * 16, hue = hash2(n, 14 + s) * TAU, cr_ = .6 + .4 * Math.sin(hue), cg = .6 + .4 * Math.sin(hue + 2.1), cb = .6 + .4 * Math.sin(hue + 4.2);

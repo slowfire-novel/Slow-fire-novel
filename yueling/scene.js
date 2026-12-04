@@ -107,8 +107,8 @@ if (uPaintOn > 0.001) {
     // 青绿: stronger mineral blue-green in shadows & far hills + silk paper lift
     float farH = smoothstep(28.0, 120.0, dist);
     vec3 mineral = mix(vec3(0.08, 0.36, 0.42), vec3(0.14, 0.46, 0.38), clamp(wn.y, 0.0, 1.0));
-    pCol = mix(pCol, mineral, shMask * 0.42);
-    pCol = mix(pCol, mix(mineral, uPaperCol, 0.48), farH * 0.52);
+    pCol = mix(pCol, mineral, shMask * 0.22);   // (integration) 0.42 turned eye-level spring scenes dark teal
+    pCol = mix(pCol, mix(mineral, uPaperCol, 0.48), farH * 0.32);
     pCol *= 1.0 + n * uAccent.x * (0.08 + 0.85 * wallMask);
   } else if (uStyleMode < 1.5) {
     // 印象: oblong warm/cool brush dabs
@@ -250,12 +250,20 @@ LF.ND_RT = new THREE.WebGLRenderTarget(4, 4, {
 
 LF.ND_MAT = new THREE.ShaderMaterial({
   uniforms: { uMaxDist: { value: 180.0 } }, // match your typical camera/fog far distance
+  skinning: true,   // (integration) the mesh people are skinned: draw them in their pose, not their bind pose
   vertexShader: `
+    #include <common>
+    #include <skinning_pars_vertex>
     varying vec3 vN;
     varying float vZ;
     void main() {
-      vec4 mv = vec4(position, 1.0);
-      vec3 n = normal;
+      #include <beginnormal_vertex>
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <begin_vertex>
+      #include <skinning_vertex>
+      vec4 mv = vec4(transformed, 1.0);
+      vec3 n = objectNormal;
       #ifdef USE_INSTANCING
         mv = instanceMatrix * mv;
         n = mat3(instanceMatrix) * n;
@@ -459,36 +467,68 @@ function toMesh(geo, mat, dyn) {
   const m = new THREE.Mesh(g, mat); scene.add(m); return m;
 }
 
-// ---------- terrain: one top face per cell, side faces one block high so cliffs read as strata
+// ---------- terrain (smooth ground, Gemini Neon 2 Dec 2026): one top face per cell on the shared corner heights, smooth normals on natural ground,
+// side faces only where a step is left (strata, and cliff colours where the drop is 4 or more); none where the land slopes into the water
 const TG = new Geo(), WG = new Geo(), topS = new Int32Array(N * N).fill(-1), watS = new Int32Array(N * N).fill(-1);
+const cornerY = LF.cornerY, smoothM = LF.smooth, slopeArr = LF.slope;
 const isW = k => k === K.WATER || k === K.CREEK || k === K.BOG;
 const dirt = C(0x7b5c3c), strata = [C(0x8c7a62), C(0x7f6f5b), C(0x9a8a70)], cliff = [C(0xb9a98a), C(0xa8977a), C(0xc4b596)], deep = C(0x6a6258), wdeep = C(0x2b4f63), zero = [0, 0, 0];
-function side(G, i, j, dx, dz, y0, y1, c) {
-  if (dx === 1) G.quad([i + 1, y0, j + 1], [i + 1, y0, j], [i + 1, y1, j], [i + 1, y1, j + 1], 1, 0, 0, c);
-  else if (dx === -1) G.quad([i, y0, j], [i, y0, j + 1], [i, y1, j + 1], [i, y1, j], -1, 0, 0, c);
-  else if (dz === 1) G.quad([i, y0, j + 1], [i + 1, y0, j + 1], [i + 1, y1, j + 1], [i, y1, j + 1], 0, 0, 1, c);
-  else G.quad([i + 1, y0, j], [i, y0, j], [i, y1, j], [i + 1, y1, j], 0, 0, -1, c);
+function sideTrap(G, i, j, dx, dz, b0, b1, t0, t1, c) {   // end 0 and end 1 of the cell's edge, as the old side() ordered them
+  if (dx === 1) G.quad([i + 1, b0, j + 1], [i + 1, b1, j], [i + 1, t1, j], [i + 1, t0, j + 1], 1, 0, 0, c);
+  else if (dx === -1) G.quad([i, b0, j], [i, b1, j + 1], [i, t1, j + 1], [i, t0, j], -1, 0, 0, c);
+  else if (dz === 1) G.quad([i, b0, j + 1], [i + 1, b1, j + 1], [i + 1, t1, j + 1], [i, t0, j + 1], 0, 0, 1, c);
+  else G.quad([i + 1, b0, j], [i, b1, j], [i, t1, j], [i + 1, t0, j], 0, 0, -1, c);
 }
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function cornerNorm(c0, vi, vj, out) {
+  const h0 = h[c0]; let nx = 0, ny = 0, nz = 0;
+  for (let dj = -1; dj <= 0; dj++) for (let di = -1; di <= 0; di++) {
+    const ni = vi + di, nj = vj + dj; if (!inb(ni, nj)) continue;
+    const nc = I(ni, nj); if (!smoothM[nc] || (LF.SM.breaks && Math.abs(h[nc] - h0) >= 4)) continue;
+    const o = nc * 4, y0 = cornerY[o], y1 = cornerY[o + 1], y2 = cornerY[o + 2], y3 = cornerY[o + 3];
+    nx += ((y0 - y1) + (y3 - y2)) * .5; ny += 1; nz += ((y2 - y1) + (y3 - y0)) * .5;
+  }
+  const inv = 1 / (Math.hypot(nx, ny, nz) || 1); out[0] = nx * inv; out[1] = ny * inv; out[2] = nz * inv;
+}
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], _cn = [0, 1, 0];
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   const c = I(i, j), k = kind[c], hh = h[c], w = isW(k), wy = k === K.BOG ? BOGY : WY;
+  const o = c * 4, y0 = cornerY[o], y1 = cornerY[o + 1], y2 = cornerY[o + 2], y3 = cornerY[o + 3];
   if (w) watS[c] = WG.quad([i, wy, j + 1], [i + 1, wy, j + 1], [i + 1, wy, j], [i, wy, j], 0, 1, 0, zero);
-  else topS[c] = TG.quad([i, hh, j + 1], [i + 1, hh, j + 1], [i + 1, hh, j], [i, hh, j], 0, 1, 0, zero);
+  else {
+    const s = topS[c] = TG.quad([i, y0, j + 1], [i + 1, y1, j + 1], [i + 1, y2, j], [i, y3, j], 0, 1, 0, zero);
+    if (smoothM[c]) { const no = s * 3;
+      cornerNorm(c, i, j + 1, _cn); TG.n[no] = _cn[0]; TG.n[no + 1] = _cn[1]; TG.n[no + 2] = _cn[2];
+      cornerNorm(c, i + 1, j + 1, _cn); TG.n[no + 3] = _cn[0]; TG.n[no + 4] = _cn[1]; TG.n[no + 5] = _cn[2];
+      cornerNorm(c, i + 1, j, _cn); TG.n[no + 6] = _cn[0]; TG.n[no + 7] = _cn[1]; TG.n[no + 8] = _cn[2];
+      cornerNorm(c, i, j, _cn); TG.n[no + 9] = _cn[0]; TG.n[no + 10] = _cn[1]; TG.n[no + 11] = _cn[2]; }
+  }
   for (const d of DIRS) {
-    const ni = i + d[0], nj = j + d[1], out = !inb(ni, nj);
-    if (w) { if (out) side(TG, i, j, d[0], d[1], 0, wy, wdeep); continue; }
-    let nb = 0; if (!out) { const nk = kind[I(ni, nj)]; nb = isW(nk) ? Math.floor(nk === K.BOG ? BOGY : WY) : h[I(ni, nj)]; }
-    const big = hh - nb >= 4 && !out;
-    for (let L = nb; L < hh; L++) {
-      const j0 = .93 + .14 * hash2(i * 3 + d[0] + L * 7, j * 5 + d[1]);
-      let cc = L < 3 ? deep : (hh - 1 - L === 0 && !big && k !== K.ROCK && k !== K.ROAD) ? dirt : big ? cliff[L % 3] : strata[L % 3];
-      side(TG, i, j, d[0], d[1], L, L + 1, [cc[0] * j0, cc[1] * j0, cc[2] * j0]);
+    const dx = d[0], dz = d[1], ni = i + dx, nj = j + dz, out = !inb(ni, nj);
+    if (w) { if (out) sideTrap(TG, i, j, dx, dz, 0, 0, wy, wy, wdeep); continue; }
+    const ty0 = dx === 1 ? y1 : dx === -1 ? y3 : dz === 1 ? y0 : y2, ty1 = dx === 1 ? y2 : dx === -1 ? y0 : dz === 1 ? y1 : y3;
+    let by0 = 0, by1 = 0, nbH = 0;
+    if (!out) { const nc = I(ni, nj), nk = kind[nc];
+      if (isW(nk)) { const nwy = nk === K.BOG ? BOGY : WY; if (ty0 <= nwy + .01 && ty1 <= nwy + .01) continue;   // sloped into the water
+        by0 = by1 = nbH = Math.floor(nwy); }
+      else { const no = nc * 4; nbH = h[nc];
+        by0 = dx === 1 ? cornerY[no] : dx === -1 ? cornerY[no + 2] : dz === 1 ? cornerY[no + 3] : cornerY[no + 1];
+        by1 = dx === 1 ? cornerY[no + 3] : dx === -1 ? cornerY[no + 1] : dz === 1 ? cornerY[no + 2] : cornerY[no]; } }
+    if (ty0 - by0 <= .005 && ty1 - by1 <= .005) continue;
+    if (by0 > ty0) by0 = ty0; if (by1 > ty1) by1 = ty1;   // (integration) where the edges cross, this side closes to a point; the neighbour draws the other end
+    const big = hh - nbH >= 4 && !out, L0 = Math.floor(Math.min(by0, by1)), L1 = Math.ceil(Math.max(ty0, ty1));
+    for (let L = L0; L < L1; L++) {
+      const sb0 = cl(L, by0, ty0), sb1 = cl(L, by1, ty1), st0 = cl(L + 1, by0, ty0), st1 = cl(L + 1, by1, ty1);
+      if (st0 - sb0 <= .001 && st1 - sb1 <= .001) continue;
+      const j0 = .93 + .14 * hash2(i * 3 + dx + L * 7, j * 5 + dz);
+      const cc = L < 3 ? deep : (L1 - 1 - L === 0 && !big && k !== K.ROCK && k !== K.ROAD) ? dirt : big ? cliff[L % 3] : strata[L % 3];
+      sideTrap(TG, i, j, dx, dz, sb0, sb1, st0, st1, [cc[0] * j0, cc[1] * j0, cc[2] * j0]);
     }
   }
 }
 const terrain = toMesh(TG, LF.patchLambert(new THREE.MeshLambertMaterial({ vertexColors: true })), true); terrain.receiveShadow = true; terrain.castShadow = true;
 const water = toMesh(WG, new THREE.MeshLambertMaterial({ vertexColors: true }), true); water.receiveShadow = true;
 const tCol = terrain.geometry.attributes.color, wCol = water.geometry.attributes.color;
+LF.terrainTris = TG.ix.length / 3;
 
 // ---------- the seasons as numbers
 const SNOW = [[0, .6], [.5, 0], [9.55, 0], [9.95, .14], [10.05, .5], [11.1, .55], [11.34, 1], [11.75, 1], [11.99, .62]];
@@ -514,7 +554,7 @@ let _wMaskInit = 0, _rfSh = null;
 function initWeatherMasks() {
   _wMaskInit = 1;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const c = I(i, j), hc = h[c], hS = j < N - 1 ? h[c + N] : hc, hN = j > 0 ? h[c - N] : hc, hE = i < N - 1 ? h[c + 1] : hc, hW = i > 0 ? h[c - 1] : hc;
+    const c = I(i, j), hc = LF.gy(i + .5, j + .5), hS = j < N - 1 ? LF.gy(i + .5, j + 1.5) : hc, hN = j > 0 ? LF.gy(i + .5, j - .5) : hc, hE = i < N - 1 ? LF.gy(i + 1.5, j + .5) : hc, hW = i > 0 ? LF.gy(i - .5, j + .5) : hc;
     const slope = cl(Math.max(0, hS - hc) * .32 + Math.max(0, hE - hc) * .22, 0, .85);
     frostSh[c] = cl(slope + cl(litter[c] * .85, 0, .65), 0, 1);
     frostPat[c] = cl(.55 * patch[c] + .30 * fbm(i * .21 + 17, j * .21 + 5) + .15 * rnd[c], 0, 1);
@@ -557,7 +597,7 @@ LF.paintTerrain = function (E) {
       case 6: { const f = fld[c]; let w = whc[f]; if (!w) w = whc[f] = kf(WH, (T - (hash2(f, 3) - .5) * .22 + 12) % 12); r = w[0] * v; g = w[1] * v; b = w[2] * v; soft = true; break; }
       case 7: r = cs[0] * v; g = cs[1] * v; b = cs[2] * v; soft = true; break;
       case 4: r = P.sand[0] * v; g = P.sand[1] * v; b = P.sand[2] * v; break;
-      case 16: r = lerp(P.rock[0], g0[0], .25) * v; g = lerp(P.rock[1], g0[1], .25) * v; b = lerp(P.rock[2], g0[2], .25) * v; break;
+      case 16: { const rt = LF.SM.smooth ? sst(.6, 1.8, slopeArr[c]) : 1; r = lerp(g0[0], lerp(P.rock[0], g0[0], .25), rt) * v; g = lerp(g0[1], lerp(P.rock[1], g0[1], .25), rt) * v; b = lerp(g0[2], lerp(P.rock[2], g0[2], .25), rt) * v; break; }   // (smooth ground) gentle rock tops read as grass
       case 5: r = P.road[0] * v; g = P.road[1] * v; b = P.road[2] * v; sn = sroad;
         if (candy > 0 && (flag[c] & F.RES) && r0 < .3) { const hue = r0 * 21; r = lerp(r, .5 + .5 * Math.sin(hue), candy); g = lerp(g, .5 + .5 * Math.sin(hue + 2.1), candy); b = lerp(b, .5 + .5 * Math.sin(hue + 4.2), candy); } break;
       case 12: r = P.pave[0] * v; g = P.pave[1] * v; b = P.pave[2] * v; sn = .5 + .5 * sroad; break;
@@ -670,7 +710,7 @@ LF.paintRoofs = function (E) {
 };
 
 // ---------- the land beyond the map: an apron runs out from the edge cells and sinks into the haze, so the world has no cut edge
-{ const P = [], pos = [], idx = [], yb = LF.WY - 1.5, cx = N / 2, hE = (i, j) => Math.max(h[I(Math.min(i, N - 1), Math.min(j, N - 1))], LF.WY - .2);
+{ const P = [], pos = [], idx = [], yb = LF.WY - 1.5, cx = N / 2, hE = (i, j) => Math.max(LF.gy(Math.min(i, N - 1) + .5, Math.min(j, N - 1) + .5), LF.WY - .2);
   for (let i = 0; i < N; i++) P.push([i, 0]); for (let j = 0; j < N; j++) P.push([N, j]); for (let i = N; i > 0; i--) P.push([i, N]); for (let j = N; j > 0; j--) P.push([0, j]);
   const M = P.length, RS = [[1, 0], [1.45, .7], [16, 1]];
   for (const r of RS) for (const p of P) { const y = hE(p[0], p[1]); pos.push(cx + (p[0] - cx) * r[0], lerp(y, yb, r[1]), cx + (p[1] - cx) * r[0]); }
@@ -746,7 +786,7 @@ trees.forEach((t, ti) => {
   }
 });
 // tufts in the open ground: a knot of small dark blocks, as in the stills of 《牛来》
-for (let c = 0; c < N * N; c++) { if (kind[c] !== K.GRASS || (flag[c] & (F.TOWN | F.NOTREE | F.GOLF | F.LAWN)) || rnd[c] < .975) continue; const i = c % N + .5, j = (c / N | 0) + .5, y = h[c];
+for (let c = 0; c < N * N; c++) { if (kind[c] !== K.GRASS || (flag[c] & (F.TOWN | F.NOTREE | F.GOLF | F.LAWN)) || rnd[c] < .975) continue; const i = c % N + .5, j = (c / N | 0) + .5, y = LF.gy(i, j);
   lf.push([i, y + .5, j, .3, 7 * 48, 1]); for (let q = 0; q < 4; q++) lf.push([i + Math.cos(q * 1.571 + c) * .27, y + .22 + (q % 2) * .12, j + Math.sin(q * 1.571 + c) * .27, .26, 7 * 48, 0]); }
 // bark with a grain and leaves with a speckle, instead of flat colour
 function grain(fn) { const cv = document.createElement('canvas'); cv.width = cv.height = 16; const g = cv.getContext('2d'), d = g.createImageData(16, 16); for (let k = 0; k < 256; k++) { const v = fn(k % 16, k >> 4); d.data[k * 4] = d.data[k * 4 + 1] = d.data[k * 4 + 2] = v; d.data[k * 4 + 3] = 255; } g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; return t; }
@@ -755,15 +795,18 @@ const box = new THREE.BoxGeometry(1, 1, 1), M4 = new THREE.Matrix4();
 const trunks = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial({ map: barkTex })), tr.length); trunks.castShadow = true;
 tr.forEach((t, k) => { M4.makeScale(t[3], t[4], t[5]); M4.setPosition(t[0], t[1], t[2]); trunks.setMatrixAt(k, M4); trunks.setColorAt(k, new THREE.Color(BARK[t[6]][0], BARK[t[6]][1], BARK[t[6]][2])); });
 scene.add(trunks);
-// boulders on the bluff: big rounded rocks, bluish in the shade
-{ const rk = []; for (let c = 0; c < N * N; c++) { if (!(flag[c] & F.SLOPE) || !(flag[c] & F.RIGHT) || rnd[c] > .016) continue; const i = c % N, j = c / N | 0, y = h[c], s = 1.2 + rnd[c] * 60;
-    rk.push([i + .5, y + s * .32, j + .5, s * 1.5, s * .7, s * 1.2], [i + .5 + .1 * s, y + s * .78, j + .45, s * .95, s * .5, s * .8]); }
-  const rm = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial({ map: barkTex })), Math.max(1, rk.length)); rk.forEach((r, k) => { M4.makeScale(r[3], r[4], r[5]); M4.setPosition(r[0], r[1], r[2]); rm.setMatrixAt(k, M4); rm.setColorAt(k, new THREE.Color(.5 + .06 * (k % 3), .48 + .05 * (k % 2), .6)); });
+// boulders on the bluff: big rounded rocks, bluish in the shade (smooth ground: 8-triangle stretched octahedra, flat shaded, Gemini 2 Dec)
+{ const rk = [], sm = !!(LF.SM && LF.SM.smooth), S4 = new THREE.Matrix4();
+  for (let c = 0; c < N * N; c++) { if (!(flag[c] & F.SLOPE) || !(flag[c] & F.RIGHT) || rnd[c] > .016) continue; const i = c % N, j = c / N | 0, y = LF.gy(i + .5, j + .5), s = 1.2 + rnd[c] * 60;
+    rk.push([i + .5, y + s * (sm ? .24 : .32), j + .5, s * 1.5, s * .7, s * 1.2, c * 1.7], [i + .5 + .1 * s, y + s * (sm ? .66 : .78), j + .45, s * .95, s * .5, s * .8, c * 2.9]); }
+  const bGeo = sm ? new THREE.OctahedronGeometry(.62, 0) : box;
+  const rm = new THREE.InstancedMesh(bGeo, LF.patchLambert(new THREE.MeshLambertMaterial({ map: barkTex, flatShading: sm })), Math.max(1, rk.length));
+  rk.forEach((r, k) => { if (sm) { M4.makeRotationY(r[6]); S4.makeScale(r[3], r[4], r[5]); M4.multiply(S4); } else M4.makeScale(r[3], r[4], r[5]); M4.setPosition(r[0], r[1], r[2]); rm.setMatrixAt(k, M4); rm.setColorAt(k, new THREE.Color(.5 + .06 * (k % 3), .48 + .05 * (k % 2), .6)); });
   rm.castShadow = true; rm.receiveShadow = true; scene.add(rm); }
 // fallen leaves: leaf-shaped flecks where the litter lies, drawn by the sky script's particle shader
 { const GLC = [0xd9502b, 0xdfa030, 0x9c4a2c, 0xe2a52e, 0xd6a840, 0xb9954a, 0xf0c92a, 0x8a6a45].map(C), gp = [], gc = [];
   for (let c = 0; c < N * N; c++) { if (LF.litter[c] < .3 || topS[c] < 0) continue; const i = c % N, j = c / N | 0, col = GLC[LF.litterType[c] % 8], nn = LF.litter[c] > .6 ? 2 : 1;
-    for (let q = 0; q < nn; q++) { const v = .94 + .1 * hash2(c, q + 9); gp.push(i + hash2(c, q + 3), h[c] + .14, j + hash2(c + 5, q)); gc.push(Math.min(1, col[0] * v), col[1] * v, col[2] * v); } }
+    for (let q = 0; q < nn; q++) { const v = .94 + .1 * hash2(c, q + 9); { const lx = i + hash2(c, q + 3), lz = j + hash2(c + 5, q); gp.push(lx, LF.gy(lx, lz) + .14, lz); } gc.push(Math.min(1, col[0] * v), col[1] * v, col[2] * v); } }
   LF.groundLeaves = { n: gp.length / 3, pos: new Float32Array(gp), col: new Float32Array(gc) }; }
 const leaves = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial({ map: leafTex })), lf.length); leaves.castShadow = true; leaves.receiveShadow = true;
 leaves.instanceMatrix.setUsage(THREE.DynamicDrawUsage); leaves.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(lf.length * 3), 3); leaves.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -784,8 +827,8 @@ LF.leafFall = T => pulse(T, 7.45, 8.5, .25) + pulse(T, 8.44, 8.62, .04) * .6;
 // ---------- corn rows and reeds
 const crops = [];
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = I(i, j), k = kind[c];
-  if (k === K.CORN) crops.push([i + .5, h[c], j + .5, 0, rnd[c], hash2(fld[c], 3), (i % 13) / 13]);
-  else if (k === K.REED && !(i >= 9 && i <= 22 && j >= 39 && j <= 48) && !(flag[c] & F.GOLF)) for (let q = 0; q < 2; q++) crops.push([i + .25 + .5 * hash2(i + q, j), h[c], j + .25 + .5 * hash2(i, j + q + 9), 1, hash2(i * 3 + q, j * 7), 0, 0]); }
+  if (k === K.CORN) crops.push([i + .5, LF.gy(i + .5, j + .5), j + .5, 0, rnd[c], hash2(fld[c], 3), (i % 13) / 13]);
+  else if (k === K.REED && !(i >= 9 && i <= 22 && j >= 39 && j <= 48) && !(flag[c] & F.GOLF)) for (let q = 0; q < 2; q++) { const rx = i + .25 + .5 * hash2(i + q, j), rz = j + .25 + .5 * hash2(i, j + q + 9); crops.push([rx, LF.gy(rx, rz), rz, 1, hash2(i * 3 + q, j * 7), 0, 0]); } }
 const cropM = new THREE.InstancedMesh(box, LF.patchLambert(new THREE.MeshLambertMaterial()), crops.length); cropM.castShadow = true; cropM.receiveShadow = true; cropM.frustumCulled = false;
 cropM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cropM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(crops.length * 3), 3); scene.add(cropM);
 const CH = [[0, 0], [1.95, 0], [2.5, .22], [3.5, .7], [4.13, 1], [5, 2.3], [5.5, 2.7], [7.2, 2.6], [11.9, 2.6]];

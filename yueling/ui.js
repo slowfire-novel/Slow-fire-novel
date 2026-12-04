@@ -24,6 +24,10 @@ const SH = [
 if (LF.kart) SH[1].splice(4, 0, [.485, (LF.kart.x0 + LF.kart.x1) / 2, LF.kart.z, 22, 20, 54, 0]);   // April: a look at the kart race between the match and the whirlwind
 const cam = { tx: 30, ty: 16, tz: 56, dist: 78, az: -20 * DEG, pol: 56 * DEG, lift: 0 }, goal = Object.assign({}, cam), target = new THREE.Vector3();
 function shot() {
+  if (LF.disaster && LF.disaster.camGoal) {   // (disasters, Gemini Neon) a disaster that is on brings the overview to it, and lets go when it passes
+    const d = LF.disaster.camGoal(time);
+    if (d) { goal.tx = d[0]; goal.tz = d[1]; goal.dist = d[2]; goal.az = (d[3] + Math.sin(time * .045) * 8) * DEG; goal.pol = d[4] * DEG; goal.lift = d[5] || 0; goal.ty = gy(goal.tx, goal.tz); return; }
+  }
   const L = SH[E.m]; let s = L[0]; for (const q of L) if (E.p >= q[0]) s = q;
   goal.tx = s[1]; goal.tz = s[2]; goal.dist = s[3]; goal.az = (s[4] + Math.sin(time * .045) * 9) * DEG; goal.pol = s[5] * DEG; goal.lift = s[6];
   for (const P of LF.people) if (P.a > .4) { goal.tx = P.pos.x; goal.tz = P.pos.z; goal.dist = P.k === 2 || P.k === 7 ? 34 : 44; goal.pol = 54 * DEG; goal.lift = 0; goal.ty = P.pos.y - 3.4; return; }
@@ -43,7 +47,7 @@ function setAuto(v) { auto = v; $('follow').setAttribute('aria-pressed', v); if 
 // ---------- pointer control: drag to turn, wheel or pinch to zoom, two fingers or right button to move
 const cv = renderer.domElement, ptr = new Map(); let downAt = null, pinch = 0;
 cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); if (ptr.size === 1) downAt = [e.clientX, e.clientY, performance.now()]; else { downAt = null; const a = [...ptr.values()]; pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); } });
+cv.addEventListener('pointerdown', e => { if (!LF.watch || e.pointerId !== LF.watch.PID) cv.setPointerCapture(e.pointerId);   /* (round 8) the 看一遍 ghost finger is not a real pointer */ ptr.set(e.pointerId, [e.clientX, e.clientY, e.button]); if (ptr.size === 1) downAt = [e.clientX, e.clientY, performance.now()]; else { downAt = null; const a = [...ptr.values()]; pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); } });
 cv.addEventListener('pointermove', e => {
   const q = ptr.get(e.pointerId); if (!q) return; const dx = e.clientX - q[0], dy = e.clientY - q[1]; q[0] = e.clientX; q[1] = e.clientY; if (LF.act) return;
   if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6) return;
@@ -57,8 +61,11 @@ function up(e) { const q = ptr.get(e.pointerId); ptr.delete(e.pointerId); pinch 
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptr.delete(e.pointerId); downAt = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); if (LF.act) return; if (auto) setAuto(false); cam.dist = cl(cam.dist * Math.exp(e.deltaY * .0012), 10, 260); }, { passive: false });
 const v3 = new THREE.Vector3();
+LF.tapHooks = LF.tapHooks || [];   // (art round) fn(x, y, raycaster) → true if it took the tap; asked before the people
+const tapRay = new THREE.Raycaster(), tapV2 = new THREE.Vector2();
 function tap(x, y) {
   const r = cv.getBoundingClientRect(); let best = null, bd = 1e9;
+  if (LF.tapHooks.length) { tapV2.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); tapRay.setFromCamera(tapV2, camera); for (const f of LF.tapHooks) { try { if (f(x, y, tapRay)) return; } catch (e) { console.warn(e); } } }
   for (const P of LF.people) { if (P.a < .3 || !P.sprite) continue; v3.copy(P.pos).project(camera); if (v3.z > 1) continue;
     const sx = (v3.x * .5 + .5) * r.width + r.left, sy = (-v3.y * .5 + .5) * r.height + r.top, rad = Math.max(26, P.r * (r.height / (2 * Math.tan(camera.fov * DEG / 2))) / camera.position.distanceTo(P.pos));
     const d = Math.hypot(sx - x, sy - y); if (d < rad * 1.25 && d < bd) { bd = d; best = P; } }
@@ -98,8 +105,13 @@ function buildList() {
 }
 let lastCap = '', lastM = -1;
 function hud() {
-  { const b = $('gymBtn'), gp = LF.gymEntryPrompt ? LF.gymEntryPrompt(target) : null, show = !!(gp && gp.show) && (!LF.act || LF.act.ride); if (b && b.hidden === show) b.hidden = !show; if (b && show && b.textContent !== gp.label) b.textContent = gp.label;
-    if (b && !show && LF.roomEntryPrompt) { const rp = LF.roomEntryPrompt(target), rs = !!(rp && rp.show) && (!LF.act || LF.act.ride); if (b.hidden === rs) b.hidden = !rs; b.dataset.room = rs ? rp.id : ''; if (rs && b.textContent !== rp.label) b.textContent = rp.label; } else if (b) b.dataset.room = ''; }   // (rooms) one pill for the gym and every other room
+  { const b0 = $('gymBtn'); let urg = null; if (b0 && LF.ctxPrompts && (!LF.act || LF.act.ride)) for (const f of LF.ctxPrompts) { const cp = f(target); if (cp && cp.show && cp.urgent) { urg = cp; break; } }   // (round 8) right at a 赋点 seat, 坐 takes the pill even beside a door
+    if (urg) { LF._ctx = urg; b0.hidden = false; b0.dataset.room = ''; if (b0.textContent !== urg.label) b0.textContent = urg.label; } else {
+  const b = $('gymBtn'), gp = LF.gymEntryPrompt ? LF.gymEntryPrompt(target) : null, show = !!(gp && gp.show) && (!LF.act || LF.act.ride); if (b && b.hidden === show) b.hidden = !show; if (b && show && b.textContent !== gp.label) b.textContent = gp.label;
+    if (b && !show && LF.roomEntryPrompt) { const rp = LF.roomEntryPrompt(target), rs = !!(rp && rp.show) && (!LF.act || LF.act.ride); if (b.hidden === rs) b.hidden = !rs; b.dataset.room = rs ? rp.id : ''; if (rs && b.textContent !== rp.label) b.textContent = rp.label; } else if (b) b.dataset.room = '';
+    { const g = $('gnd'), gv = !LF.inRoom && !LF.gym && !LF.act && !LF.sitActive; if (g && g.hidden === gv) g.hidden = !gv; }   // no reload in a game, a room, the gym or a seat
+    { const w = $('wind'), wv = !LF.inRoom && !LF.gym && (!LF.act || LF.act.ride) && !LF.sitActive; if (w && w.hidden === wv) w.hidden = !wv; if (w && LF.windGuide) w.style.opacity = LF.windGuide.active() ? '.55' : ''; }
+    LF._ctx = null; if (b && b.hidden && LF.ctxPrompts && LF.ctxPrompts.length && (!LF.act || LF.act.ride)) for (const f of LF.ctxPrompts) { const cp = f(target); if (cp && cp.show) { LF._ctx = cp; b.hidden = false; if (b.textContent !== cp.label) b.textContent = cp.label; break; } } } }   // (rooms) one pill for the gym and every other room; (round 8) then any other prompt, e.g. 坐 at a 赋点
   const m = E.m, md = D.months[m];
   if (m !== lastM) { lastM = m; $('ride').hidden = m >= 10; if (!LF.act) $('act').textContent = ACT[m][0]; styLabel(); $('mname').textContent = md.name + '宜' + md.yi; $('seal').textContent = md.yi; cells.forEach((c, k) => c.classList.toggle('on', k === m)); }
   const h = E.clock % 24, hh = Math.floor(h), mm = Math.floor((h - hh) * 60), br = BRANCH[Math.floor(((h + 1) % 24) / 2)];
@@ -121,33 +133,36 @@ function paints(force) {
   if (force || s === 0) LF.paintTerrain(E); if (force || s === 1) LF.paintTrees(E); if (force || s === 2) LF.paintCrops(E);
   if (force || s === 3) LF.paintWater(E, time); if (force || s === 4) { LF.paintWindows(E); LF.paintRoofs(E); } if (force || s === 5) LF.paintMush(E);
 }
-function endAct() { if (!LF.act) return; if (LF.act.gym) { LF.exitGym(false); return; } if (LF.act.room) { LF.exitRoom(false); return; } /* leaving the gym goes back out through its door */ const rideOn = !!LF.act.ride, rd = LF.rider; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); $('hud').textContent = ''; $('pad').hidden = true; padOn = false; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas);
+function endAct() { if (!LF.act) return; if (LF.act.gym) { LF.exitGym(false); return; } if (LF.act.room) { LF.exitRoom(false); return; } /* leaving the gym goes back out through its door */ const rideOn = !!LF.act.ride, rd = LF.rider; LF.act = null; LF.fp = null; LF.fpRoll = 0; g.down = false; g.rel = g.tap = null; gid = -1; press('act', false); document.body.classList.remove('fp'); if (LF.gameKit) LF.gameKit.clear(); $('hud').style.top = ''; $('hud').textContent = ''; $('pad').hidden = true; padOn = false; $('act').textContent = ACT[Math.floor(T)][0]; camera.near = 1; resize(); setPlay(actWas);
   if (rideOn) { document.body.classList.remove('ride'); $('gauge').hidden = $('mini').hidden = $('stick').hidden = true; for (const k in LF.keys) LF.keys[k] = false; LF.rider = null;   // the scooter stays where you stopped, and the camera comes down to look at it
     if (rd) { LF.scoot.mine = { x: rd.x, z: rd.z, y: rd.y, hd: rd.hd }; setAuto(false); cam.tx = rd.x; cam.tz = rd.z; cam.ty = rd.y; cam.dist = 24; cam.pol = 58 * DEG; cam.lift = 0; cam.az = Math.atan2(-Math.cos(rd.hd), -Math.sin(rd.hd)); } }
   else setAuto(true); dirty = true; }
 function step(dt) {
   time += dt;
+  if (LF.preStep) for (const f of LF.preStep) { try { f(E, dt, time); } catch (e) { console.warn(e); } }   // (round 8) input that must land before the game reads it (the 看一遍 ghost finger)
   if (LF.act) { const A = LF.act; A.dt = Math.min(dt, .05); A.t += A.dt; A.st += A.dt; if (g.down) g.t += A.dt; if (!A.look) { lookY *= .86; lookP *= .86; }
     if (A.t > A.dur || (!A.ride && !A.gym && !A.room && Math.floor(T) !== A.m)) endAct(); else if (A.clock) T = A.m + LF.pOfClock(A.clock); }
   if (recOn && !recA.paused && recA.readyState >= 1 && !scrub) { const a = recA.currentTime; let m = 0; while (m < 11 && a >= REC[m + 1]) m++;   // the reading leads: the preface over a March morning, the coda over a February evening
     T = a < REC[0] ? .3 + .06 * a / REC[0] : a >= REC[12] ? Math.min(11.72, 11.62 + (a - REC[12]) * .001) : Math.min(m + .9999, m + (a - REC[m]) / (REC[m + 1] - REC[m])); dirty = dirty || frame % 6 === 0; }
-  else if (playing && !scrub) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
+  else if (playing && !scrub && !LF.sitHold) { const m = Math.floor(T), p = T - m; let on = 0; for (const P of LF.people) if (P.d.m === m) on = Math.max(on, LF.pulse(p, P.d.p0, P.d.p1, .02));   // the clock slows while one of the eleven is on stage
     T = (T + dt * LF.lerp(1.14, .55, on) / SPEEDS[speedIx][1]) % 12; }
-  sound(dt);
-  LF.env(T); if (LF.paintApply) LF.paintApply(T, LF.inRoom || LF.gym);
+  sound(dt); sliceStep(dt);
+  LF.env(T); if (LF.disaster) LF.disaster.applyEnv(E, dt); if (LF.paintApply) LF.paintApply(T, LF.inRoom || LF.gym);   // (disasters) a disaster raises the weather after the month sets it
   if (LF.inRoom) { LF.roomApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside one of the other rooms: only the room, in the rooms' own scene
   else if (LF.gym) { LF.gymApplyEnv(pxScale); LF.beginLayers(); if (LF.act) LF.runAct(); LF.endLayers(); }   // inside the climbing gym: only the room is drawn, in its own scene
-  else { moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); if (LF.gymDrawOutsideDoor) LF.gymDrawOutsideDoor(target); if (LF.drawOutsideRooms) LF.drawOutsideRooms(target); LF.endLayers(); }
+  else { moveCam(dt); LF.applyEnv(time, target, pxScale); LF.beginLayers(); LF.life(time, target); if (LF.gymDrawOutsideDoor) LF.gymDrawOutsideDoor(target); if (LF.drawOutsideRooms) LF.drawOutsideRooms(target); if (LF.outdoorDraw) for (const f of LF.outdoorDraw) { try { f(E, time, target); } catch (e) { console.warn(e); } } LF.endLayers(); }
   if (LF.gymStepFade) LF.gymStepFade(dt); if (LF.roomStepFade) LF.roomStepFade(dt); if (LF.roomAudio && AC && LF.roomAudio.update) { if (!LF.roomAudioOn && LF.roomAudio.init) { LF.roomAudio.init(AC); LF.roomAudioOn = true; } LF.roomAudio.update(dt, E, LF.activeRoomId, LF.roomState ? LF.roomState.doorAng : 0); } if (LF.gymAudio && AC) { if (!LF.gymAudioOn) { LF.gymAudio.init(AC); LF.gymAudioOn = true; } LF.gymAudio.update(dt, E, LF.gym, LF.gymState ? LF.gymState.doorAng : 0); }
   { const v = $('gymVeil'), f = Math.max(LF.gymFade || 0, LF.roomFade || 0); if (v) v.style.opacity = f > .005 ? f.toFixed(3) : '0'; }
   paints(dirty); dirty = false; if (LF.act && LF.fp) { const f = LF.fp, dx = f[3] - f[0], dy = f[4] - f[1], dz = f[5] - f[2], yaw = Math.atan2(dz, dx) + lookY, pit = cl(Math.atan2(dy, Math.hypot(dx, dz)) + lookP, -1.5, 1.5);   // the eye of the one doing it; a drag turns the head
-    camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[0] + Math.cos(yaw) * Math.cos(pit), f[1] + Math.sin(pit), f[2] + Math.sin(yaw) * Math.cos(pit)); if (LF.fpRoll) camera.rotateZ(LF.fpRoll); { const fw = (innerWidth < innerHeight ? 80 : 64) + (LF.fpFov || 0); if (Math.abs(camera.fov - fw) > .25) { camera.fov = fw; camera.updateProjectionMatrix(); } }
+    camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[0] + Math.cos(yaw) * Math.cos(pit), f[1] + Math.sin(pit), f[2] + Math.sin(yaw) * Math.cos(pit)); if (LF.fpRoll) camera.rotateZ(LF.fpRoll); { const fw = (innerWidth < innerHeight ? 80 : 64) + (LF.fpFov || 0); if (Math.abs(camera.fov - fw) > .25) { camera.fov = fw; camera.updateProjectionMatrix(); } } camera.updateMatrixWorld(); (LF.fpSnap || (LF.fpSnap = new THREE.PerspectiveCamera())).copy(camera);
     const A = LF.act; if (!!A.pad !== padOn) { padOn = !!A.pad; $('pad').hidden = !padOn; } if (A.pad) { $('paddot').style.left = (50 + 46 * A.pad.cx) + '%'; $('paddot').style.top = (50 - 46 * A.pad.cy) + '%'; { const pv = Math.round(100 * A.pad.pw); if (pv !== padPw) { padPw = pv; $('pad').style.setProperty('--pw', pv); } } if (!!A.pad.on !== padLit) { padLit = !!A.pad.on; $('pad').classList.toggle('on', padLit); } }
-    if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || (A.ride ? '滑板车' : ACT[A.m][0])) + ' ×'; } if (A.ride) rideUI(A); }
+    if (A.hud !== hudWas) { hudWas = A.hud; $('hud').textContent = A.hud; } if (A.hint !== hintWas) { hintWas = A.hint; $('act').textContent = (A.hint || (A.ride ? '滑板车' : (A.kind && KIND_NAME[A.kind]) || ACT[A.m][0])) + ' ×'; } if (A.ride) rideUI(A); }
+  for (const f of LF.onFrame) { try { f(E, dt, time); } catch (e) { console.warn(e); } }   // (round 8) per-frame hooks: the speakers, the 赋点, the 引路风
   g.rel = g.tap = null; draw(); frame++; if (frame % 10 === 0) hud();
 }
 function loop(now) {
-  const dt = Math.min(.1, (now - last) / 1000); last = now; step(dt);
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  try { step(dt); } catch (e) { if (!loop.errs) loop.errs = {}; const k = String(e && e.message); if (!loop.errs[k]) { loop.errs[k] = 1; console.error('frame error (the world keeps running)', e); } }   // (fix, 2 Dec) one bad frame must not stop the page: before this, any throw ended the loop and the world froze
   if (stage < 2 && !document.hidden) { acc += dt; cnt++; if (cnt === 100) { const avg = acc / cnt; if (avg > .036) { if (stage === 0) { LF.setShadows(false); px = Math.min(px, 1.25); styleOn = false; LF.paintOn = false; press('sty', false); styLabel(); } else px = 1; resize(); } stage++; acc = 0; cnt = 0; } }
   requestAnimationFrame(loop);
 }
@@ -249,6 +264,7 @@ const SFX = { thud: v => { tone(150, 55, .16, .5 * v); nz('lowpass', 500, 120, .
   match: v => nz('bandpass', 5000, 2500, .22, .28 * v, 2), scrape: v => nz('bandpass', 1800, 1100, .16, .22 * v, 3), rustle: v => nz('bandpass', 4200, 2600, .35, .3 * v, 1.5), cheer: v => nz('bandpass', 700, 1500, 1.3, .3 * v, .6, .3), net: v => nz('bandpass', 1500, 600, .25, .3 * v),
   laugh: v => { for (let k = 0; k < 4; k++) later(k * 110, () => tone(600 + k * 70, 480 + k * 50, .09, .07 * v)); }, whistle: v => tone(2850, 2950, .32, .12 * v), flap: v => { for (let k = 0; k < 4; k++) later(k * 90, () => nz('lowpass', 900, 500, .05, .25 * v)); },
   conk: v => { tone(1700, 2100, .09, .12 * v); later(120, () => tone(2300, 2300, .07, .12 * v)); later(230, () => { for (let k = 0; k < 9; k++) later(k * 32, () => tone(3100 + (k % 2) * 380, 3100, .03, .1 * v)); }); },   // the red-winged blackbird's conk-la-ree
+  siren: v => { tone(420, 880, 1.7, .045 * v, 'triangle'); later(1700, () => tone(880, 420, 1.7, .045 * v, 'triangle')); },   // (disasters) the tornado siren's rise and fall
   check: v => tone(2600, 1900, .045, .14 * v), door: v => tone(140, 90, .2, .3 * v),
   ring: v => { tone(2380, 2360, .45, .1 * v); tone(3570, 3560, .3, .035 * v); later(150, () => { tone(2380, 2360, .55, .1 * v); tone(3570, 3560, .35, .035 * v); }); },   // a thumb bell, twice
   wood: v => tone(520, 190, .09, .36 * v, 'triangle'),   // a ball off a trunk
@@ -271,17 +287,103 @@ function sound(dt) {
   else chirpAt = time + .5;
 }
 $('snd').onclick = () => { sndOn = !sndOn; if (sndOn && !AC) sndInit(); if (AC) AC[sndOn ? 'resume' : 'suspend'](); press('snd', sndOn); };
-$('rec').onclick = () => { recOn = !recOn; press('rec', recOn); if (!recOn) { recA.pause(); return; }
+$('rec').onclick = () => { if (slice) LF.recSliceStop(); recOn = !recOn; press('rec', recOn); if (!recOn) { recA.pause(); return; }
   if (!recA.src) recA.src = REC_URL; const t0 = recAt(T); if (recA.readyState >= 1) recA.currentTime = t0; else recA.addEventListener('loadedmetadata', () => { recA.currentTime = t0; }, { once: true });
   recA.play().catch(() => { recOn = false; press('rec', false); $('rec').textContent = '朗诵打不开'; }); setPlay(true); };
 recA.addEventListener('ended', () => { recOn = false; press('rec', false); });
+// (round 8) hooks for the speakers, the 赋点 and the 引路风: the sound context, whether sound is on, and a slice of the recitation that plays without driving the clock
+let slice = null;
+LF.AC = () => AC; LF.sndOn = () => sndOn; LF.recPlaying = () => !recA.paused && (recOn || !!slice); LF.recOn = () => recOn || !!slice;
+LF.onFrame = LF.onFrame || [];
+LF.recSliceStop = function () { if (!slice) return; const s = slice; slice = null; recA.pause(); if (s.onEnd) { try { s.onEnd(true); } catch (e) { console.warn(e); } } };
+LF.recSlice = function (t0, t1, cues, onLine, onEnd) {
+  if (slice) LF.recSliceStop();
+  if (recOn) { recOn = false; press('rec', false); }
+  if (!recA.src) recA.src = REC_URL;
+  slice = { t0: t0, t1: t1, cues: (cues || []).slice().sort((a, b) => a.t - b.t), k: 0, onLine: onLine, onEnd: onEnd };
+  const go = () => { if (!slice) return; recA.currentTime = t0; recA.play().catch(() => LF.recSliceStop()); };
+  if (recA.readyState >= 1) go(); else recA.addEventListener('loadedmetadata', go, { once: true });
+  return true;
+};
+function sliceStep(dt) {   // if the reading cannot play (no sound allowed, still loading), the lines keep their own time after a moment
+  if (!slice) return; const s = slice, live = recA.readyState >= 1 && !recA.paused; s.vt = (s.vt || 0) + (live ? 0 : dt);
+  if (!live && s.vt < 1.5) return; const a = live ? recA.currentTime : s.t0 + (s.vt - 1.5);
+  while (s.k < s.cues.length && a >= s.cues[s.k].t - .05) { const c = s.cues[s.k]; s.k++; if (s.onLine) { try { s.onLine(c.text, s.k - 1); } catch (e) { console.warn(e); } } }
+  if (a >= s.t1) { slice = null; recA.pause(); if (s.onEnd) { try { s.onEnd(false); } catch (e) { console.warn(e); } } }
+}
 // ---------- one thing to do in each month besides watching: [label, camera x, z, distance, azimuth, polar, look-up, seconds, hour of the day]
 const ACT = [['惊鸟', 15], ['踢球', 14.5], ['抛帽', 15], ['聚萤', 21.5], ['漂流', 14], ['催菌', 10.5], ['挥杆', 8.1], ['生火', 15.5], ['观星', 22.5], ['呵气', 20.5], ['拨烬', 7.5], ['滑橇', 13]];
 let actWas = false, hudWas = null, hintWas = null, padOn = false, padLit = false, padPw = -1;
-$('act').onclick = () => { if (LF.act) { endAct(); return; } const m = Math.floor(T), a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(a[1]), true); setAuto(false);
+// second games keep their own hour of the day (the hunt is in the afternoon, before June's storm)
+const KIND_CLOCK = LF.kindClock = { hunt: 15.5, kart: 14, barrel: 18.5 };
+const KIND_NAME = LF.kindName = { ski: '滑雪', sled: '滑橇', kart: '赛车', hunt: '猎鸽', barrel: '绕桶', tornado: '避风', flood: '筑堤', hail: '护檐', fire: '截火', blizzard: '铲雪' };   // the act pill names the second game, not the month's first
+function startAct(m, kind) { const a = ACT[m]; actWas = playing; jump(m + LF.pOfClock(kind && KIND_CLOCK[kind] !== undefined ? KIND_CLOCK[kind] : a[1]), true); setAuto(false);
   g.down = false; g.rel = g.tap = null; gid = -1; lookY = lookP = 0; hudWas = hintWas = null;
-  LF.act = { m: m, t: 0, dt: 0, s: 0, st: 0, dur: 60, look: true, hint: '', hud: '', clock: 0 }; setPlay(false); press('act', true);
-  camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp'); };
+  LF.act = { m: m, t: 0, dt: 0, s: 0, st: 0, dur: 60, look: true, hint: '', hud: '', clock: 0 }; if (kind) LF.act.kind = kind; setPlay(false); press('act', true);
+  camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp'); if (LF.gameKit) LF.gameKit.begin(LF.act); }
+LF.startAct = startAct;   // (round 8) a game can be started by kind, e.g. startAct(11, 'ski')
+$('act').onclick = () => { if (LF.act) { endAct(); return; } const m = Math.floor(T); if (LF.actPicker && LF.actPicker(m)) return; startAct(m); };
+// (Gemini Neon, ski round 1, Part 4) February: the act button offers 滑橇 or 滑雪
+// ---------- February two-chip act picker: 滑橇 vs. 滑雪 (Part 4)
+function initFebPicker() {
+  if (initFebPicker._done) return;
+  initFebPicker._done = true;
+
+  const actBtn = document.getElementById('act');
+  const pop = document.createElement('div');
+  pop.id = 'feb-act-picker';
+  pop.style.cssText = [
+    'position:fixed', 'z-index:45', 'display:none', 'gap:6px', 'padding:5px',
+    'border-radius:12px', 'background:transparent'
+  ].join(';');
+
+  // (round 8, generalised) each month with a second game offers two chips; a chip shows only once its game exists in LF.actKinds (acts.js)
+  const PICKS = LF.actPicks = { 11: [['滑橇', 'sled'], ['滑雪', 'ski']], 1: [['踢球', null], ['赛车', 'kart']], 3: [['聚萤', null], ['猎鸽', 'hunt']], 4: [['漂流', null], ['绕桶', 'barrel']] };
+  const ready = (m) => { const p = PICKS[m]; return !!p && p.every(([, k]) => !k || k === 'sled' || !!(LF.actKinds && LF.actKinds[k])); };
+  const mkChip = (m, label, kind) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.className = 'btn';   // (integration) the toolbar's own paper pill
+    b.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); });
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      hide();
+      if (typeof LF.startAct === 'function') LF.startAct(m, kind || undefined);
+    });
+    return b;
+  };
+  const fill = (m) => { pop.textContent = ''; for (const [label, kind] of PICKS[m]) pop.appendChild(mkChip(m, label, kind)); };
+  document.body.appendChild(pop);
+
+  const isOpen = () => pop.style.display === 'flex';
+  const hide = () => { pop.style.display = 'none'; };
+  const show = () => {
+    if (!actBtn) return;
+    const r = actBtn.getBoundingClientRect();
+    pop.style.display = 'flex';
+    const pw = pop.offsetWidth || 126;
+    const left = cl(r.left + r.width * 0.5 - pw * 0.5, 8, (window.innerWidth || 390) - pw - 8);
+    const top = Math.max(8, r.top - (pop.offsetHeight || 38) - 8);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  };
+
+  LF.actPicker = (m) => {
+    if (!ready(m) || !actBtn) { hide(); return false; }
+    if (isOpen()) { hide(); return true; }
+    fill(m); show();
+    return true;
+  };
+
+  document.addEventListener('pointerdown', (ev) => {
+    if (!isOpen()) return;
+    if (pop.contains(ev.target) || (actBtn && actBtn.contains(ev.target))) return;
+    hide();
+  }, true);
+  window.addEventListener('resize', () => { if (isOpen()) show(); });
+}
+initFebPicker();
 // gestures while taking part. LF.g holds what the hand is doing: down, how far it has dragged (as a fraction of the screen's short side), how long it has held,
 // and for one frame after it lifts either a tap (where) or a release (the whole drag). acts.js reads these; a drag also turns the head when the scene allows it
 const g = LF.g = { down: false, x: 0, y: 0, dx: 0, dy: 0, t: 0, moved: 0, rel: null, tap: null, px0: 0, py0: 0, path: [] }; let gid = -1, gx0 = 0, gy0 = 0, gpx = 0, gpy = 0, lookY = 0, lookP = 0;
@@ -340,7 +442,9 @@ LF.startRide = (x, z, hd) => { LF.scoot.mine = null; const best = { x: x, z: z, 
   LF.act = { m: Math.floor(T), ride: true, from: best, t: 0, dt: 0, s: 0, st: 0, dur: 1e9, look: false, hint: '', hud: '', clock: E.clock }; setPlay(false); press('act', true);
   camera.fov = innerWidth < innerHeight ? 80 : 64; camera.near = .1; camera.updateProjectionMatrix(); document.body.classList.add('fp', 'ride'); };
 LF.toast = msg => { const h = $('hud'); h.textContent = msg; setTimeout(() => { if (!LF.act && h.textContent === msg) h.textContent = ''; }, 2600); };
-$('gymBtn').onclick = () => { const id = $('gymBtn').dataset.room; if (id) roomIn(id, LF.act && LF.act.ride ? 'scooter' : 'overview'); else gymIn(LF.act && LF.act.ride ? 'scooter' : 'overview'); };
+$('wind').onclick = () => { if (LF.windGuide) LF.windGuide.trigger(E); };   // (round 8) 引路风
+LF.ctxPrompts = LF.ctxPrompts || [];   // (round 8) fn(target) → {show, label, onClick}
+$('gymBtn').onclick = () => { if (LF._ctx && LF._ctx.onClick) { const c = LF._ctx; LF._ctx = null; c.onClick(); return; } const id = $('gymBtn').dataset.room; if (id) roomIn(id, LF.act && LF.act.ride ? 'scooter' : 'overview'); else gymIn(LF.act && LF.act.ride ? 'scooter' : 'overview'); };
 $('cgym').onclick = () => { closeModal(); if (cardRoom) roomIn(cardRoom, 'medallion'); else gymIn('medallion'); };
 // (rooms) the same way into any other room: the scooter is parked, the clock held, the eye goes first person
 function roomIn(id, src) {
@@ -458,6 +562,7 @@ let styleOn = true; LF.paintOn = styleOn; press('sty', true);   // (round 7) the
 function draw() {
   const activeScene = LF.inRoom && LF.roomScene ? LF.roomScene : LF.gym && LF.gymScene ? LF.gymScene : scene;
   const isIndoor = activeScene !== scene;
+  if (LF.feijing && !isIndoor) LF.feijing.update(LF.E, LF.skyHide);   // (sky round 1) the 飞镜 renders its small mirror before the main pass
 
   if (!styleOn) {
     renderer.render(activeScene, camera);
@@ -496,6 +601,9 @@ $('sty').onclick = () => {
   press('sty', styleOn);
   styLabel();
 };
+{ const gBtn = $('gnd');   // (smooth ground, Gemini 2 Dec) 地形：顺 / 方 — the choice is kept and the page reloads
+  if (gBtn) { const isSm = LF.groundMode !== 'classic'; gBtn.textContent = isSm ? '地形：顺' : '地形：方'; press('gnd', isSm);
+    gBtn.onclick = () => { try { localStorage.setItem('lf.ground', isSm ? 'classic' : 'smooth'); } catch (e) {} location.reload(); }; } }
 LF.api = { endAct: endAct, get time() { return time; }, jump: (t, a) => { jump(t); if (a === false) setAuto(false); }, step: step, cam: cam, setAuto: setAuto, get T() { return T; }, setPlay: setPlay, openPerson: k => openPerson(LF.people[k]), draw: () => draw(), hud: () => hud(), gymIn: src => gymIn(src), roomIn: (id, src) => roomIn(id, src) };
 LF.loadPortraits(buildList);
 LF.env(T); shot(); Object.assign(cam, goal); step(.016); hud();
