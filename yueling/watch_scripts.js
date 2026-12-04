@@ -193,7 +193,7 @@
       let p;
       if (g.club === 3) { const v = Math.sqrt(2 * 1.15 * Math.max(.2, d)); p = Math.min(.94, Math.max(.16, Math.pow(Math.max(.06, (v - .55) / 3.65), 1 / 1.15))); }
       else { const maxC = g.club === 0 ? 20.5 : g.club === 1 ? 14.5 : 8.8; p = Math.min(.92, Math.max(.3, (d / maxC - .28) / .72)); }
-      const S = Math.min(innerWidth, innerHeight), dy = p * .32 * S / innerHeight;
+      const S = Math.min(innerWidth, innerHeight), dy = p * (LF.golfUI && LF.golfUI.full ? LF.golfUI.full(.74 * innerHeight) : .32) * S / innerHeight;   // (4 Dec) the same full-pull length the game uses
       st.dur = .52 + .36 * p;
       return [[.5, .74], [.5, .74 + dy * .7], [.5, .74 + dy]];
     };

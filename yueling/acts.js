@@ -1522,6 +1522,7 @@ LF.golfUI = (() => {
 let root = null, lastTick = 0, raf = 0, cb = {};
 const pad = { down: false, id: -1, x0: 0, y0: 0, dx: 0, dy: 0, t0: 0, t: 0, rel: null };
 let scoutHeld = false, clubEls = [], ringEl = null, dotEl = null, pickerEl = null, gridEl = null;
+let full = y0px => 0.30;
 
 function mount() {
 if (root) return;
@@ -1532,7 +1533,7 @@ st.textContent = `
 #gUI .btn.on{background:rgba(232,188,78,.88);color:#181a14;border-color:#fff5c2;font-weight:700}
 #gUI .btn.dis{opacity:.32;pointer-events:none}
 #gClubs{position:absolute;left:12px;bottom:20px;display:flex;flex-direction:column;gap:7px}
-#gPad{pointer-events:auto;position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 38% 35%,#fff,#d8dcd4 68%,#9ea59a);box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 2px rgba(255,255,255,.6);touch-action:none}
+#gPad{pointer-events:auto;position:absolute;left:50%;bottom:calc(clamp(96px,30vmin,132px) - 22px);transform:translateX(-50%);width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 38% 35%,#fff,#d8dcd4 68%,#9ea59a);box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 2px rgba(255,255,255,.6);touch-action:none}
 #gRing{position:absolute;inset:-10px;border-radius:50%;border:3px solid rgba(255,255,255,.35);transform:scale(.85);opacity:0;transition:border-color .06s}
 #gDot{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#f2b632;opacity:0}
 #gScout{position:absolute;right:14px;bottom:28px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0;font-size:15px}
@@ -1555,6 +1556,10 @@ clubsBox.appendChild(b); return b;
 const padEl = root.querySelector('#gPad');
 ringEl = root.querySelector('#gRing'); dotEl = root.querySelector('#gDot');
 const shortSide = () => Math.min(window.innerWidth || 390, window.innerHeight || 760);
+// (fix, 4 Dec) the pull that gives full power, as a fraction of the short side: 96–132 px, and never more than the room below the press point.
+// Before, full power took 0.32 of the short side (125 px on a phone, 256 px in a desktop window) while the pad sat 57 px above the bottom edge,
+// so a pull on the pad stopped at 45% power on a phone and 22% on a desktop: the wood went 12 and 9 of its 21.
+full = y0px => { const s = shortSide(), room = (window.innerHeight || 760) - y0px - 10; return Math.max(44, Math.min(Math.max(96, Math.min(132, 0.30 * s)), room)) / s; };
 padEl.addEventListener('pointerdown', e => {
 e.stopPropagation(); e.preventDefault(); padEl.setPointerCapture(e.pointerId);
 pad.down = true; pad.id = e.pointerId; pad.x0 = e.clientX; pad.y0 = e.clientY;
@@ -1619,7 +1624,7 @@ dotEl.style.transform = `translate(${(Math.max(-1, Math.min(1, state.dx * 7)) * 
 function consumeRel() { const r = pad.rel; pad.rel = null; return r; }
 function hide() { if (root) { root.style.display = 'none'; pickerEl.style.display = 'none'; } scoutHeld = false; pad.down = false; pad.rel = null; }
 function bind(handlers) { cb = handlers || {}; }
-return { bind, setHoles, sync, hide, pad, consumeRel, get scout() { return scoutHeld; } };
+return { bind, setHoles, sync, hide, pad, consumeRel, full: y0px => full(y0px), get scout() { return scoutHeld; } };
 })();
 
 
@@ -1763,11 +1768,12 @@ if (u >= 1) { g.demoShot++; go(1); sfx('swish', g.club === 3 ? 0.35 : 0.8); }
 const pyN = GS.py0 > 1.5 ? GS.py0 / (window.innerHeight || 760) : GS.py0;
 const onPad = LF.golfUI.pad.down;
 const lowCanvas = !onPad && GS.down && pyN > 0.58;
+const fullN = LF.golfUI.full((onPad || padRel) ? LF.golfUI.pad.y0 : pyN * (window.innerHeight || 760));   // (fix, 4 Dec) a full pull always fits on the screen
 if (onPad || lowCanvas) {
 pulling = true; g.aimDrag = false;
 const dy = onPad ? LF.golfUI.pad.dy : GS.dy, dx = onPad ? LF.golfUI.pad.dx : GS.dx;
 g.holdT = onPad ? LF.golfUI.pad.t : GS.t;
-const wantP = cl(dy / 0.32, 0, 1);
+const wantP = cl(dy / fullN, 0, 1);
 g.pw += (wantP - g.pw) * Math.min(1, dt * 16);
 g.dx += (cl(dx, -0.22, 0.22) - g.dx) * Math.min(1, dt * 16);
 const dtT = g.holdT - P.sweetTime(g.pw);
@@ -1784,7 +1790,7 @@ g.aimDrag = false; g.pw *= Math.exp(-dt * 8);
 swingPose = g.pw;
 const rel = padRel || (REL && pyN > 0.58 ? { dx: REL.dx, dy: REL.dy, t: g.holdT } : null);
 if (rel && rel.dy > 0.045) {
-g.pw = cl(rel.dy / 0.32, 0.12, 1); g.dx = cl(rel.dx, -0.22, 0.22); g.holdT = rel.t || g.holdT;
+g.pw = cl(rel.dy / fullN, 0.12, 1); g.dx = cl(rel.dx, -0.22, 0.22); g.holdT = rel.t || g.holdT;
 A.hint = ''; go(1); sfx('swish', g.club === 3 ? 0.35 : 0.8);
 }
 }
