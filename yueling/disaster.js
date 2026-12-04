@@ -225,16 +225,17 @@ function tornadoWorld(env, str, t, time) {   // (damage pass, Gemini Neon) a dam
     }
   }
 
-  // (integration) roofs torn open on three real buildings on the track (found by raycast: centre x, z, roof height over the ground, width, depth)
-  const roofs = [[59.5, 65.5, 6.3, 6.4, 2.6], [61.5, 74.5, 4.8, 6.0, 4.2], [77.5, 69.5, 6.3, 9.0, 2.6]];
+  // (integration) roofs torn open on three real buildings on the track: centre x, z, height over the ground, width, depth, tilt, then where the torn sheets land.
+  // (4 Dec, the restyled halls) hall w1's damage is now on its solar canopy, hall w2's on its penthouse, and the north hall's lies on the south slope of its gable (tilt 0.695 = that slope).
+  const roofs = [[59.5, 65.5, 7.3, 6.4, 2.6, 0, 64.9, 67.1, 63.9, 62.8], [60.9, 74.4, 5.56, 4.4, 2.8, 0, 66.7, 76.1, 65.7, 71.0], [75.52, 71.11, 7.085, 9.0, 2.2, 0.695, 84.2, 71.1, 83.2, 66.8]];
   for (let i = 0; i < roofs.length; i++) {
-    const [bx, bz, H, w, d] = roofs[i];
+    const [bx, bz, H, w, d, tilt, s1x, s1z, s2x, s2z] = roofs[i];
     if (fx < bx - 1.0) continue;
-    const by = gy(bx, bz);
-    M.box(bx + w * 0.22, by + H + 0.13, bz, w * 0.5, 0.16, d * 0.86, [.11, .11, .12]);   // the dark open attic where the panels went (sits just above the roof top so it shows)
-    for (let r = 0; r < 4; r++) M.box(bx + w * 0.02 + r * w * 0.13, by + H + 0.27, bz, 0.18, 0.16, d * 0.92, [.72, .58, .38]);   // pale rafters showing
-    M.box(bx + w * 0.5 + 2.2, by + 0.10, bz + 1.6, 2.3, 0.09, 1.5, [.58, .24, .19], 0.5);   // torn roof sheets on the ground nearby
-    M.box(bx + w * 0.5 + 1.2, by + 0.10, bz - d * 0.5 - 1.4, 1.9, 0.09, 1.3, [.76, .75, .72], -0.6);
+    const by = gy(bx, bz), ny = Math.cos(tilt), nz = Math.sin(tilt);
+    M.box(bx + w * 0.22, by + H + 0.13 * ny, bz + 0.13 * nz, w * 0.5, 0.16, d * 0.86, [.11, .11, .12], 0, tilt);   // the dark opening where the panels went (sits just above the roof so it shows)
+    for (let r = 0; r < 4; r++) M.box(bx + w * 0.02 + r * w * 0.13, by + H + 0.27 * ny, bz + 0.27 * nz, 0.18, 0.16, d * 0.92, [.72, .58, .38], 0, tilt);   // pale rafters showing
+    M.box(s1x, gy(s1x, s1z) + 0.10, s1z, 2.3, 0.09, 1.5, [.58, .24, .19], 0.5);   // torn roof sheets on the ground nearby
+    M.box(s2x, gy(s2x, s2z) + 0.10, s2z, 1.9, 0.09, 1.3, [.76, .75, .72], -0.6);
   }
 
   if (fx > 45.0) {   // a shed knocked flat (open ground at 46.5, 62.5)

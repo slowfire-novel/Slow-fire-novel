@@ -189,7 +189,11 @@ function lot(i0, j0, w, d, pad) {
   for (let j = j0 - pad; j < j0 + d + pad; j++) for (let i = i0 - pad; i < i0 + w + pad; i++) { const c = I(i, j); h[c] = mx; flag[c] |= F.NOTREE; if (i >= i0 && i < i0 + w && j >= j0 && j < j0 + d) kind[c] = K.PAVE; }
   return mx;
 }
-function win(a, b, c, d, nx, nz, tag) { wins.push({ s: WN.quad(a, b, c, d, nx, 0, nz, [.2, .25, .3]), r: rand(), r2: rand(), tag: tag || '', x: (a[0] + c[0]) / 2, y: (a[1] + c[1]) / 2, z: (a[2] + c[2]) / 2, nx: nx, nz: nz }); return wins[wins.length - 1]; }
+let _winDry = false, _winRnd = null;   // (styles) dry: draw the two random numbers and build nothing; _winRnd: a styled building's own source
+function win(a, b, c, d, nx, nz, tag) {
+  if (_winDry) { rand(); rand(); return null; }
+  const r = _winRnd ? _winRnd() : rand(), r2 = _winRnd ? _winRnd() : rand();
+  wins.push({ s: WN.quad(a, b, c, d, nx, 0, nz, [.2, .25, .3]), r: r, r2: r2, tag: tag || '', x: (a[0] + c[0]) / 2, y: (a[1] + c[1]) / 2, z: (a[2] + c[2]) / 2, nx: nx, nz: nz }); return wins[wins.length - 1]; }
 function windowsOn(x0, y0, z0, x1, z1, floors, fh, tag, ww) {
   ww = ww || .6;
   for (let f = 0; f < floors; f++) {
@@ -198,29 +202,810 @@ function windowsOn(x0, y0, z0, x1, z1, floors, fh, tag, ww) {
     for (let z = z0 + .5; z + ww <= z1 - .3; z += ww + .7) { win([x1 + .03, yb, z + ww], [x1 + .03, yb, z], [x1 + .03, yt, z], [x1 + .03, yt, z + ww], 1, 0, tag); win([x0 - .03, yb, z], [x0 - .03, yb, z + ww], [x0 - .03, yt, z + ww], [x0 - .03, yt, z], -1, 0, tag); }
   }
 }
+// ---------- architectural styles (Gemini Neon at High, 4 Dec 2026, chat 116e829147ee844f): the shared machinery, then one function per style.
+// The author: "build on the basis of the existing buildings, have more variety like Gothic, modern, neoclassical, baroque, Bauhaus".
+// Footprints, floor heights, door openings, picture walls and tagged windows stay where they were.
+const PAL = {
+  limestone: C(0xe2dac6), slate: C(0x3b424c), darkBrick: C(0x7d4034),
+  shadow: C(0x323438), white: C(0xf2f0ea), glass: C(0x222c38),
+  metal: C(0xd8dce0), copper: C(0x5b8477), iron: C(0x383432), solar: C(0x1f2b3d)
+};
+function rowU(u0, u1, ww, gap, pad) {   // evenly spaced starts of n items of width ww along [u0, u1]
+  pad = pad == null ? .5 : pad;
+  if (u1 - u0 < ww + .2) return [];
+  const n = Math.max(1, Math.floor((u1 - u0 - pad * 2 + gap) / (ww + gap)));
+  const s = (u0 + u1 - (n * ww + (n - 1) * gap)) / 2, out = [];
+  for (let k = 0; k < n; k++) out.push(s + k * (ww + gap));
+  return out;
+}
+function makeFace(rec, o, f) {   // one wall of a hall: u runs along it, d is the depth out from it; knows its picture span and its door
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d;
+  const ns = f === 'N' || f === 'S', u0 = ns ? x0 : z0, u1 = ns ? x1 : z1;
+  const nx = f === 'E' ? 1 : f === 'W' ? -1 : 0, nz = f === 'S' ? 1 : f === 'N' ? -1 : 0;
+  const isArt = ((o && o.art) || '').includes(f);
+  const artSpan = !isArt ? null : (o.artSpan && o.artSpan[f]) || [u0 + .45, u1 - .45];
+  const door = o && o.door && o.door.face === f ? o.door : null;
+  const F = {
+    f, u0, u1, len: u1 - u0, nx, nz, isArt, artSpan,
+    inArt: (a, b) => !!(artSpan && b > artSpan[0] && a < artSpan[1]),
+    isDoor: (a, b) => !!(door && b > door.u0 - .25 && a < door.u1 + .25),
+    box(ua, ub, ya, yb, d0, d1, c, rf) {
+      if (ub <= ua + 1e-4 || yb <= ya + 1e-4 || d1 <= d0 + 1e-4) return;
+      if (f === 'S') B.box(ua, ya, z1 + d0, ub, yb, z1 + d1, c, rf);
+      else if (f === 'N') B.box(ua, ya, z0 - d1, ub, yb, z0 - d0, c, rf);
+      else if (f === 'E') B.box(x1 + d0, ya, ua, x1 + d1, yb, ub, c, rf);
+      else B.box(x0 - d1, ya, ua, x0 - d0, yb, ub, c, rf);
+    },
+    belt(ya, yb, d, c, ext) {   // a band along the wall; on a picture wall only shallow pieces outside the picture
+      ext = ext == null ? d : ext;
+      if (!artSpan) { F.box(u0 - ext, u1 + ext, ya, yb, 0, d, c); return; }
+      const sd = Math.min(d, .12);
+      if (artSpan[0] > u0 + .12) F.box(u0 - ext, artSpan[0], ya, yb, 0, sd, c);
+      if (u1 - artSpan[1] > .12) F.box(artSpan[1], u1 + ext, ya, yb, 0, sd, c);
+    },
+    win(ua, ub, ya, yb, tag, off) {
+      off = off == null ? .03 : off;
+      if (f === 'S') { const z = z1 + off; return win([ua, ya, z], [ub, ya, z], [ub, yb, z], [ua, yb, z], 0, 1, tag); }
+      if (f === 'N') { const z = z0 - off; return win([ub, ya, z], [ua, ya, z], [ua, yb, z], [ub, yb, z], 0, -1, tag); }
+      if (f === 'E') { const x = x1 + off; return win([x, ya, ub], [x, ya, ua], [x, yb, ua], [x, yb, ub], 1, 0, tag); }
+      const x = x0 - off; return win([x, ya, ua], [x, ya, ub], [x, yb, ub], [x, yb, ua], -1, 0, tag);
+    }
+  };
+  return F;
+}
+function onFaces(rec, o, faces, fn, skipArt) {
+  for (const f of faces) { const F = makeFace(rec, o, f); if (skipArt && F.isArt) continue; fn(F); }
+}
+function gableRoof(x0, y0, z0, x1, z1, h, axis, rc, gc, over, ridgeCol) {   // a true two-slope roof; axis is the ridge's direction; both slopes take snow
+  over = over == null ? .2 : over; gc = gc || rc;
+  const ax0 = x0 - over, ax1 = x1 + over, az0 = z0 - over, az1 = z1 + over;
+  if (axis === 'x') {
+    const zm = (az0 + az1) / 2, dz = (az1 - az0) / 2, L = Math.hypot(h, dz), ny = dz / L, nz = h / L;
+    roofs.push({ s: B.quad([ax0, y0, az1], [ax1, y0, az1], [ax1, y0 + h, zm], [ax0, y0 + h, zm], 0, ny, nz, rc), c: rc });
+    roofs.push({ s: B.quad([ax1, y0, az0], [ax0, y0, az0], [ax0, y0 + h, zm], [ax1, y0 + h, zm], 0, ny, -nz, rc), c: rc });
+    B.quad([ax1, y0, az1], [ax1, y0, az0], [ax1, y0 + h, zm], [ax1, y0 + h, zm], 1, 0, 0, gc);
+    B.quad([ax0, y0, az0], [ax0, y0, az1], [ax0, y0 + h, zm], [ax0, y0 + h, zm], -1, 0, 0, gc);
+    if (ridgeCol) B.box(ax0 - .03, y0 + h - .06, zm - .11, ax1 + .03, y0 + h + .14, zm + .11, ridgeCol);
+  } else {
+    const xm = (ax0 + ax1) / 2, dx = (ax1 - ax0) / 2, L = Math.hypot(h, dx), ny = dx / L, nx = h / L;
+    roofs.push({ s: B.quad([ax1, y0, az1], [ax1, y0, az0], [xm, y0 + h, az0], [xm, y0 + h, az1], nx, ny, 0, rc), c: rc });
+    roofs.push({ s: B.quad([ax0, y0, az0], [ax0, y0, az1], [xm, y0 + h, az1], [xm, y0 + h, az0], -nx, ny, 0, rc), c: rc });
+    B.quad([ax0, y0, az1], [ax1, y0, az1], [xm, y0 + h, az1], [xm, y0 + h, az1], 0, 0, 1, gc);
+    B.quad([ax1, y0, az0], [ax0, y0, az0], [xm, y0 + h, az0], [xm, y0 + h, az0], 0, 0, -1, gc);
+    if (ridgeCol) B.box(xm - .11, y0 + h - .06, az0 - .03, xm + .11, y0 + h + .14, az1 + .03, ridgeCol);
+  }
+}
+function steppedRoof(x0, y0, z0, x1, z1, steps, dh, rc, over) {
+  over = over == null ? .2 : over;
+  const dx = (x1 - x0) * .16, dz = (z1 - z0) * .16;
+  for (let k = 0; k < steps; k++) {
+    const ix = k * dx - over * (k === 0 ? 1 : 0), iz = k * dz - over * (k === 0 ? 1 : 0);
+    B.box(x0 + ix, y0 + k * dh, z0 + iz, x1 - ix, y0 + (k + 1) * dh, z1 - iz, rc, roofs);
+  }
+}
+function spire(x0, y0, z0, x1, z1, h, rc) {   // a four-sided spire with true slopes, each registered for snow
+  const xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, dx = (x1 - x0) / 2, dz = (z1 - z0) / 2;
+  const lz = Math.hypot(h, dz), lx = Math.hypot(h, dx), pk = [xm, y0 + h, zm];
+  roofs.push({ s: B.quad([x0, y0, z1], [x1, y0, z1], pk, pk, 0, dz / lz, h / lz, rc), c: rc });
+  roofs.push({ s: B.quad([x1, y0, z0], [x0, y0, z0], pk, pk, 0, dz / lz, -h / lz, rc), c: rc });
+  roofs.push({ s: B.quad([x1, y0, z1], [x1, y0, z0], pk, pk, h / lx, dx / lx, 0, rc), c: rc });
+  roofs.push({ s: B.quad([x0, y0, z0], [x0, y0, z1], pk, pk, -h / lx, dx / lx, 0, rc), c: rc });
+}
+function pediment(rec, F, u0, u1, yb, h, d0, d1, trimCol, roofCol, broken) {   // a gable front over a portico; broken leaves the middle open for a crest
+  F.box(u0 - .1, u1 + .1, yb - .16, yb, d0, d1 + .1, trimCol);
+  if (broken) {
+    const um = (u0 + u1) / 2, gap = (u1 - u0) * .18, w = (u1 - u0) / 2 - gap, st = 3;
+    for (let k = 0; k < st; k++) {
+      const y0 = yb + k * (h / st), y1 = yb + (k + 1) * (h / st), f0 = k / st;
+      F.box(u0 + f0 * w * .72, um - gap, y0, y1, d0, d1 + .05, roofCol, roofs);
+      F.box(um + gap, u1 - f0 * w * .72, y0, y1, d0, d1 + .05, roofCol, roofs);
+    }
+    F.box(um - gap * .65, um + gap * .65, yb, yb + h * .95, d0 + .08, d1 + .04, trimCol);
+    return;
+  }
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d;
+  if (F.f === 'E') gableRoof(x1 + d0, yb, u0, x1 + d1, u1, h, 'x', roofCol, trimCol, .08, trimCol);
+  else if (F.f === 'W') gableRoof(x0 - d1, yb, u0, x0 - d0, u1, h, 'x', roofCol, trimCol, .08, trimCol);
+  else if (F.f === 'S') gableRoof(u0, yb, z1 + d0, u1, z1 + d1, h, 'z', roofCol, trimCol, .08, trimCol);
+  else gableRoof(u0, yb, z0 - d1, u1, z0 - d0, h, 'z', roofCol, trimCol, .08, trimCol);
+}
+function windowsLancet(rec, o, opts) {   // tall narrow windows on every floor, drip-hoods above the upper ones
+  opts = opts || {};
+  const fh = opts.fh || 1.5, ww = opts.ww || .44, gap = opts.gap || .76;
+  const hc = opts.hoodCol || PAL.limestone, hf = opts.hoodFloor == null ? 1 : opts.hoodFloor;
+  onFaces(rec, o, opts.faces || 'NSEW', F => {
+    const us = rowU(F.u0, F.u1, ww, gap, opts.pad == null ? .55 : opts.pad);
+    for (let fl = 0; fl < rec.floors; fl++) {
+      const yb = rec.y + fl * fh + fh * .24, yt = yb + fh * .56;
+      for (const u of us) {
+        if (fl === 0 && F.isDoor(u, u + ww)) continue;
+        F.win(u, u + ww, yb, yt, o.tag);
+        if (hc && fl >= hf && !F.inArt(u - .07, u + ww + .07)) {
+          F.box(u - .06, u + ww + .06, yt + .02, yt + .12, 0, .1, hc);
+          F.box(u + ww * .26, u + ww * .74, yt + .12, yt + .2, 0, .1, hc);
+        }
+      }
+    }
+  });
+}
+const STYLES = {};
 function hall(name, i0, j0, w, d, floors, o) {
   o = o || {}; const y = lot(i0, j0, w, d, 1); if (y < 0) { console.warn('no room for', name); return null; }
-  const fh = 1.5, H = floors * fh, wall = o.col || pick(BRICK);
-  B.box(i0, y, j0, i0 + w, y + .8, j0 + d, o.base || col.base); B.box(i0, y + .8, j0, i0 + w, y + H, j0 + d, wall);
-  B.box(i0 - .15, y + H, j0 - .15, i0 + w + .15, y + H + .3, j0 + d + .15, o.roof || col.slab, roofs);
-  windowsOn(i0, y, j0, i0 + w, j0 + d, floors, fh, o.tag);
+  // (integration) the world has one random stream: a styled hall draws from it exactly what the plain hall drew (its brick, two numbers a window),
+  // and its own windows take their numbers from a local hash, so nothing later in the world (colours, trees, lit windows) moves
+  const fh = 1.5, H = floors * fh, picked = o.col ? null : pick(BRICK), wall = o.wall || o.col || picked;
+  B.box(i0, y, j0, i0 + w, y + .8, j0 + d, o.base || col.base);
+  B.box(i0, y + .8, j0, i0 + w, y + H, j0 + d, wall);
+  if (!o.noRoof) B.box(i0 - .15, y + H, j0 - .15, i0 + w + .15, y + H + .3, j0 + d + .15, o.roof || col.slab, roofs);
+  if (o.noWin) { _winDry = true; windowsOn(i0, y, j0, i0 + w, j0 + d, floors, fh, o.tag); _winDry = false; } else windowsOn(i0, y, j0, i0 + w, j0 + d, floors, fh, o.tag);
   const rec = { name: name, x: i0 + w / 2, y: y, z: j0 + d / 2, top: y + H, i0: i0, j0: j0, w: w, d: d, floors: floors };
   (LF.halls = LF.halls || []).push(rec);   // (art round) a registry of the halls and shops, so pictures can find their walls
+  if (o.style && STYLES[o.style]) { let k = 0; _winRnd = () => hash2(i0 * 131 + (k++), j0 * 17 + 7); STYLES[o.style](rec, o); _winRnd = null; }
   return rec;
 }
-function house(i0, j0, w, d, tag) {
-  const y = lot(i0, j0, w, d, 1); if (y < 0) return null; const H = 2.1, rc = pick(ROOFS);
-  B.box(i0, y, j0, i0 + w, y + H, j0 + d, pick(WALLS));
-  B.box(i0 - .25, y + H, j0 - .25, i0 + w + .25, y + H + .5, j0 + d + .25, rc, roofs);
-  if (w >= d) B.box(i0 - .25, y + H + .5, j0 + d * .22, i0 + w + .25, y + H + 1.05, j0 + d * .78, rc, roofs); else B.box(i0 + w * .22, y + H + .5, j0 - .25, i0 + w * .78, y + H + 1.05, j0 + d + .25, rc, roofs);
-  B.box(i0 + .3, y + H, j0 + .3, i0 + .8, y + H + 1.7, j0 + .8, C(0x7a5548)); chim.push([i0 + .55, y + H + 1.8, j0 + .55]); LF.houses.push([i0 + w / 2, y, j0 + d / 2, w / 2, d / 2]);
-  windowsOn(i0, y, j0, i0 + w, j0 + d, 1, H, tag, .55);
+// Collegiate Gothic (north hall). Deep elements: N face (three buttresses), E and W (corner piers), the roof. S face: nothing inside the mural's span.
+STYLES.gothic = function styleGothic(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const ls = PAL.limestone, sl = PAL.slate;
+  // a steep dark slate roof with a limestone ridge, and three cross-gables (two right through, the middle one on the north side only)
+  B.box(x0 - .14, top, z0 - .14, x1 + .14, top + .16, z1 + .14, ls);
+  gableRoof(x0, top + .16, z0, x1, z1, 1.85, 'x', sl, PAL.darkBrick, .22, ls);
+  for (const cx of [x0 + 1.9, x1 - 1.9]) gableRoof(cx - .85, top + .16, z0 - .06, cx + .85, z1 + .06, 1.55, 'z', sl, ls, .1, ls);
+  gableRoof(rec.x - .95, top + .16, z0 - .08, rec.x + .95, rec.z, 1.65, 'z', sl, ls, .1, ls);
+  for (const fx of [x0 - .22, x1 - .02]) B.box(fx, top + 1.95, rec.z - .13, fx + .24, top + 2.55, rec.z + .13, ls);   // finials at the ridge's ends
+  // corner piers with pinnacles (on the south side they stand out 0.12, outside the mural)
+  for (const [cx, cz, sx, sz] of [[x0, z0, -1, -1], [x1, z0, 1, -1], [x0, z1, -1, 1], [x1, z1, 1, 1]]) {
+    const px = sx < 0 ? cx - .2 : cx - .08, pz = sz < 0 ? cz - .2 : cz - .16;
+    const ex = sx < 0 ? cx + .08 : cx + .2, ez = sz < 0 ? cz + .08 : cz + .12;
+    B.box(px, y, pz, ex, top + .92, ez, ls);
+    B.box((px + ex) / 2 - .09, top + .92, (pz + ez) / 2 - .09, (px + ex) / 2 + .09, top + 1.24, (pz + ez) / 2 + .09, sl);
+  }
+  // stepped buttresses with pinnacles on the north face, between the lancets
+  onFaces(rec, o, 'N', F => {
+    for (const bx of [rec.x - 2.4, rec.x, rec.x + 2.4]) {
+      F.box(bx - .14, bx + .14, y, y + 3, 0, .3, ls);
+      F.box(bx - .12, bx + .12, y + 3, top + .82, 0, .2, ls);
+      F.box(bx - .08, bx + .08, top + .82, top + 1.12, .02, .18, sl);
+    }
+  }, true);
+  onFaces(rec, o, 'NSEW', F => {   // stringcourses (the south face's split round the mural)
+    F.belt(y + .78, y + .94, .1, ls);
+    F.belt(y + 3, y + 3.14, .1, ls);
+    F.belt(top - .18, top, .12, ls);
+  });
+  windowsLancet(rec, o, { ww: .44, gap: .76, hoodCol: ls, hoodFloor: 1 });
+};
+// Neoclassical (west hall). Deep elements: E face (the portico and its pediment), the cornice on N, S and E. W face: flat inside the mural's span.
+STYLES.neoclassical = function styleNeoclassical(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const ls = PAL.limestone, sl = PAL.slate;
+  // a dark roof deck inside a pale parapet
+  B.box(x0, top, z0, x1, top + .16, z1, sl, roofs);
+  B.box(x0, top + .16, z0, x1, top + .46, z0 + .2, ls);
+  B.box(x0, top + .16, z1 - .2, x1, top + .46, z1, ls);
+  B.box(x0, top + .16, z0 + .2, x0 + .2, top + .46, z1 - .2, ls);
+  B.box(x1 - .2, top + .16, z0 + .2, x1, top + .46, z1 - .2, ls);
+  // a low saucer dome at the roof's centre
+  B.box(rec.x - .95, top + .16, rec.z - .95, rec.x + .95, top + .48, rec.z + .95, ls);
+  steppedRoof(rec.x - .95, top + .48, rec.z - .95, rec.x + .95, rec.z + .95, 2, .3, sl, 0);
+  B.box(rec.x - .2, top + 1.08, rec.z - .2, rec.x + .2, top + 1.34, rec.z + .2, ls);
+  // the pedimented four-column portico on the east face (a 0.34 step, 0.85 out)
+  onFaces(rec, o, 'E', F => {
+    const p0 = rec.z - 2.3, p1 = rec.z + 2.3;
+    F.box(p0 - .1, p1 + .1, y, y + .34, 0, .9, ls);
+    F.box(p0 + .2, p1 - .2, y + .34, top - .44, 0, .02, PAL.shadow);
+    for (const cz of [rec.z - 2.12, rec.z - .76, rec.z + .76, rec.z + 2.12]) {
+      F.box(cz - .17, cz + .17, y + .34, y + .54, .5, .84, ls);
+      F.box(cz - .12, cz + .12, y + .54, top - .64, .55, .79, ls);
+      F.box(cz - .18, cz + .18, top - .64, top - .44, .49, .85, ls);
+    }
+    F.box(p0 - .08, p1 + .08, top - .44, top, 0, .88, ls);
+    pediment(rec, F, p0, p1, top, .85, 0, .85, ls, sl, false);
+  }, true);
+  // cornice, water-table, corner pilasters, and a strict rhythm of windows with sills and lintels
+  onFaces(rec, o, 'NSEW', F => {
+    F.belt(y + .76, y + .9, .09, ls);
+    F.belt(top - .12, top + .14, F.isArt ? .1 : .22, ls, F.isArt ? .08 : .22);
+    for (const pu of [F.u0, F.u1 - .22]) if (!F.inArt(pu, pu + .22)) F.box(pu, pu + .22, y + .8, top - .12, 0, .08, ls);
+    const us = rowU(F.u0, F.u1, .52, 1, F.len > 4 ? .55 : .45);
+    for (let fl = 0; fl < rec.floors; fl++) {
+      const yb = y + fl * 1.5 + .48, yt = yb + .72;
+      for (const u of us) {
+        if (fl === 0 && F.isDoor(u, u + .52)) continue;
+        F.win(u, u + .52, yb, yt, o.tag);
+        if (!F.inArt(u - .06, u + .58)) {
+          F.box(u - .05, u + .57, yb - .09, yb, 0, .09, ls);
+          F.box(u - .05, u + .57, yt, yt + .12, 0, .09, ls);
+        }
+      }
+    }
+  });
+};
+function windowsRibbon(rec, o, opts) {   // horizontal bands of small panes on a dark backing strip; the strip splits round a picture
+  opts = opts || {};
+  const fh = opts.fh || 1.5, ww = opts.ww || .65, gap = opts.gap || .1;
+  const f0 = opts.fromFloor == null ? 0 : opts.fromFloor;
+  const f1 = opts.toFloor == null ? rec.floors - 1 : opts.toFloor;
+  const yOff = opts.yOff == null ? .54 : opts.yOff, wh = opts.wh || .62;
+  const off = opts.off == null ? .03 : opts.off;
+  onFaces(rec, o, opts.faces || 'NSEW', F => {
+    const sp = opts.span && opts.span[F.f], u0 = sp ? sp[0] : F.u0 + .35, u1 = sp ? sp[1] : F.u1 - .35;
+    const us = rowU(u0, u1, ww, gap, 0);
+    if (!us.length) return;
+    const b0 = us[0] - .06, b1 = us[us.length - 1] + ww + .06;
+    for (let fl = f0; fl <= f1; fl++) {
+      const yb = rec.y + fl * fh + yOff, yt = yb + wh;
+      if (opts.bandCol) {
+        const ay = opts.artY && opts.artY[F.f];
+        const hitArt = F.artSpan && (!ay || (yt > ay[0] && yb < ay[1]));
+        if (!hitArt) F.box(b0, b1, yb - .04, yt + .04, 0, .018, opts.bandCol);
+        else {
+          if (F.artSpan[0] > b0 + .1) F.box(b0, Math.min(b1, F.artSpan[0]), yb - .04, yt + .04, 0, .018, opts.bandCol);
+          if (b1 > F.artSpan[1] + .1) F.box(Math.max(b0, F.artSpan[1]), b1, yb - .04, yt + .04, 0, .018, opts.bandCol);
+        }
+      }
+      for (const u of us) {
+        if (fl === 0 && F.isDoor(u, u + ww)) continue;
+        F.win(u, u + ww, yb, yt, opts.tag == null ? o.tag : opts.tag, off);
+      }
+    }
+  });
+}
+function windowsCurtain(rec, o, opts) {   // large glazed bays, floor to ceiling
+  opts = opts || {};
+  const fh = opts.fh || 1.5, ww = opts.ww || .86, gap = opts.gap || .18;
+  const f0 = opts.fromFloor == null ? 0 : opts.fromFloor;
+  const f1 = opts.toFloor == null ? rec.floors - 1 : opts.toFloor;
+  const yOff = opts.yOff == null ? .22 : opts.yOff, wh = opts.wh || fh * .68;
+  onFaces(rec, o, opts.faces || 'NSEW', F => {
+    const sp = opts.span && opts.span[F.f], u0 = sp ? sp[0] : F.u0 + .45, u1 = sp ? sp[1] : F.u1 - .45;
+    const off = (opts.offMap && opts.offMap[F.f] != null) ? opts.offMap[F.f] : (opts.off == null ? .03 : opts.off);
+    const us = rowU(u0, u1, ww, gap, 0);
+    for (let fl = f0; fl <= f1; fl++) {
+      const yb = rec.y + fl * fh + yOff, yt = yb + wh;
+      for (const u of us) {
+        if (fl === 0 && F.isDoor(u, u + ww)) continue;
+        F.win(u, u + ww, yb, yt, opts.tag == null ? o.tag : opts.tag, off);
+      }
+    }
+  });
+}
+// Modern, after the ECEB at UIUC (hall w1). Deep elements: the solar canopy over the roof, sun-shade ledges high on the S face. The S poster's span is flat to y + 2.85.
+STYLES.eceb = function styleECEB(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const g0 = x0 + 1.8, g1 = x1 - 1.8, mt = PAL.metal, gl = PAL.glass;
+  B.box(x0 - .1, top, z0 - .1, x1 + .1, top + .22, z1 + .1, col.slab, roofs);
+  // the net-zero solar canopy, 1.1 above the roof on six slim struts, with a silver frame and grid
+  const cy = top + 1.1, cx0 = x0 - .32, cx1 = x1 + .32, cz0 = z0 - .26, cz1 = z1 + .26;
+  for (const sx of [x0 + .7, rec.x, x1 - .7]) for (const sz of [z0 + .45, z1 - .45])
+    B.box(sx - .09, top + .22, sz - .09, sx + .09, cy, sz + .09, mt);
+  B.box(cx0, cy, cz0, cx1, cy + .14, cz1, PAL.solar, roofs);
+  B.box(cx0, cy + .14, cz0, cx1, cy + .19, cz0 + .13, mt);
+  B.box(cx0, cy + .14, cz1 - .13, cx1, cy + .19, cz1, mt);
+  B.box(cx0, cy + .14, cz0 + .13, cx0 + .13, cy + .19, cz1 - .13, mt);
+  B.box(cx1 - .13, cy + .14, cz0 + .13, cx1, cy + .19, cz1 - .13, mt);
+  B.box(cx0 + .13, cy + .14, rec.z - .05, cx1 - .13, cy + .18, rec.z + .05, mt);
+  for (const gx of [g0, rec.x, g1]) B.box(gx - .05, cy + .14, cz0 + .13, gx + .05, cy + .18, cz1 - .13, mt);
+  // a dark glass centre bay on N and S between brick end wings
+  onFaces(rec, o, 'NS', F => {
+    F.box(g0 - .1, g0 + .06, y + .8, top, 0, .14, mt);
+    F.box(g1 - .06, g1 + .1, y + .8, top, 0, .14, mt);
+    if (F.f === 'N') {
+      F.box(g0, g1, y + .8, top, 0, .018, gl);
+      for (const sy of [1.45, 2.95, 4.45]) F.box(g0, g1, y + sy, y + sy + .12, 0, .1, mt);
+    } else {
+      F.box(g0, g1, y + 2.85, top, 0, .018, gl);
+      F.box(g0, 59.1, y + .8, y + 2.85, 0, .018, gl);
+      F.box(60.9, g1, y + .8, y + 2.85, 0, .018, gl);
+      for (const sy of [2.95, 4.45]) F.box(g0 - .05, g1 + .05, y + sy, y + sy + .14, 0, .26, mt);   // sun-shade ledges, all above the poster
+      F.box(g0 - .05, g1 + .05, top - .14, top, 0, .22, mt);
+    }
+  });
+  windowsCurtain(rec, o, { faces: 'NS', span: { N: [g0 + .12, g1 - .12], S: [g0 + .12, g1 - .12] }, ww: .9, gap: .16 });
+  windowsCurtain(rec, o, { faces: 'EW', ww: .65, gap: .65, yOff: .42, wh: .76 });
+};
+// Modern, after the Flex Lab at Purdue (hall w2). Deep elements: the upper floors stand 0.45 out on W and N, with fins; fins on S. E face: no cantilever, the poster's span flat to y + 2.94.
+STYLES.flexlab = function styleFlexLab(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const mt = PAL.metal, gl = PAL.glass, c = .45;
+  B.box(x0 - c, y + 1.5, z0 - c, x0, top, z1, gl);
+  B.box(x0, y + 1.5, z0 - c, x1, top, z0, gl);
+  B.box(x0, y + 1.5, z1, x1, top, z1 + .018, gl);
+  // the pale frame under the overhang and at mid-height
+  B.box(x0 - c - .03, y + 1.46, z0 - c - .03, x0 + .02, y + 1.64, z1 + .05, mt);
+  B.box(x0 + .02, y + 1.46, z0 - c - .03, x1, y + 1.64, z0 + .02, mt);
+  B.box(x0 + .02, y + 1.46, z1, x1, y + 1.64, z1 + .05, mt);
+  B.box(x0 - c - .03, y + 2.94, z0 - c - .03, x1 + .05, y + 3.08, z1 + .05, mt);
+  // the roof slab over the overhang, with a pale fascia
+  B.box(x0 - c - .04, top, z0 - c - .04, x1 + .08, top + .22, z1 + .08, col.slab, roofs);
+  B.box(x0 - c - .06, top - .12, z0 - c - .06, x1 + .08, top + .08, z0 - c + .08, mt);
+  B.box(x0 - c - .06, top - .12, z1 - .06, x1 + .08, top + .08, z1 + .1, mt);
+  B.box(x0 - c - .06, top - .12, z0 - c + .08, x0 - c + .08, top + .08, z1 - .06, mt);
+  // the louvred penthouse
+  const px0 = x0 + 1.1, px1 = x1 - 1, pz0 = z0 + .9, pz1 = z1 - 1.1;
+  B.box(px0, top + .22, pz0, px1, top + 1.04, pz1, mt, roofs);
+  for (const ly of [.4, .68]) B.box(px0 - .03, top + ly, pz0 - .03, px1 + .03, top + ly + .12, pz1 + .03, PAL.shadow);
+  // vertical fins (on E only two, outside the poster)
+  onFaces(rec, o, 'WNSE', F => {
+    if (F.f === 'E') {
+      for (const fz of [z0 + .55, z1 - .55]) F.box(fz - .06, fz + .06, y + 1.5, top + .2, 0, .18, PAL.limestone);
+      return;
+    }
+    const d0 = F.f === 'S' ? .02 : c, u0 = F.f === 'S' ? F.u0 + .5 : F.u0 - c + .12;
+    for (const u of rowU(u0, F.u1 - .12, .12, 1.05, 0)) F.box(u, u + .12, y + 1.5, top + .2, d0, d0 + .2, PAL.limestone);
+  });
+  windowsCurtain(rec, o, { fromFloor: 0, toFloor: 0, ww: .8, gap: .62, yOff: .36, wh: .84 });
+  windowsCurtain(rec, o, {
+    fromFloor: 1, ww: .88, gap: .18,
+    offMap: { W: c + .03, N: c + .03, S: .04, E: .03 },
+    span: { W: [z0 - .22, z1 - .25], N: [x0 - .22, x1 - .25], S: [x0 + .32, x1 - .32], E: [z0 + .32, z1 - .32] }
+  });
+};
+// Bauhaus (the studio). Deep elements: the roof slab's 0.35 overhang, pilotis at the ground on S, W and N, floor slabs round the glazed stair corner at the E end.
+// The S door (x 60.3–62.5) and the N mural (x 60.55–63.45) are clear. The young man's window is the top-floor S pane centred at x 61.975.
+STYLES.bauhaus = function styleBauhaus(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const wh = PAL.white, gl = PAL.glass, sh = PAL.shadow, sx = x1 - 1.3;
+  B.box(x0 - .35, top, z0 - .35, x1 + .35, top + .18, z1 + .35, wh);
+  B.box(x0 - .16, top + .18, z0 - .16, x1 + .16, top + .24, z1 + .16, PAL.slate, roofs);
+  B.box(x1 - 2.1, top + .18, z0 + .45, x1 - .15, top + 1.14, z1 - .45, wh);
+  B.box(x1 - 2.25, top + 1.14, z0 + .3, x1, top + 1.26, z1 - .3, PAL.slate, roofs);
+  // the dark ground-floor band
+  B.box(x0 - .018, y + .8, z0, x0, y + 1.5, z1, sh);
+  B.box(x0, y + .8, z1, 60.3, y + 1.5, z1 + .018, sh);
+  B.box(62.5, y + .8, z1, sx, y + 1.5, z1 + .018, sh);
+  B.box(x0, y + .8, z0 - .018, 60.55, y + 1.5, z0, sh);
+  B.box(63.45, y + .8, z0 - .018, sx, y + 1.5, z0, sh);
+  // slender white pilotis
+  for (const px of [x0 + .25, 59.85, 62.85, 64.45]) B.box(px - .1, y, z1, px + .1, y + 1.52, z1 + .2, wh);
+  for (const pz of [z0 + .3, rec.z, z1 - .3]) B.box(x0 - .2, y, pz - .1, x0, y + 1.52, pz + .1, wh);
+  for (const px of [x0 + .25, 59.9, 64.0, x1 - .25]) B.box(px - .1, y, z0 - .16, px + .1, y + 1.52, z0, wh);
+  // the glazed stair corner at the east end, white floor slabs wrapping it
+  B.box(sx, y + .8, z0 - .025, x1 + .025, top - .16, z1 + .025, gl);
+  for (let fl = 1; fl <= 3; fl++)
+    B.box(sx - .06, y + fl * 1.5 - .06, z0 - .14, x1 + .15, y + fl * 1.5 + .06, z1 + .14, wh);
+  onFaces(rec, o, 'ENS', F => {   // the stair corner's panes sit a little lower than the top ribbon, so a ribbon pane stays the highest south 'studio' window
+    const us = F.f === 'E' ? rowU(z0 + .35, z1 - .35, .86, .16, 0) : [sx + .15];
+    const ww = F.f === 'E' ? .86 : .98;
+    for (let fl = 0; fl < rec.floors; fl++) {
+      const yb = y + fl * 1.5 + .45, yt = yb + .62;
+      for (const u of us) F.win(u, u + ww, yb, yt, o.tag, .045);
+    }
+  });
+  windowsRibbon(rec, o, {
+    faces: 'NSW', fromFloor: 1, ww: .65, gap: .1, yOff: .54, wh: .62, bandCol: gl,
+    span: { S: [58.55, 64.65], N: [58.55, 64.65], W: [z0 + .35, z1 - .35] },
+    artY: { N: [y + 1.3, y + 5.0] }
+  });
+  onFaces(rec, o, 'NSW', F => {   // ground-floor windows, clear of the door
+    const us = F.f === 'W' ? [z0 + .9, z1 - 1.7] : [58.6, 63.15];
+    for (const u of us) if (!F.isDoor(u, u + .85)) F.win(u, u + .85, y + .45, y + 1.22, o.tag, .03);
+  });
+};
+// Modern (the rec centre): a clerestory monitor on the roof and piers. The N face (the gym's door, the mural) is flat but for corner piers.
+STYLES.recmodern = function styleRecModern(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const ls = PAL.limestone, mt = PAL.metal, sl = PAL.slate;
+  B.box(x0 - .14, top, z0, x1 + .14, top + .22, z1 + .16, col.slab, roofs);
+  B.box(x0 - .14, top + .22, z1 - .06, x1 + .14, top + .38, z1 + .16, sl);
+  B.box(x0 - .14, top + .22, z0, x0 + .06, top + .38, z1 - .06, sl);
+  B.box(x1 - .06, top + .22, z0, x1 + .14, top + .38, z1 - .06, sl);
+  B.box(x0 - .14, top + .22, z0 - .12, x0 + .65, top + .38, z0 + .06, sl);
+  B.box(x1 - .65, top + .22, z0 - .12, x1 + .14, top + .38, z0 + .06, sl);
+  // the roof monitor, set back 1.65 from the north edge, with four pale ribs and 'rec' panes that glow at night
+  const mx0 = x0 + 1.1, mx1 = x1 - 1.1, mz0 = z0 + 1.65, mz1 = z1 - 1.65;
+  B.box(mx0, top + .22, mz0, mx1, top + 1.18, mz1, PAL.glass);
+  B.box(mx0 - .25, top + 1.18, mz0 - .25, mx1 + .25, top + 1.36, mz1 + .25, sl, roofs);
+  for (const rx of [mx0 + .15, x0 + 3.4, x1 - 3.4, mx1 - .15])
+    B.box(rx - .11, top + .22, mz0 - .14, rx + .11, top + 1.4, mz1 + .14, mt);
+  for (const u of rowU(mx0 + .35, mx1 - .35, .95, .25, 0)) {
+    win([u, top + .42, mz1 + .03], [u + .95, top + .42, mz1 + .03], [u + .95, top + 1.04, mz1 + .03], [u, top + 1.04, mz1 + .03], 0, 1, o.tag);
+    win([u + .95, top + .42, mz0 - .03], [u, top + .42, mz0 - .03], [u, top + 1.04, mz0 - .03], [u + .95, top + 1.04, mz0 - .03], 0, -1, o.tag);
+  }
+  onFaces(rec, o, 'NSEW', F => {
+    if (F.f === 'N') {
+      F.box(F.u0, F.u0 + .36, y, top + .22, 0, .14, ls);
+      F.box(F.u1 - .36, F.u1, y, top + .22, 0, .14, ls);
+      return;
+    }
+    const ps = F.f === 'S' ? [x0 + .17, 74.11, 77.89, x1 - .17] : [z0 + .17, rec.z, z1 - .17];
+    for (const p of ps) F.box(p - .15, p + .15, y, top + .28, 0, .24, ls);
+    for (const sy of [1.45, 2.95]) F.box(F.u0 + .1, F.u1 - .1, y + sy, y + sy + .16, 0, .05, PAL.shadow);
+  });
+  windowsCurtain(rec, o, { faces: 'NSEW', ww: .86, gap: .4, yOff: .28, wh: .94 });
+};
+// Downtown Lafayette. Which shop gets what: keyed by "i,j". The picture spans are the murals and posters hung on those faces.
+const SHOP_OPTS = {
+  '133,81': { style: 'italianate', noRoof: 1, front: 'S', art: 'SW', artSpan: { S: [133.6, 136.4], W: [82.25, 83.75] } },
+  '138,81': { style: 'italianate', noRoof: 1, front: 'S', art: 'S', artSpan: { S: [139.25, 140.75] } },
+  '119,92': { style: 'italianate', noRoof: 1, front: 'N', art: 'N', artSpan: { N: [119.8, 122.2] } },
+  '125,92': { style: 'italianate', noRoof: 1, front: 'N', art: 'N', artSpan: { N: [125, 129] } },   // the bar: its whole street face stays flat
+  '146,92': { style: 'italianate', noRoof: 1, front: 'N', art: 'N', artSpan: { N: [146.8, 149.2] } },
+  '138,76': { style: 'italianate', noRoof: 1, front: 'N', art: 'N', artSpan: { N: [139.25, 140.75] } },
+  '133,76': { style: 'italianate', noRoof: 1, front: 'N' },
+  '125,97': { name: 'church', style: 'church', noRoof: 1, noWin: 1, wall: PAL.darkBrick, base: PAL.limestone }
+};
+// Italianate shopfronts: everything deep is at the roofline (cornice, brackets, a stepped nameplate over the street face). Picture faces get no hoods.
+STYLES.italianate = function styleItalianate(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const tc = hash2(rec.i0, rec.j0) > .5 ? PAL.iron : PAL.limestone;
+  B.box(x0 - .04, top, z0 - .04, x1 + .04, top + .16, z1 + .04, tc);
+  B.box(x0 - .26, top + .16, z0 - .26, x1 + .26, top + .4, z1 + .26, tc, roofs);
+  B.box(x0 + .15, top + .4, z0 + .15, x1 - .15, top + .46, z1 - .15, PAL.slate, roofs);
+  onFaces(rec, o, o.front || 'S', F => {
+    const um = (F.u0 + F.u1) / 2;
+    for (const du of [-1.62, -.56, .56, 1.62]) F.box(um + du - .08, um + du + .08, top, top + .16, .04, .22, tc);
+    F.box(um - 1.05, um + 1.05, top + .4, top + .76, -.12, .12, tc);
+    F.box(um - .55, um + .55, top + .76, top + 1.02, -.1, .12, tc);
+    for (const cu of [F.u0 - .06, F.u1 - .2]) F.box(cu, cu + .26, top + .4, top + .74, -.04, .22, tc);
+  });
+  // slim corner piers, left off wherever a picture span reaches the corner
+  const sp = o.artSpan || {}, has = (f, u) => !!(sp[f] && u >= sp[f][0] - .05 && u <= sp[f][1] + .05);
+  for (const [cx, cz, sx, sz] of [[x0, z0, -1, -1], [x1, z0, 1, -1], [x0, z1, -1, 1], [x1, z1, 1, 1]]) {
+    const dx = has(sx < 0 ? 'W' : 'E', cz) ? 0 : .1, dz = has(sz < 0 ? 'N' : 'S', cx) ? 0 : .1;
+    if (!dx && !dz) continue;
+    B.box(sx < 0 ? cx - dx : cx - .24, y, sz < 0 ? cz - dz : cz - .24,
+      sx < 0 ? cx + .24 : cx + dx, top, sz < 0 ? cz + .24 : cz + dz, tc);
+  }
+  // a hood-mould over each upper window (the plain window grid: from 0.5 in, every 1.3)
+  onFaces(rec, o, 'NSEW', F => {
+    for (let fl = 1; fl < rec.floors; fl++) {
+      const yt = y + fl * 1.5 + 1.17;
+      for (let u = F.u0 + .5; u + .6 <= F.u1 - .3; u += 1.3)
+        F.box(u - .06, u + .66, yt + .02, yt + .15, 0, .09, tc);
+    }
+  }, true);
+};
+// Gothic Revival, after St. Mary's on Columbia Street: the shop at (125, 97), fronting east onto the paving by the courthouse. Relief stays within 0.26.
+STYLES.church = function styleChurch(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const ls = PAL.limestone, sl = PAL.slate, br = PAL.darkBrick;
+  B.box(x0 - .14, top, z0 - .14, x1 + .14, top + .16, z1 + .14, ls);
+  gableRoof(x0, top + .16, z0, x1, z1, 2.3, 'x', sl, br, .22, ls);
+  B.box(x1 + .05, top + 2.42, rec.z - .08, x1 + .22, top + 3.25, rec.z + .08, ls);   // the cross on the east gable
+  B.box(x1 + .05, top + 2.86, rec.z - .28, x1 + .22, top + 3.0, rec.z + .28, ls);
+  // the south-east corner tower, its belfry and spire
+  const tx0 = x1 - 1.55, tx1 = x1 + .05, tz0 = z1 - 1.55, tz1 = z1 + .05, ty = top + 3.2;
+  B.box(tx0, top, tz0, tx1, ty, tz1, br);
+  for (const [cx, cz] of [[tx0, tz0], [tx1, tz0], [tx0, tz1], [tx1, tz1]]) {
+    B.box(cx - .08, top, cz - .08, cx + .08, ty + .5, cz + .08, ls);
+    B.box(cx - .05, ty + .5, cz - .05, cx + .05, ty + .72, cz + .05, sl);
+  }
+  for (const by of [top + 1.35, ty - .16]) B.box(tx0 - .08, by, tz0 - .08, tx1 + .08, by + .16, tz1 + .08, ls);
+  B.box(tx0 + .42, top + 1.65, tz0 - .03, tx1 - .42, ty - .32, tz1 + .03, PAL.shadow);
+  B.box(tx0 - .03, top + 1.65, tz0 + .42, tx1 + .03, ty - .32, tz1 - .42, PAL.shadow);
+  spire(tx0 + .06, ty, tz0 + .06, tx1 - .06, tz1 - .06, 3.6, sl);
+  B.box((tx0 + tx1) / 2 - .07, ty + 3.55, (tz0 + tz1) / 2 - .07, (tx0 + tx1) / 2 + .07, ty + 4.7, (tz0 + tz1) / 2 + .07, ls);
+  // buttresses at the corners (pinnacles on three) and mid-wall on N, W and S; belts
+  for (const [cx, cz, sx, sz, pin] of [[x0, z0, -1, -1, 1], [x1, z0, 1, -1, 1], [x0, z1, -1, 1, 1], [x1, z1, 1, 1, 0]]) {
+    B.box(sx < 0 ? cx - .24 : cx - .04, y, sz < 0 ? cz - .24 : cz - .04,
+      sx < 0 ? cx + .04 : cx + .24, top + (pin ? .65 : 0), sz < 0 ? cz + .04 : cz + .24, ls);
+    if (pin) B.box(sx < 0 ? cx - .17 : cx + .03, top + .65, sz < 0 ? cz - .17 : cz + .03,
+      sx < 0 ? cx - .03 : cx + .17, top + .92, sz < 0 ? cz - .03 : cz + .17, sl);
+  }
+  onFaces(rec, o, 'NSEW', F => {
+    F.belt(y + .78, y + .92, .1, ls);
+    F.belt(top - .16, top, .1, ls);
+    if (F.f !== 'E') {
+      const um = (F.u0 + F.u1) / 2;
+      F.box(um - .12, um + .12, y, y + 3, 0, .26, ls);
+      F.box(um - .1, um + .1, y + 3, top, 0, .18, ls);
+    }
+  });
+  // the east front: the portal (trim only) and the rose window above it
+  onFaces(rec, o, 'E', F => {
+    const pz = z0 + 1.35;
+    F.box(pz - .52, pz + .52, y, y + 1.9, 0, .05, PAL.shadow);
+    F.box(pz - .7, pz - .5, y, y + 1.95, 0, .24, ls);
+    F.box(pz + .5, pz + .7, y, y + 1.95, 0, .24, ls);
+    F.box(pz - .76, pz + .76, y + 1.95, y + 2.25, 0, .26, ls);
+    F.box(pz - .44, pz + .44, y + 2.25, y + 2.58, 0, .24, ls);
+    F.box(pz - .56, pz + .56, y + 3.42, y + 4.54, 0, .018, ls);
+    F.win(pz - .42, pz + .42, y + 3.56, y + 4.4, o.tag);
+    for (let fl = 1; fl < rec.floors; fl++) {
+      const yb = y + fl * 1.5 + .34, yt = yb + .84;
+      F.win(z1 - 1.0, z1 - .56, yb, yt, o.tag);
+      F.box(z1 - 1.06, z1 - .5, yt + .02, yt + .15, 0, .1, ls);
+    }
+  });
+  onFaces(rec, o, 'NWS', F => {
+    const us = rowU(F.u0, F.u1, .44, 1, .65);
+    for (let fl = 0; fl < rec.floors; fl++) {
+      const yb = y + fl * 1.5 + .34, yt = yb + .84;
+      for (const u of us) {
+        F.win(u, u + .44, yb, yt, o.tag);
+        if (fl >= 1) F.box(u - .06, u + .5, yt + .02, yt + .15, 0, .1, ls);
+      }
+    }
+  });
+};
+// Baroque / Beaux-Arts, after the Tippecanoe County Courthouse: added round the old block, whose window grid and south clock stay.
+function styleBaroqueCourthouse(y) {
+  const rec = { i0: 134, j0: 91, w: 7, d: 7, x: 137.5, y: y, z: 94.5, top: y + 4.5, floors: 3 };
+  const ls = PAL.limestone, sl = PAL.slate;
+  B.box(133.92, y + .34, 90.92, 141.08, y + .46, 98.08, ls);
+  // four pavilions: a low step, coupled columns, an entablature, a broken pediment
+  onFaces(rec, null, 'NSEW', F => {
+    const um = (F.u0 + F.u1) / 2;
+    F.box(um - 1.8, um + 1.8, y, y + .34, 0, .68, ls);
+    F.box(um - .92, um + .92, y + .34, y + 4.2, 0, .016, PAL.shadow);
+    for (const du of [-1.54, -1.1, 1.1, 1.54]) {
+      F.box(um + du - .1, um + du + .1, y + .34, y + 4.02, .36, .56, ls);
+      F.box(um + du - .14, um + du + .14, y + 4.02, y + 4.2, .32, .6, ls);
+    }
+    F.box(um - 1.78, um + 1.78, y + 4.2, y + 4.9, 0, .64, ls);
+    pediment(rec, F, um - 1.7, um + 1.7, y + 4.9, 1.05, 0, .62, ls, sl, true);
+  });
+  // quoins and slate mansards at the corners
+  for (const [cx, cz, sx, sz] of [[134, 91, -1, -1], [141, 91, 1, -1], [134, 98, -1, 1], [141, 98, 1, 1]]) {
+    B.box(sx < 0 ? cx - .09 : cx - .24, y, sz < 0 ? cz - .09 : cz - .24,
+      sx < 0 ? cx + .24 : cx + .09, y + 4.5, sz < 0 ? cz + .24 : cz + .09, ls);
+    const mx0 = sx < 0 ? 133.9 : 139.4, mz0 = sz < 0 ? 90.9 : 96.4;
+    B.box(mx0, y + 4.9, mz0, mx0 + 1.7, y + 5.52, mz0 + 1.7, sl, roofs);
+    B.box(mx0 + .3, y + 5.52, mz0 + .3, mx0 + 1.4, y + 5.95, mz0 + 1.4, sl, roofs);
+    B.box(mx0 + .68, y + 5.95, mz0 + .68, mx0 + 1.02, y + 6.24, mz0 + 1.02, ls);
+  }
+  // the drum: rings, pilasters (the south clock's span left clear), clock faces on the other three sides
+  B.box(135.88, y + 4.9, 92.88, 139.12, y + 5.14, 96.12, ls);
+  B.box(135.84, y + 7.0, 92.84, 139.16, y + 7.22, 96.16, ls);
+  for (const [cx, cz] of [[136, 93], [139, 93], [136, 96], [139, 96]])
+    B.box(cx - .12, y + 5.14, cz - .12, cx + .12, y + 7.0, cz + .12, ls);
+  for (const px of [136.62, 138.38]) {
+    B.box(px - .08, y + 5.14, 92.9, px + .08, y + 7.0, 93.04, ls);
+    B.box(px - .08, y + 5.14, 95.96, px + .08, y + 7.0, 96.1, ls);
+  }
+  for (const pz of [93.62, 95.38]) {
+    B.box(135.9, y + 5.14, pz - .08, 136.04, y + 7.0, pz + .08, ls);
+    B.box(138.96, y + 5.14, pz - .08, 139.1, y + 7.0, pz + .08, ls);
+  }
+  win([138, y + 5.6, 92.97], [137, y + 5.6, 92.97], [137, y + 6.6, 92.97], [138, y + 6.6, 92.97], 0, -1, 'clock');
+  win([139.03, y + 5.6, 95], [139.03, y + 5.6, 94], [139.03, y + 6.6, 94], [139.03, y + 6.6, 95], 1, 0, 'clock');
+  win([135.97, y + 5.6, 94], [135.97, y + 5.6, 95], [135.97, y + 6.6, 95], [135.97, y + 6.6, 94], -1, 0, 'clock');
+  // ribs up the three green tiers of the dome
+  for (const [x0, z0, x1, z1, y0, y1] of [
+    [136.13, 93.13, 138.87, 95.87, y + 7.2, y + 8.04],
+    [136.53, 93.53, 138.47, 95.47, y + 8.0, y + 8.74],
+    [137.03, 94.03, 137.97, 94.97, y + 8.7, y + 9.62]
+  ]) {
+    B.box(137.42, y0, z0, 137.58, y1, z1, ls);
+    B.box(x0, y0, 94.42, x1, y1, 94.58, ls);
+  }
+  // the lantern, its copper cap and the spirelet
+  B.box(137.02, y + 9.6, 94.02, 137.98, y + 9.78, 94.98, ls);
+  B.box(137.24, y + 9.78, 94.24, 137.76, y + 10.55, 94.76, PAL.shadow);
+  for (const [px, pz] of [[137.08, 94.08], [137.78, 94.08], [137.08, 94.78], [137.78, 94.78]])
+    B.box(px, y + 9.78, pz, px + .14, y + 10.55, pz + .14, ls);
+  B.box(137, y + 10.55, 94, 138, y + 10.72, 95, ls);
+  spire(137.08, y + 10.72, 94.08, 137.92, 94.92, .95, PAL.copper);
+  B.box(137.44, y + 11.65, 94.44, 137.56, y + 12.55, 94.56, ls);
+}
+function polishBellTower(y) {   // limestone on the brick tower: a plinth, corner strips, belts that frame the clock storey, pinnacles and a needle
+  const ls = PAL.limestone;
+  B.box(77.82, y, 84.82, 80.18, y + .34, 87.18, ls);
+  B.box(77.9, y + .34, 84.9, 80.1, y + 1.1, 87.1, ls);
+  for (const [cx, cz] of [[78, 85], [80, 85], [78, 87], [80, 87]])
+    B.box(cx - .12, y + 1.1, cz - .12, cx + .12, y + 15, cz + .12, ls);
+  for (const hy of [4.8, 9.2, 12.6, 14.3]) B.box(77.88, y + hy, 84.88, 80.12, y + hy + .22, 87.12, ls);
+  for (const [px, pz] of [[77.78, 84.78], [80.02, 84.78], [77.78, 87.02], [80.02, 87.02]])
+    B.box(px, y + 15.6, pz, px + .2, y + 16.25, pz + .2, ls);
+  B.box(78.82, y + 18.2, 85.82, 79.18, y + 18.7, 86.18, ls);
+  B.box(78.93, y + 18.7, 85.93, 79.07, y + 20.6, 86.07, ls);
+}
+// ---- houses. A house style gets rec (the footprint, eave at y + 2.1) and o = { tag, front, rc, wall }: front is the street side, rc and wall the two colours the house drew.
+function frontCorner(rec, front) {   // the street-side corner at the far end of the front (never the north-west corner, where the chimney is)
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d;
+  if (front === 'N') return { side: 'E', end: 0, cx: x1, cz: z0, sx: 1, sz: -1 };
+  if (front === 'W') return { side: 'S', end: 0, cx: x0, cz: z1, sx: -1, sz: 1 };
+  return { side: front === 'S' ? 'E' : 'S', end: 1, cx: x1, cz: z1, sx: 1, sz: 1 };
+}
+// A white modern cube: flat roof slab, ribbon and corner windows, one coloured door panel. Deep: the roof slab's 0.26 overhang, a 0.34 brow over the door.
+STYLES.h_bauhaus = function styleHouseBauhaus(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const fr = o.front || 'S', c = frontCorner(rec, fr), wh = PAL.white, gl = PAL.glass;
+  const accent = [C(0xb8382c), C(0x2d5488), C(0xc89628)][Math.floor(hash2(x0, z0) * 3) % 3];
+  B.box(x0 - .02, y, z0 - .02, x1 + .02, y + .16, z1 + .02, PAL.shadow);
+  B.box(x0 - .26, top, z0 - .26, x1 + .26, top + .16, z1 + .26, wh);
+  B.box(x0 - .08, top + .16, z0 - .08, x1 + .08, top + .22, z1 + .08, PAL.slate, roofs);
+  // a roof box at the south-east and a slim terrace rail, clear of the chimney
+  const bx0 = x0 + rec.w * .48, bz0 = z0 + rec.d * .46;
+  B.box(bx0, top + .16, bz0, x1 - .14, top + .74, z1 - .14, wh);
+  B.box(bx0 - .05, top + .74, bz0 - .05, x1 - .09, top + .82, z1 - .09, PAL.slate, roofs);
+  B.box(x0 + .16, top + .5, z1 - .2, bx0, top + .56, z1 - .14, PAL.metal);
+  B.box(x0 + .14, top + .5, z0 + 1.15, x0 + .2, top + .56, z1 - .14, PAL.metal);
+  for (const [rx, rz] of [[x0 + .17, z0 + 1.18], [x0 + .17, z1 - .17], [bx0 - .04, z1 - .17]])
+    B.box(rx - .03, top + .22, rz - .03, rx + .03, top + .54, rz + .03, PAL.metal);
+  B.box(c.cx - .05, y + .92, c.cz - .05, c.cx + .05, y + 1.68, c.cz + .05, wh);   // the mullion at the corner window
+  onFaces(rec, o, 'NSEW', F => {
+    const um = (F.u0 + F.u1) / 2, yb = y + .96, yt = y + 1.64;
+    if (F.f === fr) {
+      F.box(F.u0 + .22, F.u0 + .88, y + .16, y + 1.72, 0, .025, accent);
+      F.box(F.u0 + .14, F.u0 + .96, y + 1.76, y + 1.88, 0, .34, wh);
+      const a = um + .42, b = F.u1 - .06, p = (b - a - .08) / 2;
+      F.box(a - .04, F.u1, yb - .04, yt + .04, 0, .016, gl);
+      F.win(a, a + p, yb, yt, o.tag);
+      F.win(a + p + .08, b, yb, yt, o.tag);
+    } else if (F.f === c.side) {
+      const a = c.end ? F.u1 - 1.24 : F.u0 + .06, b = c.end ? F.u1 - .06 : F.u0 + 1.24, p = (b - a - .08) / 2;
+      F.box(c.end ? a - .04 : F.u0, c.end ? F.u1 : b + .04, yb - .04, yt + .04, 0, .016, gl);
+      F.win(a, a + p, yb, yt, o.tag);
+      F.win(a + p + .08, b, yb, yt, o.tag);
+    } else {
+      const us = rowU(F.u0 + .35, F.u1 - .35, .62, .08, 0);
+      F.box(us[0] - .05, us[us.length - 1] + .67, yb - .04, yt + .04, 0, .016, gl);
+      for (const u of us) F.win(u, u + .62, yb, yt, o.tag);
+    }
+  });
+};
+// An Arts and Crafts bungalow, as in New Chauncey: a low wide-eaved gable, knee brackets and rafter tails, an open front porch on tapered posts over stone piers.
+STYLES.h_craftsman = function styleHouseCraftsman(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const fr = o.front || 'S', ns = fr === 'N' || fr === 'S', wd = col.wood, ls = PAL.limestone;
+  B.box(x0 - .04, y, z0 - .04, x1 + .04, y + .28, z1 + .04, col.stone);
+  gableRoof(x0, top, z0, x1, z1, .95, ns ? 'x' : 'z', o.rc, o.wall, .36, wd);
+  onFaces(rec, o, ns ? 'EW' : 'NS', F => {
+    for (const u of [F.u0 + .12, F.u1 - .24]) F.box(u, u + .12, top - .22, top, 0, .34, wd);
+  });
+  const back = { N: 'S', S: 'N', E: 'W', W: 'E' }[fr];
+  onFaces(rec, o, back, F => {
+    for (const u of rowU(F.u0 + .3, F.u1 - .3, .1, .7, 0)) F.box(u, u + .1, top - .1, top, 0, .34, wd);
+  });
+  onFaces(rec, o, fr, F => {   // the porch: an open frame, nothing before the middle of the wall
+    F.box(F.u0 + .16, F.u1 - .16, y, y + .11, 0, .68, col.stone);
+    for (const pu of [F.u0 + .34, F.u1 - .34]) {
+      F.box(pu - .13, pu + .13, y + .11, y + .95, .38, .64, ls);
+      F.box(pu - .075, pu + .075, y + .95, top + .04, .435, .585, wd);
+      F.box(pu - .06, pu + .06, top - .1, top + .04, .56, .7, wd);
+    }
+    pediment(rec, F, F.u0 + .22, F.u1 - .22, top + .18, .72, -.7, .66, wd, o.rc, false);
+  });
+  onFaces(rec, o, 'NSEW', F => {
+    const um = (F.u0 + F.u1) / 2, yb = y + .74, yt = y + 1.62;
+    if (F.f === fr) {
+      for (const [a, b] of [[F.u0 + .3, F.u0 + .8], [F.u1 - .8, F.u1 - .3]]) {
+        F.win(a, b, yb, yt, o.tag);
+        F.box(a - .06, b + .06, yt + .02, yt + .12, 0, .06, wd);
+      }
+    } else {
+      F.win(um - .57, um - .05, yb, yt, o.tag);
+      F.win(um + .05, um + .57, yb, yt, o.tag);
+      F.box(um - .64, um + .64, yt + .02, yt + .12, 0, .07, wd);
+    }
+  });
+};
+// A Victorian house, as on Ninth Street Hill: a steep cross-gable, a corner turret with a spire, a slim porch, tall narrow windows under hoods.
+STYLES.h_victorian = function styleHouseVictorian(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const fr = o.front || 'S', ns = fr === 'N' || fr === 'S', c = frontCorner(rec, fr), tr = PAL.white;
+  B.box(x0 - .04, top - .12, z0 - .04, x1 + .04, top, z1 + .04, tr);
+  for (const [cx, cz, sx, sz] of [[x0, z0, -1, -1], [x1, z0, 1, -1], [x0, z1, -1, 1], [x1, z1, 1, 1]]) {
+    if (cx === c.cx && cz === c.cz) continue;
+    B.box(sx < 0 ? cx - .04 : cx - .14, y, sz < 0 ? cz - .04 : cz - .14,
+      sx < 0 ? cx + .14 : cx + .04, top, sz < 0 ? cz + .14 : cz + .04, tr);
+  }
+  gableRoof(x0, top, z0, x1, z1, 1.42, ns ? 'x' : 'z', o.rc, o.wall, .24, null);   // (integration) no pale ridge caps: from above they read as white crosses on the roofs
+  if (ns) gableRoof(rec.x - 1.05, top, z0, rec.x + 1.05, z1, 1.32, 'z', o.rc, o.wall, .24, null);
+  else gableRoof(x0, top, rec.z - 1.05, x1, rec.z + 1.05, 1.32, 'x', o.rc, o.wall, .24, null);
+  for (const [fx, fz] of ns
+    ? [[x0 - .22, rec.z], [x1 + .22, rec.z], [rec.x, z0 - .22], [rec.x, z1 + .22]]
+    : [[rec.x, z0 - .22], [rec.x, z1 + .22], [x0 - .22, rec.z], [x1 + .22, rec.z]])
+    B.box(fx - .05, top + 1.24, fz - .05, fx + .05, top + 1.72, fz + .05, tr);
+  // the turret: a slim post below, the body corbelled out 0.22 above y + 1.34, a spire
+  const tx0 = c.sx > 0 ? c.cx - .82 : c.cx - .22, tx1 = c.sx > 0 ? c.cx + .22 : c.cx + .82;
+  const tz0 = c.sz > 0 ? c.cz - .82 : c.cz - .22, tz1 = c.sz > 0 ? c.cz + .22 : c.cz + .82;
+  B.box(c.cx - .11, y, c.cz - .11, c.cx + .11, y + 1.38, c.cz + .11, tr);
+  B.box(tx0 - .04, y + 1.34, tz0 - .04, tx1 + .04, y + 1.46, tz1 + .04, tr);
+  B.box(tx0, y + 1.46, tz0, tx1, top + 1.05, tz1, o.wall);
+  B.box(tx0 - .06, top + 1.05, tz0 - .06, tx1 + .06, top + 1.17, tz1 + .06, tr);
+  spire(tx0 - .02, top + 1.17, tz0 - .02, tx1 + .02, tz1 + .02, 1.5, o.rc);
+  B.box((tx0 + tx1) / 2 - .04, top + 2.64, (tz0 + tz1) / 2 - .04, (tx0 + tx1) / 2 + .04, top + 3.12, (tz0 + tz1) / 2 + .04, tr);
+  onFaces(rec, o, fr, F => {   // the porch, an open frame up to the turret
+    F.box(F.u0 + .12, F.u1 - .82, y, y + .11, 0, .62, col.wood);
+    F.box(F.u0 + .1, F.u1 - .8, top + .02, top + .16, 0, .66, o.rc, roofs);
+    F.box(F.u0 + .12, F.u1 - .82, top - .08, top + .02, .52, .62, tr);
+    for (const pu of [F.u0 + .22, F.u1 - .94]) F.box(pu - .06, pu + .06, y + .11, top + .02, .48, .6, tr);
+  });
+  onFaces(rec, o, 'NSEW', F => {
+    const yb = y + .58, yt = y + 1.7;
+    if (F.f === fr) {
+      const us = F.len > 3.5 ? [F.u0 + .4, F.u0 + 2.52] : [F.u0 + .42];
+      for (const u of us) { F.win(u, u + .42, yb, yt, o.tag); F.box(u - .05, u + .47, yt + .02, yt + .12, 0, .08, tr); }
+      F.win(F.u1 - .5, F.u1 - .1, top + .14, top + .82, o.tag, .25);
+    } else if (F.f === c.side) {
+      const u = c.end ? F.u0 + .55 : F.u1 - .97;
+      F.win(u, u + .42, yb, yt, o.tag);
+      F.box(u - .05, u + .47, yt + .02, yt + .12, 0, .08, tr);
+      const tu = c.end ? F.u1 - .5 : F.u0 + .1;
+      F.win(tu, tu + .4, top + .14, top + .82, o.tag, .25);
+    } else {
+      for (const u of rowU(F.u0 + .42, F.u1 - .42, .42, .72, 0)) {
+        F.win(u, u + .42, yb, yt, o.tag);
+        F.box(u - .05, u + .47, yt + .02, yt + .12, 0, .08, tr);
+      }
+    }
+  });
+};
+// 入堂, the meeting hall at (84, 44), as a small chapel: a steep slate gable, a bell-cote on the east gable, lancets, small buttresses.
+// Its south wall carries the hall's door (x 85.0–87.0, drawn elsewhere), left clear to y + 1.86; the window the figure stands at (x 87.0–87.55) is made last.
+STYLES.h_chapel = function styleHouseChapel(rec, o) {
+  const x0 = rec.i0, x1 = x0 + rec.w, z0 = rec.j0, z1 = z0 + rec.d, y = rec.y, top = rec.top;
+  const ls = PAL.limestone, sl = PAL.slate;
+  B.box(x0 - .12, top, z0 - .12, x1 + .12, top + .14, z1 + .12, ls);
+  gableRoof(x0, top + .14, z0, x1, z1, 1.55, 'x', sl, o.wall, .2, ls);
+  B.box(x1 - .62, top + 1.25, rec.z - .32, x1 - .02, top + 2.05, rec.z + .32, ls);
+  B.box(x1 - .52, top + 2.05, rec.z - .18, x1 - .12, top + 2.62, rec.z + .18, PAL.shadow);
+  for (const dz of [-.3, .16]) B.box(x1 - .6, top + 2.05, rec.z + dz, x1 - .04, top + 2.62, rec.z + dz + .14, ls);
+  B.box(x1 - .64, top + 2.62, rec.z - .34, x1, top + 2.76, rec.z + .34, ls);
+  spire(x1 - .6, top + 2.76, rec.z - .3, x1 - .04, rec.z + .3, .85, sl);
+  B.box(x1 - .37, top + 3.58, rec.z - .05, x1 - .27, top + 4.18, rec.z + .05, ls);
+  B.box(x1 - .37, top + 3.86, rec.z - .2, x1 - .27, top + 3.96, rec.z + .2, ls);
+  B.box(x0 - .14, top + 1.65, rec.z - .09, x0 + .04, top + 2.05, rec.z + .09, ls);
+  for (const [cx, cz, sx, sz] of [[x0, z0, -1, -1], [x1, z0, 1, -1], [x0, z1, -1, 1], [x1, z1, 1, 1]]) {
+    const bx0 = sx < 0 ? cx - .18 : cx - .06, bx1 = sx < 0 ? cx + .06 : cx + .18;
+    const bz0 = sz < 0 ? cz - .18 : cz - .06, bz1 = sz < 0 ? cz + .06 : cz + .18;
+    B.box(bx0, y, bz0, bx1, top + .34, bz1, ls);
+    B.box(bx0 + .03, top + .34, bz0 + .03, bx1 - .03, top + .48, bz1 - .03, sl);
+  }
+  B.box(rec.x - .12, y, z0 - .22, rec.x + .12, top, z0, ls);
+  // a shallow plinth, split round the door, and a brow above it
+  B.box(x0 - .06, y, z0 - .08, x1 + .06, y + .3, z0, ls);
+  B.box(x0 - .08, y, z0, x0, y + .3, z1, ls);
+  B.box(x1, y, z0, x1 + .08, y + .3, z1, ls);
+  B.box(x0 + .06, y, z1, x0 + .96, y + .3, z1 + .08, ls);
+  B.box(x1 - .96, y, z1, x1 - .06, y + .3, z1 + .08, ls);
+  B.box(x0 + 1.45, y + 1.86, z1, x0 + 2.55, y + 1.98, z1 + .1, ls);
+  onFaces(rec, o, 'NWE', F => {
+    const yb = F.f === 'N' ? y + .62 : y + .58, yt = F.f === 'N' ? y + 1.66 : y + 1.72;
+    const us = F.f === 'N' ? [x0 + .62, x1 - 1.06] : F.f === 'W' ? [rec.z - .24] : [z0 + .78, z1 - 1.22];
+    const ww = F.f === 'W' ? .48 : .44;
+    for (const u of us) {
+      F.win(u, u + ww, yb, yt, o.tag);
+      F.box(u - .06, u + ww + .06, yt + .02, yt + .12, 0, .08, ls);
+    }
+  });
+  onFaces(rec, o, 'S', F => {
+    F.win(x0 + .34, x0 + .74, y + .67, y + 1.64, o.tag);
+    F.box(x0 + .28, x0 + .8, y + 1.66, y + 1.76, 0, .08, ls);
+    F.win(x0 + 3, x0 + 3.55, y + .67, y + 1.64, o.tag);
+    F.box(x0 + 3, x0 + 3.61, y + 1.66, y + 1.76, 0, .08, ls);
+  });
+};
+// (integration) which house gets which style: by a hash of its plot, bungalows likelier on the West Lafayette side and Victorians in Lafayette; '' is the plain house.
+const houseStyle = (i0, j0, tag) => { const s = hash2(i0 * 13 + 1, j0 * 5 + 2), e = tag === 'east'; return s < .15 ? 'h_bauhaus' : s < (e ? .30 : .45) ? 'h_craftsman' : s < (e ? .55 : .58) ? 'h_victorian' : ''; };   // of the 41: 6 modern, 10 bungalows, 7 Victorian, 18 plain
+function streetSide(cx, cz, hw, hd) {   // the side of a house that looks onto a road or paving: the same search the seasonal decorations make (life.js, holidays), so the porch and the wreath agree
+  const dirs = [[1, 0, 'E'], [-1, 0, 'W'], [0, 1, 'S'], [0, -1, 'N']];
+  for (let dist = 1.6; dist <= 3.2; dist += 1.6) for (const [dx, dz, f] of dirs) {
+    const ext = dx ? hw : hd, gx = Math.max(0, Math.min(175, (cx + dx * (ext + dist)) | 0)), gz = Math.max(0, Math.min(175, (cz + dz * (ext + dist)) | 0)), k = kind[I(gx, gz)];
+    if (k === K.ROAD || k === K.PAVE) return f;
+  }
+  return dirs[(hash2(cx | 0, cz | 0) * 4) | 0][2];
+}
+function house(i0, j0, w, d, tag, style) {   // style: a STYLES name, '' for the plain house, or left out to let houseStyle choose. Either way the house draws the same two colours and the same count of window numbers
+  const y = lot(i0, j0, w, d, 1); if (y < 0) return null; const H = 2.1, rc = pick(ROOFS), wc = pick(WALLS);
+  const st = style == null ? houseStyle(i0, j0, tag) : style, fn = st ? STYLES[st] : null, wall = st === 'h_bauhaus' ? PAL.white : wc;
+  B.box(i0, y, j0, i0 + w, y + H, j0 + d, wall);
+  if (!fn) {
+    B.box(i0 - .25, y + H, j0 - .25, i0 + w + .25, y + H + .5, j0 + d + .25, rc, roofs);
+    if (w >= d) B.box(i0 - .25, y + H + .5, j0 + d * .22, i0 + w + .25, y + H + 1.05, j0 + d * .78, rc, roofs); else B.box(i0 + w * .22, y + H + .5, j0 - .25, i0 + w * .78, y + H + 1.05, j0 + d + .25, rc, roofs);
+  }
+  B.box(i0 + .3, y + H, j0 + .3, i0 + .8, y + H + 1.7, j0 + .8, C(0x7a5548)); chim.push([i0 + .55, y + H + 1.8, j0 + .55]);
+  const front = fn && st !== 'h_chapel' ? streetSide(i0 + w / 2, j0 + d / 2, w / 2, d / 2) : null;
+  LF.houses.push(front ? [i0 + w / 2, y, j0 + d / 2, w / 2, d / 2, front] : [i0 + w / 2, y, j0 + d / 2, w / 2, d / 2]);
+  if (fn) {
+    _winDry = true; windowsOn(i0, y, j0, i0 + w, j0 + d, 1, H, tag, .55); _winDry = false;
+    const rec = { name: st, x: i0 + w / 2, y: y, z: j0 + d / 2, top: y + H, i0: i0, j0: j0, w: w, d: d, floors: 1 };
+    let k = 0; _winRnd = () => hash2(i0 * 131 + (k++), j0 * 17 + 7); fn(rec, { tag: tag, front: front || 'S', rc: rc, wall: wall }); _winRnd = null;
+    (LF.houseStyles = LF.houseStyles || []).push([st, i0, j0, w, front || 'S', tag || '']);
+  } else windowsOn(i0, y, j0, i0 + w, j0 + d, 1, H, tag, .55);
   return { x: i0 + w / 2, y: y, z: j0 + d / 2, top: y + H };
 }
 // West Lafayette: the campus on the bluff (学宫据其上阿)
-hall('north hall', 72, 68, 11, 4, 4); hall('west hall', 71, 75, 3, 9, 3); spots.east = hall('east hall', 91, 72, 4, 10, 3);
-hall('hall w1', 56, 64, 8, 4, 4); hall('hall w2', 58, 72, 7, 5, 3); hall('hall w3', 56, 80, 5, 5, 4);
-spots.rec = hall('rec centre', 71, 92, 10, 6, 3, { col: C(0xa39680), tag: 'rec' });
+hall('north hall', 72, 68, 11, 4, 4, { style: 'gothic', noRoof: 1, noWin: 1, wall: PAL.darkBrick, art: 'S', artSpan: { S: [75.2, 79.8] } });
+hall('west hall', 71, 75, 3, 9, 3, { style: 'neoclassical', noRoof: 1, noWin: 1, art: 'W', artSpan: { W: [77.35, 81.65] } });
+spots.east = hall('east hall', 91, 72, 4, 10, 3);
+hall('hall w1', 56, 64, 8, 4, 4, { style: 'eceb', noRoof: 1, noWin: 1, wall: C(0x8c4a38), art: 'S', artSpan: { S: [59.15, 60.85] } });
+hall('hall w2', 58, 72, 7, 5, 3, { style: 'flexlab', noRoof: 1, noWin: 1, wall: C(0x8c4a38), art: 'E', artSpan: { E: [73.65, 75.35] } });
+hall('hall w3', 56, 80, 5, 5, 4);
+spots.rec = hall('rec centre', 71, 92, 10, 6, 3, { col: C(0xa39680), tag: 'rec', style: 'recmodern', noRoof: 1, noWin: 1, art: 'N', artSpan: { N: [71.7, 80.3] }, door: { face: 'N', u0: 75.2, u1: 76.8 } });
 // the climbing gym's north door and its apron to Third Street (designed by Gemini Neon)
 // North entrance & paved apron for the climbing gym (x 75.2-76.8, z 90-92, base y 24)
 function buildGymDoorStatic(B) {
@@ -409,13 +1194,14 @@ function buildAskDoorStatic(B, baseY) {
 buildAskDoorStatic({ box: (cx, cy, cz, sx, sy, sz, c) => B.box(cx - sx / 2, cy - sy / 2, cz - sz / 2, cx + sx / 2, cy + sy / 2, cz + sz / 2, c) }, h[I(86, 48)]);
 
 
-spots.studio = hall('studio', 58, 100, 8, 4, 4, { tag: 'studio' }); hall('dorm', 56, 92, 9, 4, 5); hall('dorm 2', 72, 101, 8, 4, 5);
+spots.studio = hall('studio', 58, 100, 8, 4, 4, { tag: 'studio', style: 'bauhaus', noRoof: 1, noWin: 1, wall: PAL.white, base: PAL.shadow, art: 'N', artSpan: { N: [60.55, 63.45] }, door: { face: 'S', u0: 60.7, u1: 62.1 } });
+hall('dorm', 56, 92, 9, 4, 5); hall('dorm 2', 72, 101, 8, 4, 5);
 { const y = lot(78, 85, 2, 2, 0); if (y >= 0) { const br = C(0x8a4636); B.box(78, y, 85, 80, y + 15, 87, br); B.box(77.7, y + 15, 84.7, 80.3, y + 15.6, 87.3, col.stone);
     B.box(78.2, y + 15.6, 85.2, 79.8, y + 16.8, 86.8, C(0x5f8f7a), roofs); B.box(78.6, y + 16.8, 85.6, 79.4, y + 18.2, 86.4, C(0x5f8f7a), roofs);
-    win([78.5, y + 13, 87.03], [79.5, y + 13, 87.03], [79.5, y + 14, 87.03], [78.5, y + 14, 87.03], 0, 1, 'clock'); win([80.03, y + 13, 86.5], [80.03, y + 13, 85.5], [80.03, y + 14, 85.5], [80.03, y + 14, 86.5], 1, 0, 'clock'); spots.tower = [79, y + 18, 86]; } }
+    win([78.5, y + 13, 87.03], [79.5, y + 13, 87.03], [79.5, y + 14, 87.03], [78.5, y + 14, 87.03], 0, 1, 'clock'); win([80.03, y + 13, 86.5], [80.03, y + 13, 85.5], [80.03, y + 14, 85.5], [80.03, y + 14, 86.5], 1, 0, 'clock'); polishBellTower(y); spots.tower = [79, y + 18, 86]; } }
 { const y = lot(61, 84, 5, 3, 0); if (y >= 0) { B.box(61, y, 84, 66, y + 2, 87, C(0xd9c9a8)); B.box(60.8, y + 2, 83.8, 66.2, y + 2.3, 87.2, col.slab, roofs); B.box(61, y + 1.5, 87, 66, y + 1.7, 87.7, C(0xb23b2e));
     for (let x = 61.5; x < 65.5; x += 1.3) win([x, y + .5, 87.03], [x + .9, y + .5, 87.03], [x + .9, y + 1.4, 87.03], [x, y + 1.4, 87.03], 0, 1, 'eat'); spots.eat = [63.5, y, 87.5]; } else console.warn('no room for eatery'); }
-spots.jw = house(84, 44, 4, 3, 'jw');                     // the window that goes dark first
+spots.jw = house(84, 44, 4, 3, 'jw', 'h_chapel');                     // the window that goes dark first
 for (const j of [30, 35, 44, 48, 54]) for (let i = 71; i < 95; i += 6) { const w = 3 + (hash2(i, j) > .5 ? 1 : 0); house(i + Math.floor(hash2(j, i) * 2), j, w, 3); }
 // Lafayette on the east plain
 { const y = lot(120, 76, 8, 3, 1); if (y >= 0) { const br = C(0x8f4a35); B.box(120, y, 76, 128, y + 2.6, 79, br); B.box(119.2, y + 2.6, 75.2, 128.8, y + 3.1, 79.8, C(0x4d5560), roofs); B.box(120.5, y + 3.1, 76.3, 127.5, y + 3.8, 78.7, C(0x4d5560), roofs); B.box(123, y + 2.6, 76.6, 125, y + 4.6, 78.4, br); B.box(122.8, y + 4.6, 76.4, 125.2, y + 5, 78.6, C(0x4d5560), roofs);
@@ -424,16 +1210,18 @@ for (const j of [30, 35, 44, 48, 54]) for (let i = 71; i < 95; i += 6) { const w
     B.box(121.5, y, 80.6, 124.5, y + .45, 82.4, col.wood); spots.depot = [123, y + .45, 81.5]; } else console.warn('no room for depot'); }
 { const y = lot(134, 91, 7, 7, 1); if (y >= 0) { B.box(134, y, 91, 141, y + 4.5, 98, col.stone); B.box(133.8, y + 4.5, 90.8, 141.2, y + 4.9, 98.2, C(0xb8b0a0), roofs); B.box(136, y + 4.9, 93, 139, y + 7.2, 96, col.stone);
     B.box(136.2, y + 7.2, 93.2, 138.8, y + 8, 95.8, C(0x7fa69a), roofs); B.box(136.6, y + 8, 93.6, 138.4, y + 8.7, 95.4, C(0x7fa69a), roofs); B.box(137.1, y + 8.7, 94.1, 137.9, y + 9.6, 94.9, C(0x7fa69a), roofs);
-    windowsOn(134, y, 91, 141, 98, 3, 1.5, ''); win([137, y + 5.6, 96.03], [138, y + 5.6, 96.03], [138, y + 6.6, 96.03], [137, y + 6.6, 96.03], 0, 1, 'clock'); } else console.warn('no room for courthouse'); }
+    windowsOn(134, y, 91, 141, 98, 3, 1.5, ''); win([137, y + 5.6, 96.03], [138, y + 5.6, 96.03], [138, y + 6.6, 96.03], [137, y + 6.6, 96.03], 0, 1, 'clock');
+    { let k = 0; _winRnd = () => hash2(134 * 131 + (k++), 91 * 17 + 7); styleBaroqueCourthouse(y); _winRnd = null; }   // its three new clock faces take their numbers from a local hash, so the world's random stream is as it was
+  } else console.warn('no room for courthouse'); }
 for (const j of [63, 68, 76, 81, 92, 97, 104, 109]) for (const i of [119, 125, 133, 138, 146, 151]) {
   const c = I(i, j); if ((flag[c] & F.RIGHT) || edge[c] < 6 || edge[I(i, j + 4)] < 6 || (i >= 141 && j >= 103)) continue;
   const dc = Math.hypot(i - 130, j - 88);
-  if (dc < 17) { const fl = 2 + Math.floor(hash2(i, j) * 3.4), o = { col: pick(SHOPS), base: C(0x5a5350) }; hall('shop', i, j, 4, 4, fl, o); }
+  if (dc < 17) { const fl = 2 + Math.floor(hash2(i, j) * 3.4), o = { col: pick(SHOPS), base: C(0x5a5350) }, so = SHOP_OPTS[i + ',' + j]; if (so) Object.assign(o, so); hall(o.name || 'shop', i, j, 4, 4, fl, o); }
   else house(i, j, 3 + (hash2(i, j + 3) > .5 ? 1 : 0), 3, 'east');
 }
 // the farm, the fort, and the things on the sports grounds
 { const y = lot(164, 134, 5, 4, 1); if (y >= 0) { B.box(164, y, 134, 169, y + 3, 138, C(0x9c2f25)); B.box(163.7, y + 3, 133.7, 169.3, y + 3.6, 138.3, C(0x6b6660), roofs); B.box(163.7, y + 3.6, 135, 169.3, y + 4.4, 137, C(0x6b6660), roofs); }
-  const y2 = lot(171, 134, 2, 2, 0); if (y2 >= 0) { B.box(171, y2, 134, 173, y2 + 7, 136, C(0xcfd2d2)); B.box(171.2, y2 + 7, 134.2, 172.8, y2 + 7.6, 135.8, C(0xaab0b4), roofs); } house(164, 141, 3, 3, 'east'); }
+  const y2 = lot(171, 134, 2, 2, 0); if (y2 >= 0) { B.box(171, y2, 134, 173, y2 + 7, 136, C(0xcfd2d2)); B.box(171.2, y2 + 7, 134.2, 172.8, y2 + 7.6, 135.8, C(0xaab0b4), roofs); } house(164, 141, 3, 3, 'east', ''); }   // the farmhouse stays plain: the hailstorm's damage is fitted to its walls and eaves
 { const y = lot(34, 126, 3, 3, 0); if (y >= 0) { B.box(34, y, 126, 37, y + 2.2, 129, col.log); B.box(33.6, y + 2.2, 125.6, 37.4, y + 4, 129.4, C(0x7a5836)); B.box(33.4, y + 4, 125.4, 37.6, y + 4.5, 129.6, C(0x4f3f30), roofs); B.box(34.4, y + 4.5, 126.4, 36.6, y + 5.2, 128.6, C(0x4f3f30), roofs);
     for (let i = 30; i <= 42; i++) for (const j of [124, 132]) if (kind[I(i, j)] === K.TURF && i % 2 === 0) B.box(i + .35, h[I(i, j)], j + .35, i + .65, h[I(i, j)] + 1.3, j + .65, col.log);
     spots.fort = [38.5, y, 128.5]; } else console.warn('no room for fort'); }

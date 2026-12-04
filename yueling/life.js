@@ -923,6 +923,7 @@ const k = kind[I(gx, gz)];
 if (k === 5 || k === 12) { fx = dirs[d][0]; fz = dirs[d][1]; found = 1; break; }
 }
 }
+if (s[5]) { const q = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] }[s[5]]; fx = q[0]; fz = q[1]; }   // (4 Dec) a styled house says which side its porch is on
 houses.push({ x: cx, y: cy, z: cz, hw: hwd, hd, fx, fz, fr: fx ? hwd : hd, sp: fx ? hd : hwd, ry: -Math.atan2(fz, fx), h, h2: hash2((cx + 19) | 0, (cz + 37) | 0) });
 }
 const trees = [], lum = [];
