@@ -3829,6 +3829,7 @@ function pass(x0, z0, x1, z1) { const N = LF.N; if (x1 < 1 || z1 < 1 || x1 > N -
 const rough = (x, z) => deckAt(x, z) ? 0 : RM.rg[I(cl(Math.floor(x), 0, LF.N - 1), cl(Math.floor(z), 0, LF.N - 1))];
 function near(x, z) { const out = [], i0 = Math.floor(x), j0 = Math.floor(z), y = surf(x, z); for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const a = RM.obs.get(I(i0 + di, j0 + dj)); if (a) for (const o of a) if (Math.abs(o[3] - y) < 1.6) out.push(o); } return out; }   // only what stands at the wheels' own level: not a tree on the bank below the bridge
 LF.rideMap = rideMap; LF.scooter = scooter; LF.rideMapNear = (x, z) => near(x, z).map(o => o.map(v => +v.toFixed(2)));
+LF.ridePass = (x0, z0, x1, z1) => { rideMap(); return pass(x0, z0, x1, z1); }; LF.rideSurf = (x, z) => { rideMap(); return surf(x, z); };   // (wanderer, integration) the same may-I-go-there test and wheel height, for anything else that moves over the ground
 // --- Veo scooter constants & shared scratch buffers (designed by Gemini Neon, round 1) ---
 var SC = {
   V_MAX: 2.8, V_DOWN: 3.5, V_REV: -0.65, KMH: 24 / 2.8,

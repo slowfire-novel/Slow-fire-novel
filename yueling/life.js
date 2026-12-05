@@ -13,6 +13,7 @@ const LEAFC = [[.85, .45, .15], [.9, .72, .2], [.7, .25, .15]], FOAM = [.86, .9,
 const COAT = [[.16, .18, .24], [.3, .2, .16], [.2, .28, .24], [.42, .14, .14], [.24, .24, .3], [.5, .46, .4]], DOG = [[.55, .4, .25], [.2, .18, .16], [.85, .82, .75]];
 const SCARF = [[.75, .2, .18], [.9, .72, .2], [.9, .88, .8], [.2, .45, .6]];
 const SHADOW = [.07, .09, .07], PANTS = [.16, .18, .24], HAIR = [[.1, .08, .07], [.3, .2, .12], [.55, .42, .25], [.12, .1, .1]]; let NOW = 0;
+LF.personBox = (x, z, c, s, y, hd, still) => person(x, z, c, s, y, hd, still);   // (wanderer, integration) the townsperson figure, for other files
 // a small person: two legs, a body, two arms, a head and hair set back from the face, on a patch of shadow. Given a heading, the legs and arms swing
 function person(x, z, c, s, y, hd, still) {
   if (LF.rider && Math.abs(x - LF.rider.x) < .6 && Math.abs(z - LF.rider.z) < .6) return;   // nobody is drawn inside the rider's eye   // dressed for the month: short sleeves and shorts in summer, long sleeves in spring and autumn, a long coat, a hat and a scarf from November to February
@@ -1979,7 +1980,7 @@ LF.life = function (time, target) {
   LF.bolt.visible = false; LF.flash = 0; LF.auroraU.uA.value = 0;
   WY = LF.riverY(E); BOGY = LF.bogY(E); NOW = time;
   // --- the month's own thing to do (acts.js), set off from the button and seen through the eyes of the one doing it. It draws first, so nothing of it is lost if the frame runs out of boxes
-  if (LF.act && LF.act.m === E.m && LF.runAct) LF.runAct(); else { LF.dark = 0; LF.mushGrow = 1; LF.fp = null; LF.fpRoll = 0; LF.rider = null; }
+  if (LF.act && LF.act.m === E.m && LF.runAct) LF.runAct(); else { LF.dark = 0; LF.mushGrow = 1; LF.fp = null; LF.fpRoll = 0; LF.rider = LF.eyeRider || null;   /* (wanderer, integration) with the wanderer's eyes on, townspeople step aside for it as for a rider */ }
   const onAct = !!(LF.act && !LF.act.ride);
   { const dtL = Math.min(2, Math.max(0, time - (LF.ltT === undefined ? time : LF.ltT))); LF.ltT = time; lightning(time, dtL, target); }   // storms: June's squall, July's evening shower, August's dawn rain   // a month's own activity has the stage to itself; a scooter ride leaves the world as it is
 
