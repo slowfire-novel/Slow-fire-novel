@@ -1214,6 +1214,7 @@ return gy(x, z);
 }
 function _okLand(x, z, y0) {
 if (x < 3 || x > 173 || z < 3 || z > 173) return false;
+if (LF.pillars) { var _P = LF.pillars.list, _i, _dx, _dz; for (_i = 0; _i < _P.length; _i++) { _dx = x - _P[_i].x; _dz = z - _P[_i].z; if (_dx * _dx + _dz * _dz < 1.1) return false; } }   // (integration) the twelve month pillars are solid to animals: deer were walking through them
 var k = _cell(x, z);
 return k !== 1 && k !== 2 && k !== 3 && Math.abs(gy(x, z) - y0) < 1.8;
 }
