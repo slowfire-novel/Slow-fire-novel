@@ -123,8 +123,11 @@
   // from people/pNN.json (made by people3d/tools/mesh2rig.py). Until a person's mesh has arrived, the voxel body stands in.
   const MESH = LF.personMeshes = Object.create(null), meshAsked = Object.create(null);
   LF.meshBase = LF.meshBase || 'people/';
+  // (4 Dec) Which people have a mesh file. None yet: every one of the eleven was asked for and came back 404 on each visit.
+  // When people/pNN.json arrives for someone, add that number here.
+  const MESH_HAVE = LF.meshHave = LF.meshHave || [];
   function askMesh(k) {
-    if (meshAsked[k] || typeof fetch !== 'function') return;
+    if (meshAsked[k] || typeof fetch !== 'function' || MESH_HAVE.indexOf(k) < 0) return;
     meshAsked[k] = 1;
     fetch(LF.meshBase + 'p' + (k < 10 ? '0' : '') + k + '.json').then(r => r.ok ? r.json() : null).then(d => {
       if (!d) return;
