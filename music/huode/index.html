@@ -66,6 +66,12 @@ footer p { margin: 0; }
 .tip:focus-visible { outline: 1px solid var(--cinnabar); outline-offset: 1px; }
 #tipbox { position: fixed; z-index: 50; left: 0; top: 0; max-width: min(300px, 90vw); background: var(--ink); color: var(--slip); font: 400 13px/1.45 var(--body); padding: 6px 9px; border-radius: 2px; pointer-events: none; opacity: 0; transition: opacity .12s; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 #tipbox.on { opacity: 1; }
+.films { display: grid; gap: 18px; }
+.film { margin: 0; display: grid; gap: 8px; background: var(--slip); border-left: 3px solid var(--cinnabar); padding: 12px 14px 14px; border-radius: 2px; }
+.film video { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; border-radius: 1px; }
+.film figcaption { display: grid; gap: 4px; }
+.film .ft { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.film .zh { font-family: var(--display); font-weight: 900; font-size: 22px; letter-spacing: 0.06em; }
 </style>
 
 <div class="page">
@@ -74,6 +80,22 @@ footer p { margin: 0; }
     <h1>火德<span class="dot">·</span>乐</h1>
     <p class="lede">Everything written for 《火德》 in one place: six pieces for the four directions, the motifs everything else is built from, a short song for each main character's moment, and five longer ones that follow 季大有 and 江烈 through their lives. Unless a slip says otherwise, every pitch is a whole-number ratio over Hefei's 50 Hz grid. Debts, gladly owed: 唐朝乐队's 梦回唐朝 for the rock pieces, Hans Zimmer for the Overture and 挤兑, 许巍 for 乐子, 窦唯 for 安思危, 屠洪刚's 霸王别姬 for 别姬, Nino Rota's Godfather waltz for 家里的事, 谭维维 and the old men of 华阴老腔 for 说书, and the folk singers of 河曲, 左权 and 陕北, whose tunes are borrowed whole.</p>
   </header>
+  <section class="part" id="part-mv"><h2>影 <small>music videos</small></h2>
+    <p>Four of the songs as films, drawn in code one frame at a time (Canvas and three.js; no video generation), every cut, flash and brushed character placed on the song's own notes. The last three were made with Gemini, which critiqued each storyboard and drew one part of it: the storm sky of 大风 · 摇滚, the flood water of 霸王, the cut paper of 季大有.</p>
+    <div class="films">
+      <figure class="film"><video controls preload="none" playsinline poster="video/bieji.jpg"><source src="video/bieji.mp4" type="video/mp4"></video>
+        <figcaption><div class="ft"><span class="zh">别姬</span><span class="en">Farewell, my concubine</span><span class="meta">江烈 · 3:05</span></div>
+        <p class="note">2039: a night at his father's grave. Behind him his first half of life plays on a shadow-puppet screen: the mine, the flood, the eighteen tables, the well at 清明. 垓下歌 in brush ink, and at dawn a boat toward the far bank, where someone is singing 大风.</p></figcaption></figure>
+      <figure class="film"><video controls preload="none" playsinline poster="video/dafeng_rock.jpg"><source src="video/dafeng_rock.mp4" type="video/mp4"></video>
+        <figcaption><div class="ft"><span class="zh">大风 · 摇滚</span><span class="en">The Great Wind, rock</span><span class="meta">季大有 · 2:03</span></div>
+        <p class="note">Chapter 13: a storm night in 丰县. The whole town roars 大风歌 at the tables of a 地锅鸡 restaurant; on 安得猛士兮守四方 the one real 猛士 in the room stands up, and in the last verse walks out into the wind. Storm sky and lightning by Gemini.</p></figcaption></figure>
+      <figure class="film"><video controls preload="none" playsinline poster="video/bawang.jpg"><source src="video/bawang.mp4" type="video/mp4"></video>
+        <figcaption><div class="ft"><span class="zh">霸王</span><span class="en">The Overlord</span><span class="meta">江烈 · 2:38</span></div>
+        <p class="note">Autumn 2033, the flood: forty-six hours held on the dike behind yellow glasses, the radio taken off the table, the return fuel left behind; nine boats, nine runs, 1,300 people, none lost. Ink wash; the water by Gemini.</p></figcaption></figure>
+      <figure class="film"><video controls preload="none" playsinline poster="video/jidayou.jpg"><source src="video/jidayou.mp4" type="video/mp4"></video>
+        <figcaption><div class="ft"><span class="zh">季大有</span><span class="en">Ji Dayou</span><span class="meta">季大有 · 1:49</span></div>
+        <p class="note">Paper-cut: the seepage nobody heard, the 162 steps, the tavern on credit and the four thousand switchmen, the night the county sings his song and he cries, and noon in 2041, a white ring round the sun. 没有人知道是他.</p></figcaption></figure>
+    </div></section>
   <section class="part" id="part-life"><h2>人物 <small>life songs</small></h2>
     <p>One minute each, built the way a film cue is built: a memory, the motif, the build, the moment, the motif alone. Each is cut from the motifs below and coloured by the character's historical prototype.</p>
     <div class="slips" id="s-life"></div></section>
